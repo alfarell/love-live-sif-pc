@@ -639,7 +639,7 @@ struct LiveScene {
             std::string model_path = FindEntry(vfs, chr, prefix), textures;
             const std::string motion_path = FindEntry(vfs, mot, "mot_");
             // chr/cNN/dXXX/dXXX.pac: the whole member in that costume (face and hair textures stay in the member's own
-            // model.pac): the member's own costume first, then the chosen one; members with neither keep theirs
+            // model.pac): her special colour of the chosen costume first (LiveOptions::wear), then the chosen one; members with neither keep theirs
             const auto own = opt.wear.find(m);
             for (const std::string& costume : {own == opt.wear.end() ? std::string() : own->second, opt.costume}) {
                 if (costume.empty()) continue;

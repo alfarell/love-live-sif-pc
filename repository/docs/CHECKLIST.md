@@ -81,14 +81,15 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Edit Profile Card:** the tabs and lists; a landscape frame turns the card; the photo position moves the photo; up to three skill cards; Finish Editing saves, and the card is still there after a restart.
 - [x] **Live intro:** before a played live, the member card, the skill cards and "Profile Card Support" with two NPC cards of the song's group (each a whole card picture, e.g. "Umi's fan").
 
-## Members come alive (M18; routes `navigator_blink`, `navigator_talk`, `member_choice`, `first_start_1`, `try_on`; Shot: `navigator_blink`, `navigator_open`, `navigator_talk_1`, `navigator_talk_2`, `member_splash`, `member_umi`, `member_aqours`, `first_tutorial`, `first_menu`, `try_on_ask`)
+## Members come alive (M18; routes `navigator_blink`, `navigator_talk`, `member_choice`, `first_start_1`, `try_on`, `live_costume`, `live_special`; Shot: `navigator_blink`, `navigator_open`, `navigator_talk_1`, `navigator_talk_2`, `member_splash`, `member_umi`, `member_aqours`, `first_tutorial`, `first_menu`, `try_on_ask`)
 
-- [ ] **Blinks:** on the top menu (and in Trying It On) your member's mouth rests closed, and she blinks about 5 s after she appears, then every 1-5 s.
-- [ ] **Lip sync:** while she talks (the greeting, T) her mouth moves with the words and closes at the end; the line fits the time of day (for example Honoka in the morning: `vo_ps_001_007`, not the same seven lines as before).
-- [ ] **Loading splash:** after choosing a member with R2 (also in Create/Change Costumes, and among a song's singers), her loading picture shows for half a second; none after L2.
-- [ ] **Nameplate per mode:** after a first start with an Aqours member the header shows 助けて、ラブライブ！ / Aqours大好き; L2 switches to µ's 新入生 and back; each mode keeps its own choice in Change Accolade or Name Plate.
-- [ ] **Tutorial picture:** the first top menu after a new save shows the tutorial picture of your group once (OK), then the login bonus.
-- [ ] **Check Costume:** the box shows the member's R card for that costume.
+- [x] **Blinks:** on the top menu (and in Trying It On) your member's mouth rests closed, and she blinks about 5 s after she appears, then every 1-5 s.
+- [x] **Lip sync:** while she talks (the greeting, T) her mouth moves with the words and closes at the end; the line fits the time of day (for example Honoka in the morning: `vo_ps_001_007`, not the same seven lines as before).
+- [x] **Loading splash:** after choosing a member with R2 (also in Create/Change Costumes, and among a song's singers), her loading picture shows for half a second; none after L2.
+- [x] **Nameplate per mode:** after a first start with an Aqours member the header shows 助けて、ラブライブ！ / Aqours大好き; L2 switches to µ's 新入生 and back; each mode keeps its own choice in Change Accolade or Name Plate.
+- [x] **Tutorial picture:** the first top menu after a new save shows the tutorial picture of your group once (OK), then the login bonus.
+- [x] **Check Costume:** the box shows the member's R card for that costume.
+- [x] **Live costume:** with your member in another costume (Create/Change Costumes), a live's chosen costume dresses every member, her too; the intro shows her card in that costume.
 
 ## Flow gaps (M17; routes `first_start_1`, `first_start_2`, `profile_name`, `what_next`, `member_mode`, `login_1`-`login_3`, `try_on`; Shot: `first_name_typed`, `first_name_confirm`, `first_member`, `first_member_aqours`, `first_member_profile`, `first_menu`, `profile_name_typed`, `what_next`, `view_what_next`, `member_591`, `member_591_singers`, `member_591_difficulty`, `login_booster`, `login_material`, `try_on_ask`)
 
@@ -142,7 +143,7 @@ To see the first start, start with an empty data folder (`sif.exe --data <new fo
 - [x] **Kept:** after a restart the same mode and member are back.
 - [x] **She plays the lives:** the live intro shows her member card; her skill cards and photos are hers.
 - [x] **Create/Change Costumes:** she stands on the left in 3D; moving the focus dresses her in that costume ("Trying It On"), also one not made yet; Esc and back: she wears her own costume again.
-- [x] **Special colours:** L1 on a costume that has one ("Change to special color") shows the other colours, the hint turns to "Default"; Enter keeps it, and the top menu and the next live show her in it.
+- [x] **Special colours:** L1 on a costume that has one ("Change to special color") shows the other colours, the hint turns to "Default"; Enter keeps it, and the top menu shows her in it; a live in that same costume shows her in that colour (M18: a live in another costume dresses every member in the live's costume).
 
 ## Profile Card (route `profile`; Shot: `profile`)
 

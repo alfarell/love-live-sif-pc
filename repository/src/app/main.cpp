@@ -246,9 +246,8 @@ int Quit(int code, const char* why) {
 // card is the played member's card in the costume she wore ((member x 1000 + costume) x 10, the R picture); its live
 // is song x 1000 + variant, as the game's records (340011). shortcut: `stage` is the port's stage model number
 // (stNNN), not the game's stage id
-int PhotoMemberCard(const sif::LiveResult& result, int member, const sif::LiveOptions& live) {
-    std::string dress = result.costume;
-    if (const auto it = live.wear.find(member); it != live.wear.end()) dress = it->second;  // her own costume wins
+int PhotoMemberCard(const sif::LiveResult& result, int member) {
+    const std::string& dress = result.costume;  // every member wears the live's costume
     const int costume = dress.size() == 4 && dress[0] == 'd' ? std::atoi(dress.c_str() + 1) : 0;
     return (member * 1000 + costume) * 10;
 }
@@ -275,8 +274,8 @@ bool SeedGroupCounters(sif::save::SaveData& save, const std::vector<sif::live::S
 }
 
 // The mission counters of the photos taken (M15 Q3: kinds 13, 33, 45), saved or not
-void CountPhotos(const sif::LiveResult& result, int member, const sif::LiveOptions& live, sif::save::SaveData& save) {
-    const int dress = PhotoMemberCard(result, member, live) / 10 % 1000;
+void CountPhotos(const sif::LiveResult& result, int member, sif::save::SaveData& save) {
+    const int dress = PhotoMemberCard(result, member) / 10 % 1000;
     for (const sif::LiveResult::Photo& p : result.photos) {
         sif::save::Add(save, "photos");
         sif::save::Add(save, "photo." + std::to_string(dress));
@@ -288,7 +287,7 @@ void SavePhotos(const std::filesystem::path& data_dir, sif::LiveResult& result, 
                 const sif::LiveOptions& live, const std::vector<bool>& favourites, sif::save::SaveData& save) {
     std::error_code ec;
     std::filesystem::create_directories(data_dir / "photos", ec);
-    const int card = PhotoMemberCard(result, member, live);
+    const int card = PhotoMemberCard(result, member);
     int stage = 0;
     std::sscanf(live.stage.c_str(), "st%d", &stage);
     const long long now = std::chrono::duration_cast<std::chrono::seconds>(
@@ -690,8 +689,11 @@ int main(int argc, char** argv) {
                 options.live_options.costume = choice.costume;
                 sif::LiveResult result;
                 loading.Show(renderer);
-                options.live_options.wear.clear();  // each member's own costume (Create/Change Costumes)
+                // every member wears the live's costume (the user's PS4); a member's own (Create/Change Costumes) only
+                // adds her special colour when it is that same costume
+                options.live_options.wear.clear();
                 for (const auto& [member, dress] : save.wear) {
+                    if (sif::live::CostumeFolder(dress) != choice.costume) continue;
                     char folder[16];
                     std::snprintf(folder, sizeof(folder), save.special.contains(member) ? "d%03d_v1" : "d%03d", dress);
                     options.live_options.wear[member] = folder;
@@ -704,10 +706,7 @@ int main(int argc, char** argv) {
                         if (s.id == choice.song) intro.song = s.title;
                     }
                     const int member = skills.member;
-                    std::string dress = options.live_options.costume;
-                    if (const auto it = options.live_options.wear.find(member); it != options.live_options.wear.end()) {
-                        dress = it->second;
-                    }
+                    const std::string& dress = options.live_options.costume;
                     const int costume = dress.size() == 4 && dress[0] == 'd' ? std::atoi(dress.c_str() + 1) : 0;
                     intro.member_card = (member * 1000 + costume) * 10;
                     if (has_cards) {
@@ -744,11 +743,10 @@ int main(int argc, char** argv) {
                     loading.Show(renderer);
                     std::vector<bool> favourites;
                     open = sif::RunLiveViewEnd(window, renderer, vfs, options.live_options.lang, result,
-                                               options.live_options.stage, PhotoMemberCard(result, skills.member,
-                                                                                           options.live_options),
+                                               options.live_options.stage, PhotoMemberCard(result, skills.member),
                                                options.frames, favourites, &next);
                     loading.Show(renderer);
-                    CountPhotos(result, skills.member, options.live_options, save);
+                    CountPhotos(result, skills.member, save);
                     SavePhotos(options.data_dir, result, skills.member, options.live_options, favourites, save);
                     if (can_save && !sif::save::Write(save_path, save, &save_error)) sif::LogWarn("save: {}", save_error);
                     if (!open) break;
