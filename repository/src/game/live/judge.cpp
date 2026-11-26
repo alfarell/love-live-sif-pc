@@ -154,11 +154,12 @@ void Judge::EndHold(size_t i, Grade grade, double offset, double t) {
     Record(int(i), true, grade, offset, t);
     // a Perfect or Great release awards the ticks not yet given, at the release grade (eboot 0x9ECC0)
     Hold& h = holds_[i];
-    if (grade <= Grade::Great) AddPoints(i, rules_.tick_rate, grade, h.ticks - h.ticked);
+    if (grade <= Grade::Great) AddPoints(i, rules_.tick_rate, grade, h.ticks - h.ticked, true);
 }
 
-void Judge::AddPoints(size_t note, double note_fraction, Grade grade, int count) {
-    const double finale_factor = finale && chart_->notes[note].time_ms >= chart_->finale_ms ? rules_.finale_multiplier : 1.0;
+void Judge::AddPoints(size_t note, double note_fraction, Grade grade, int count, bool tick) {
+    const bool in_finale = !tick && finale && chart_->notes[note].time_ms >= chart_->finale_ms;
+    const double finale_factor = in_finale ? rules_.finale_multiplier : 1.0;
     // std::round is half away from zero, like the eboot's sign/floor(|x| + 0.5)
     const double each = std::round(rules_.multiplier * finale_factor * note_fraction * kWeight[int(grade)] * kBasePoints);
     score = std::min(kMaxScore, score + each * count);
@@ -171,7 +172,7 @@ void Judge::Ticks(size_t i, double now) {
     now = std::min(now, chart_->notes[i].end_ms);
     while (h.ticked < h.ticks && now - h.press_ms - (h.ticked + 1) * rules_.tick_ms > 0) {
         ++h.ticked;
-        AddPoints(i, rules_.tick_rate, h.press);  // ticks score with the press grade; no combo or count change
+        AddPoints(i, rules_.tick_rate, h.press, 1, true);  // ticks score with the press grade; no combo or count change
     }
 }
 
@@ -233,23 +234,40 @@ void Judge::Update(double now) {
 
 double Judge::MaxScore() const {
     if (!chart_) return 0;
-    const double note = std::round(rules_.multiplier * kBasePoints);
+    // eboot 0xA94F0: the finale counts whether or not it is reached (a press after the finale time, a release at or
+    // after it); the tick count is an integer division of the hold's length
+    const auto points = [&](bool in_finale) {
+        return std::round(rules_.multiplier * (in_finale ? rules_.finale_multiplier : 1.0) * kBasePoints);
+    };
+    const bool has_finale = chart_->finale_ms >= 0;
     const double tick = std::round(rules_.multiplier * rules_.tick_rate * kBasePoints);
     double total = 0;
     for (const Note& n : chart_->notes) {
-        total += note;
-        if (n.IsHold()) total += note + tick * std::round((n.end_ms - n.time_ms) / rules_.tick_ms);
+        total += points(has_finale && n.time_ms > chart_->finale_ms);
+        if (!n.IsHold()) continue;
+        total += tick * std::floor((n.end_ms - n.time_ms) / rules_.tick_ms);
+        total += points(has_finale && n.end_ms >= chart_->finale_ms);
     }
     return std::min(kMaxScore, total);
 }
 
-double Judge::ClearRate() const {
-    const double max = MaxScore();
-    return max > 0 ? std::min(score / max + 1e-5, rules_.rank_rates.back()) : 0;
+double Judge::Bonus() const {
+    if (!chart_ || chart_->notes.empty()) return 0;
+    // the divisor is the judgement count of a full play (eboot 0xA94F0 +0x58: a hold counts its press and release)
+    double judgements = 0;
+    for (const Note& n : chart_->notes) judgements += n.IsHold() ? 2 : 1;
+    return std::round(double(max_combo) / judgements * MaxScore() * rules_.combo_bonus_rate);
 }
 
-int Judge::Rank() const {
-    const double rate = ClearRate();
+double Judge::FinalScore() const { return std::min(kMaxScore, score + Bonus()); }
+
+double Judge::ClearRate(bool with_bonus) const {
+    const double max = MaxScore();
+    return max > 0 ? std::min((with_bonus ? FinalScore() : score) / max + 1e-5, rules_.rank_rates.back()) : 0;
+}
+
+int Judge::Rank(bool with_bonus) const {
+    const double rate = ClearRate(with_bonus);
     int rank = 0;
     while (rank < int(rules_.rank_rates.size()) && rate >= rules_.rank_rates[size_t(rank)]) ++rank;
     return rank;

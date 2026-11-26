@@ -65,6 +65,7 @@ bool LoadScoreRules(const Vfs& vfs, int id, int variant, ScoreRules& out, std::s
         out.finale_multiplier = At<float>(param, 0x120);
         out.tick_ms = int(At<float>(param, 0x130) * 1000.0f);
         for (size_t k = 0; k < out.rank_rates.size(); ++k) out.rank_rates[k] = At<float>(param, 0x138 + k * 4);
+        if (param.size() >= 0x1C4) out.combo_bonus_rate = At<float>(param, 0x1C0) * 0.01;  // 20.0 (eboot 0xAADB0)
         return true;
     }
     return Fail(error, "no s_live_datas record for this chart");

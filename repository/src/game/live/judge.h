@@ -48,6 +48,9 @@ struct ScoreRules {
     // +0x120: notes of the finale section score this many times their points (measured about x3 in shadPS4, G0;
     // Hypothesis: eboot check 0x93D00 is "finale active")
     double finale_multiplier = 3.0;
+    // +0x1C0 x 0.01: the result's combo bonus = max combo / judgements x MaxScore() x this (eboot 0xAADB0, M19 V1); a full
+    // combo adds 20 % of the maximum
+    double combo_bonus_rate = 0.2;
     int difficulty = 0;       // s_live_datas +0x14: difficulty index 0-8
     // +0x00: note travel time in ms (mic to ring) at Rhythm Icon Speed Slow .. Fast, the row of `difficulty` in a
     // 9 x 5 table (analysis/202611101907-checklist-feedback/)
@@ -90,13 +93,18 @@ public:
     // Misses notes whose late Miss bound has passed and holds not released in time.
     void Update(double now_ms);
     bool Finished() const;
-    // The score of an all-Perfect play: every judgement (a hold's press and release) and every hold tick at Perfect,
-    // capped like the score (eboot 0xA94F0)
+    // The score of an all-Perfect play with the finale: every judgement (a hold's press and release) and every hold
+    // tick at Perfect, notes after Chart::finale_ms x finale_multiplier (ticks never), capped like the score (eboot
+    // 0xA94F0, M19 V1)
     double MaxScore() const;
-    // score / MaxScore() (+1e-5, as eboot 0xAAC50) and the rank index: 0 below rank_rates[0], k above rank_rates[k-1]
-    // capped at the top rank threshold (the game shows 120.0% for a finale score 1.48x the maximum, G0)
-    double ClearRate() const;
-    int Rank() const;
+    // The result's combo bonus, added after the song (eboot 0xAADB0): round(max_combo / judgements x MaxScore() x
+    // combo_bonus_rate), judgements = a full play's (a hold counts two); and the score with it, as the result screen shows
+    double Bonus() const;
+    double FinalScore() const;
+    // score (with_bonus: FinalScore()) / MaxScore() (+1e-5, as eboot 0xAADB0) and the rank index: 0 below rank_rates[0],
+    // k above rank_rates[k-1]; capped at the top rank threshold (the game shows 120.0%, G0)
+    double ClearRate(bool with_bonus = false) const;
+    int Rank(bool with_bonus = false) const;
     bool Active(size_t note) const { return note < state_.size() && state_[note] != State::Done; }  // still drawn
     bool Held(size_t note) const { return note < state_.size() && state_[note] == State::Holding; }
 
@@ -111,7 +119,7 @@ public:
     int icons = 0;       // icon notes pressed better than Miss. shortcut: a missed icon only leaves its letter unlit;
                          // whether it alone cancels the finale is unknown (G0 Q5)
     // The finale section is running: decided once, at Chart::finale_ms, from `icons`. Notes from that time on score
-    // x finale_multiplier. MaxScore() stays without it (Hypothesis), so the clear rate can pass 1.0.
+    // x finale_multiplier (hold ticks never: eboot 0xA9D80 takes only the tick rate +0x12C).
     bool finale = false;
 
 private:
@@ -120,7 +128,7 @@ private:
     Grade Judged(const Windows& normal, const Windows& wide, double dt, double t) const;
     void EndHold(size_t note, Grade grade, double offset, double t);
     void Use(int kind, double t);  // one use of an untimed skill
-    void AddPoints(size_t note, double note_fraction, Grade grade, int count = 1);
+    void AddPoints(size_t note, double note_fraction, Grade grade, int count = 1, bool tick = false);
     void CheckFinale(double now);
     bool finale_checked_ = false;
     void Ticks(size_t note, double now);

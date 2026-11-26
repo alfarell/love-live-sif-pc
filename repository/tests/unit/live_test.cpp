@@ -69,6 +69,11 @@ static void Synthetic() {
     Check(late.counts[3] == 11 && late.max_combo == 0, "+250 ms: 11 Bad, a Bad hold press ends the hold, combo broken");
     Check(late.score == 11 * 10, "Bad scores 10 points (weight 0.1), no ticks");
     Check(perfect.MaxScore() == perfect.score, "maximum score = an all-Perfect play (judgements + every tick)");
+    // M19 V1 (eboot 0xAADB0, 0xA94F0): the combo bonus = max combo / judgements x max x 0.2; a hold counts its press and
+    // release in both, so a full combo adds 20 %
+    Check(perfect.Bonus() == std::round(perfect.MaxScore() * 0.2) && perfect.FinalScore() == perfect.score + perfect.Bonus(),
+          "combo bonus: a full combo adds 20 % of the max");
+    Check(late.Bonus() == 0, "no combo, no bonus");
     Check(perfect.Rank() == 4 && late.Rank() == 0, "rank: clear rate 1.0 is the 4th threshold (0.925), 0.09 below the 1st");
     const Judge none = Autoplay(c, w, 400);  // outside every window: inputs ignored, all notes time out
     Check(none.counts[4] == 11, "no hit: 11 Misses (an unpressed hold is one Miss)");
@@ -219,7 +224,8 @@ static void Real(const char* root) {
     Check(p.counts[1] + p.counts[2] + p.counts[3] + p.counts[4] == 0, "song 0010 autoplay: all Perfect");
     Check(song.rules.multiplier == 3.0f && song.rules.tick_ms == 41, "song 0010/04 (ac_challenge): multiplier 3.0");
     Check(song.rules.rank_rates[0] == 0.45f && song.rules.rank_rates[5] == 1.2f, "rank thresholds read (+0x138..+0x14C)");
-    Check(p.finale && p.score > p.MaxScore(), "song 0010/04: all Perfect with the finale passes the maximum (finale points x3)");
+    // M19 V1: the maximum includes the finale (eboot 0xA94F0), so an all-Perfect play with it reaches about the maximum
+    Check(p.finale && std::abs(p.score - p.MaxScore()) < 0.01 * p.MaxScore(), "song 0010/04: all Perfect with the finale ~ the maximum");
     Check(song.group == 0, "song 0010: group 0 (mu's)");
     Check(song.dance_start_frame == 972, "song 0010: music starts at dance frame 972 (s_music_datas +0x104)");
     std::printf("song 0010/04 all Perfect: score %.0f\n", p.score);
@@ -281,9 +287,13 @@ static void Real(const char* root) {
     Chart plain = normal.chart;
     for (Note& n : plain.notes) n.icon = false;
     const Judge no_finale = Autoplay(plain, w, 0, 0, normal.rules);
-    Check(!no_finale.finale && no_finale.score == no_finale.MaxScore(), "no icons: no finale, all Perfect = maximum");
+    Check(!no_finale.finale && no_finale.score < 0.9 * no_finale.MaxScore(), "no icons: no finale, below the maximum (it counts the finale)");
     std::printf("song 0340/01 all Perfect: %.0f without the finale, %.0f with it (clear rate %.3f); game run 1: HUD 49865\n",
                 no_finale.score, all.score, all.ClearRate());
+    // G0 run 1 (all Perfect): the result added 9,350 to the HUD score; the max and the bonus match it
+    std::printf("song 0340/01: max %.0f, max combo %d of %zu notes, combo bonus %.0f (game: 9350), final %.0f\n", all.MaxScore(),
+                all.max_combo, normal.chart.notes.size(), all.Bonus(), all.FinalScore());
+    Check(all.MaxScore() == 46750 && all.Bonus() == 9350, "song 0340/01: max 46,750 and combo bonus 9,350, as the game");
     Check(all.score > no_finale.score && all.ClearRate() <= 1.2, "the finale raises the score; clear rate capped at 1.2");
     std::vector<SongInfo> list;
     Check(LoadSongList(vfs, 1, list), "song list");

@@ -1353,14 +1353,15 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     const double mean = n ? sum / n : 0, sd = n ? std::sqrt(std::max(0.0, sum2 / n - mean * mean)) : 0;
     SetPadLayout(PadLayout::Menu);
     SetLiveHome(false);
-    LogInfo("live result: Perfect {} Great {} Good {} Bad {} Miss {}, max combo {}, provisional score {:.0f}; "
-            "press offset mean {:+.1f} ms, sd {:.1f} ms over {} hits",
+    LogInfo("live result: Perfect {} Great {} Good {} Bad {} Miss {}, max combo {}, score {:.0f} + combo bonus {:.0f} "
+            "(max {:.0f}); press offset mean {:+.1f} ms, sd {:.1f} ms over {} hits",
             judge.counts[0], judge.counts[1], judge.counts[2], judge.counts[3], judge.counts[4], judge.max_combo,
-            judge.score, mean, sd, n);
+            judge.score, judge.Bonus(), judge.MaxScore(), mean, sd, n);
     if (result) {
         // a viewed live has no judging: it is finished when its music ended (M16 R4; before, never)
-        *result = {opt.song, opt.variant, {}, judge.max_combo, judge.score, opt.view ? view_ending : judge.Finished(),
-                   closed, judge.ClearRate(), judge.Rank()};
+        // the result adds the combo bonus to the score and rates it (eboot 0xAADB0); the HUD showed the score alone
+        *result = {opt.song, opt.variant, {}, judge.max_combo, judge.FinalScore(), opt.view ? view_ending : judge.Finished(),
+                   closed, judge.ClearRate(true), judge.Rank(true)};
         result->skip = skip;
         result->played_ms = std::max(0.0, played_ms);
         std::copy(judge.counts.begin(), judge.counts.end(), result->counts.begin());
