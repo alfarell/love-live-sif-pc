@@ -59,7 +59,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
 
 ## Playing
 
-- **Top menu:** Left/Right turn the wheel, Up/Down pick an entry. Your member stands in her room and talks to you (T: another line).
+- **Top menu:** Left/Right turn the wheel, Up/Down pick an entry. Your member stands in her room, blinks, and talks to you with her mouth moving (T: another line).
 - **Your member:** R2 (End) opens "Choose a Member.": pick a member (L1/R1 for the other group), read her profile and confirm. L2 (Home) switches between µ's and Aqours (Saint Snow is with Aqours); each keeps its own member. Your member plays the lives, and her skill cards, photos and costumes are the ones used.
 - **The song list follows the mode:** µ's mode lists the µ's songs, Aqours mode the Aqours and Saint Snow songs.
 - **A song your member does not sing** (a solo, a sub-unit or the other group's song) asks "You cannot play (song) with this member. Would you like to change members temporarily?". OK opens the member box with only the song's singers; the one you pick plays until you go back to the top menu.
@@ -109,9 +109,8 @@ Options → Control Settings changes the controller's lane buttons, separately f
   - received profile cards (online), the enlarged member card;
   - the skill voice and 3D skill effects, Shoutout, Member Focus's camera;
   - online events and rankings; the Friendship emblems on other players' cards;
-  - the members' faces while they talk (lip sync) and blinking; the loading screen between members (also after a temporary member);
-  - the costume curtain; the member card in "Check Costume" (the costume picture is shown);
-  - the first top menu's tutorial picture; after the first start the nameplate keeps the µ's badge and "新入生" (the game uses the chosen group's);
+  - the members' talking face (smiling closed eyes; the mouth moves); faces in lives; the loading splash's "Loading" text, and the splash after the first start's member choice;
+  - the costume curtain; the live screen's tutorial picture;
   - the PS4 keyboard's own window for names (a plain text field); the autosave feather icon; the blur behind pop-ups.
 - **Task List:** the "NEW" marks, the "Display by" order (□), the 3D member beside the list, and L2 / R2 inside the list (change the mode and member on the top menu). The Finale Focus, online and matching missions, and the HR member card missions, do not count yet. Missions that count from history (photos taken, phrases heard, costumes shown) start counting with this version; older lives are counted once from the save's records.
 - **Not built either:** Prepare's Game Settings button and material panel, controller vibration. Play Live Show Again does not use a booster again; View Live Show without photos goes straight back to the song select.
