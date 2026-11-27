@@ -64,14 +64,15 @@ Options → Control Settings changes the controller's lane buttons, separately f
 - **The song list follows the mode:** µ's mode lists the µ's songs, Aqours mode the Aqours and Saint Snow songs.
 - **A song your member does not sing** (a solo, a sub-unit or the other group's song) asks "You cannot play (song) with this member. Would you like to change members temporarily?". OK opens the member box with only the song's singers; the one you pick plays until you go back to the top menu.
 - **Playing a song:** Play → **Play Live Show** has the home charts (BEGINNER, STANDARD, HYPER, ADVENTURE, on 6 lanes); **Play Live Show (AC)** has the arcade charts (EASY to CHALLENGE, on 9 lanes). Pick a song, a difficulty, a stage and a costume (Left/Right, then Enter at each step). The costume step shows the played member's member card for each costume. Then **Prepare for the Live Show**: Enter (or LIVE START) starts the live, after a short screen with your member card, your skill cards and the two NPC profile cards that support the live. ADVENTURE opens once you get A or better on that song's HYPER. At the end ALL PERFECT or FULL COMBO shows if you earned it, then LIVE CLEAR. The result screen shows your score; a key turns to **Items Obtained** (the skill cards and materials the live gave; Left/Right pick a card), and another key opens **"What will you do next?"**: Close the Window (a key opens it again), Play Live Show Again (the same song at once), Return to Song Selection, Return to Main Menu.
-- **Lives** show the stage with its screens playing the song's video, and the members dancing to the song's own camera.
+- **Lives** show the stage with its screens playing the song's video, and the members dancing to the song's own camera; their faces change through the song (brows, eyes, mouth) as in the game's own face timeline.
+- **Score:** each note's points as in the game; the notes of the finale section count three times. After the song a combo bonus is added: 20 % of the song's top score with a full combo, less with a shorter best combo. The result's score and rank include it.
 - **Saves:** best scores, ranks and play counts are kept in `save.txt`. The song select shows each chart's best rank; the result screen marks new bests.
 - **Skill cards:**
   - every finished live drops a skill card (a second one at rank S with Getting Skills Charge); a copy you already own raises its level, up to its maximum;
   - tasks give skill cards too;
   - Prepare for the Live Show → Skill Card Selection sets up to three of the played member's cards (Space sets a card, Page Down removes one);
   - Collection → Skill Card shows every member's cards (L1/R1 change the member, Tab the group);
-  - in a live, a set card fires on its phase's skill note (the first Rhythm Icon of the phase) and its name shows at the top: Judge Support and Judge Plus help the timing, Combo Support keeps the combo on a Good, Long Notes Support finishes holds, Finale Support collects missed icons; material and drop skills act after the live.
+  - in a live, a set card fires on its phase's skill note (the first Rhythm Icon of the phase): its name shows beside the microphone at the top for the skill's time and your member calls out. Judge Support and Judge Plus help the timing, Combo Support keeps the combo on a Good, Long Notes Support finishes holds, Finale Support collects missed icons, Member Focus turns the camera to your member; material and drop skills act after the live.
 - **Costumes:**
   - every finished live gives materials (more at higher ranks; a costume made for the song's materials helps);
   - Costumes → Costume Materials lists them;
@@ -107,9 +108,9 @@ Options → Control Settings changes the controller's lane buttons, separately f
 - **Online features:** rankings, the add-on store and its trial movies, network events. There will be no purchasing.
 - **Not built yet:**
   - received profile cards (online), the enlarged member card;
-  - the skill voice and 3D skill effects, Shoutout, Member Focus's camera;
+  - the 3D skill effects (and Special Effect Shower / Frame), Shoutout's calls; Member Focus uses the View Live Show Member camera, not the game's own framing;
   - online events and rankings; the Friendship emblems on other players' cards;
-  - the members' talking face (smiling closed eyes; the mouth moves); faces in lives; the loading splash's "Loading" text, and the splash after the first start's member choice;
+  - the members' talking face (smiling closed eyes; the mouth moves); in lives, the faces' soft blends and blinks, and the mouth singing along; the loading splash's "Loading" text, and the splash after the first start's member choice;
   - the costume curtain; the live screen's tutorial picture;
   - the PS4 keyboard's own window for names (a plain text field); the autosave feather icon; the blur behind pop-ups.
 - **Task List:** the "NEW" marks, the "Display by" order (□), the 3D member beside the list, and L2 / R2 inside the list (change the mode and member on the top menu). The Finale Focus, online and matching missions, and the HR member card missions, do not count yet. Missions that count from history (photos taken, phrases heard, costumes shown) start counting with this version; older lives are counted once from the save's records.

@@ -81,6 +81,16 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Edit Profile Card:** the tabs and lists; a landscape frame turns the card; the photo position moves the photo; up to three skill cards; Finish Editing saves, and the card is still there after a restart.
 - [x] **Live intro:** before a played live, the member card, the skill cards and "Profile Card Support" with two NPC cards of the song's group (each a whole card picture, e.g. "Umi's fan").
 
+## The live itself (M19; routes `live_skill`, `member_focus`, `career_1_play`; Shot: `skill_banner`, `member_focus`)
+
+- [ ] **Combo bonus:** after a song, the result's score is the live's score plus the combo bonus (a full combo adds about a fifth); the rank follows that total.
+- [ ] **Finale:** with every Rhythm Icon collected, the notes after the finale starts score three times as much (the score climbs faster); hold ticks do not.
+- [ ] **Skill note and banner:** with a skill card set in slot 1, the first Rhythm Icon of phase 1 fires it: one plate with the skill's name beside the microphone at the top, for the skill's seconds.
+- [ ] **Skill voice:** when it fires, your member calls out (her `vo_ac_NNN_058` line), over the music.
+- [ ] **Member Focus:** with a Member Focus card set, the camera turns to your member's face for the skill's seconds, then back to the song's camera.
+- [ ] **Faces:** in a live, the members' brows, eyes and mouths change through the song (for example a happy smile, raised brows), not one fixed open mouth.
+- [ ] **Icons:** each phase still shows its three Rhythm Icons (the finale needs all nine).
+
 ## Members come alive (M18; routes `navigator_blink`, `navigator_talk`, `member_choice`, `first_start_1`, `try_on`, `live_costume`, `live_special`; Shot: `navigator_blink`, `navigator_open`, `navigator_talk_1`, `navigator_talk_2`, `member_splash`, `member_umi`, `member_aqours`, `first_tutorial`, `first_menu`, `try_on_ask`)
 
 - [x] **Blinks:** on the top menu (and in Trying It On) your member's mouth rests closed, and she blinks about 5 s after she appears, then every 1-5 s.
