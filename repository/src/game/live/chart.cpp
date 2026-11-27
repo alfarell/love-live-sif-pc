@@ -100,24 +100,27 @@ int PhaseOf(const Chart& chart, const Note& n) {
 
 void MarkIcons(Chart& chart) {
     std::stable_sort(chart.notes.begin(), chart.notes.end(), [](const Note& a, const Note& b) { return a.time_ms < b.time_ms; });
-    // shortcut: the icon channel per phase (2, 4, 3) is what song 0340 showed in shadPS4 (G0); the game's rule
-    // (eboot 0xABAC0) is not traced
-    constexpr int kIconChannel[3] = {2, 4, 3};
-    for (Note& n : chart.notes) {
-        const int phase = PhaseOf(chart, n);
-        n.icon = phase >= 0 && n.channel == kIconChannel[phase];
-    }
+    MarkSkillNotes(chart, {});
     GroupNotes(chart);
 }
 
 void MarkSkillNotes(Chart& chart, const std::array<bool, 3>& slots) {
+    constexpr int kIconChannel[3] = {2, 4, 3};
+    int bag = 9 - int(std::count(slots.begin(), slots.end(), true));
     std::array<bool, 3> done{};
     for (Note& n : chart.notes) {
         n.skill = -1;
-        const int phase = n.icon ? PhaseOf(chart, n) : -1;
-        if (phase < 0 || !slots[size_t(phase)] || done[size_t(phase)]) continue;
-        n.skill = phase;
-        done[size_t(phase)] = true;
+        n.icon = false;
+        const int phase = PhaseOf(chart, n);
+        if (phase < 0 || n.channel != kIconChannel[phase]) continue;
+        if (slots[size_t(phase)] && !done[size_t(phase)]) {
+            n.skill = phase;
+            done[size_t(phase)] = true;
+            n.icon = true;
+        } else if (bag > 0) {
+            --bag;
+            n.icon = true;
+        }
     }
 }
 

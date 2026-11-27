@@ -58,14 +58,15 @@ void GroupNotes(Chart& chart);
 // Channel 5, the timeline: notes 60-68 start phases 1-3 (60/63/66, 61/64/67, 62/65/68), note 69 the finale. Sets
 // chart.phase_ms and chart.finale_ms; the notes are left alone.
 bool ParseTimeline(std::span<const uint8_t> scor, Chart& chart, std::string* error = nullptr);
-// After channels 2-4 are appended (Note::channel set): sorts the notes by time, sets Note::icon for the icon channel
-// of each phase, and regroups.
+// After channels 2-4 are appended (Note::channel set): sorts the notes by time, marks the icons as
+// MarkSkillNotes(chart, {}) does, and regroups.
 void MarkIcons(Chart& chart);
-// After MarkIcons: for each slot k with a set skill card, the first icon note of phase k becomes its skill note
-// (Note::skill = k; it stays an icon note). The eboot (0xA1DF0, M11 S5) turns the icon-channel notes of the slot's
-// phase that belong to the player into skill notes; shortcut: which note belongs to the player (0x99280: its index in
-// one of nine note lists equals the player's index, 0 for the played member) is read as "the first one", one per
-// slot, which fits the Rhythm Icon bag holding 9 minus the set cards (0xA0D80).
+// The eboot's chart setup (0xA1DF0; M19 V4) for the played member offline (player record +0xd4 = 0, index 0):
+// - phases 1-3 take their icons from channels 2, 4, 3 (0xCA580 with the tables at 0x5E9F44/0x5E9F50);
+// - in a phase whose slot k has a set card, the phase's first icon-channel note is the player's (0x99280: its
+//   position in the section's note list) and becomes the skill note (Note::skill = k, also an icon);
+// - every other icon-channel note draws from the Rhythm Icon bag (0xA0D80): 9 minus the set cards, all real icons
+//   with one human player; notes past the bag get no icon.
 void MarkSkillNotes(Chart& chart, const std::array<bool, 3>& slots);
 
 // Chart names carry the song's short title ("score_0010_04_bokurara_ch1.scd"), so callers list

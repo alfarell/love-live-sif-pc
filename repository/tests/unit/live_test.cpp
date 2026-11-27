@@ -119,7 +119,8 @@ static void Skills() {
     w.release_wide.early = w.release_wide.late = {153, 220, 287, 353};
     Chart c;
     c.phase_ms = {0, 20000, 30000};
-    for (double t : {1000.0, 1500.0, 20000.0, 30000.0}) c.notes.push_back({0, t, -1, -1, -1, 2, true});
+    // the icon channels of phases 1-3 are 2, 4, 3 (V4)
+    for (auto [t, ch] : {std::pair{1000.0, 2}, {1500.0, 2}, {20000.0, 4}, {30000.0, 3}}) c.notes.push_back({0, t, -1, -1, -1, ch});
     c.notes.push_back({1, 2000, -1});
     c.notes.push_back({2, 3000, 3500});  // a hold
     c.notes.push_back({1, 8000, -1});    // after a 5 s skill fired at 1000
@@ -128,6 +129,18 @@ static void Skills() {
     std::string got;
     for (const Note& n : c.notes) got += std::to_string(n.skill) + " ";
     Check(got == "0 -1 -1 -1 -1 -1 2 ", "skill notes: the first icon note of each set slot's phase: " + got);
+    {
+        // the Rhythm Icon bag (0xA0D80): 9 minus the set cards; a channel-2 note in phase 3 is no icon
+        Chart b;
+        b.phase_ms = {0, 20000, 30000};
+        for (int i = 0; i < 12; ++i) b.notes.push_back({0, 100.0 * i, -1, -1, -1, 2});
+        b.notes.push_back({0, 30000, -1, -1, -1, 2});
+        MarkSkillNotes(b, {true, true, false});
+        int icons = 0;
+        for (const Note& n : b.notes) icons += n.icon;
+        Check(icons == 8 && b.notes[0].skill == 0 && b.notes[0].icon && b.notes[7].icon && !b.notes[8].icon,
+              "the bag: one skill note + 7 drawn icons, then none: " + std::to_string(icons));
+    }
     const auto play = [&](std::vector<Skill> skills, bool hit_skill_note, double tap_offset) {
         Judge j;
         j.Reset(c, w, {}, std::move(skills));
