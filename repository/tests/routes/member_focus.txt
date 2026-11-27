@@ -1,0 +1,31 @@
+# M19 V6: a home live (song 0010 STANDARD, autoplay) with Honoka's Member Focus Lv.1 (5 s) in slot 1 (seed): its
+# skill note (the first icon note of phase 1) fires it, the camera follows Honoka for 5 s, then the song's camera
+#! seed member_focus
+#! args --autoplay
+timeout 150s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live 30s
+expect log live: skill slot 1: card 13008 kind 6, 5000 ms, skill note at 34285 ms
+wait 25s
+expect log live: member focus on member 1
+shot member_focus
+wait 6s
+expect log live: member focus off
+key esc
+expect screen select 30s
+expect nolog error

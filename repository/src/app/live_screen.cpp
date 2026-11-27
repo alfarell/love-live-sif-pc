@@ -966,6 +966,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     std::vector<double> missed(kLanes, -1e9);  // the latest Miss per lane, for the ring break
     size_t log_seen = 0, auto_next = 0, skill_seen = 0;
     std::vector<live::SkillEvent> banners;  // skills in effect, shown by the HUD
+    int focus_logged = 0;                   // the member Member Focus last followed (0: none), for the log
     std::vector<std::pair<double, int>> auto_releases;  // autoplay: (time, lane)
     uint64_t end_ticks = 0;  // when every note was judged (0: not yet)
     // The ending, in ms after end_ticks (the game's frames, analysis/202611101907-checklist-feedback/): FULL COMBO or
@@ -1171,9 +1172,27 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             field.SetBands(renderer, chart, judge, now, approach_ms);
         }
         scene.UpdateScreens(renderer, now);
+        // Member Focus (kind 6, eboot 0xB6730): while it lasts the camera follows the card's member (camera mode 3, her
+        // node via 0xB8A90). shortcut: the port's Member camera stands in for the game's framing (the DAT_00E10F44
+        // camera parameters and their three distance/height pairs are not decoded)
+        const CameraRig* cam = opt.view ? &rig : nullptr;
+        CameraRig focus_rig;
+        int focus_member = 0;
+        for (const live::SkillEvent& b : opt.view ? std::vector<live::SkillEvent>{} : banners) {
+            const live::Skill& s = judge.Skills()[size_t(b.skill)];
+            if (s.kind != 6) continue;
+            for (size_t d = 0; d < scene.dancers.size(); ++d) {
+                if (scene.dancers[d]->member != s.card / 10000) continue;
+                focus_rig.mode = 1, focus_rig.member = int(d), cam = &focus_rig, focus_member = s.card / 10000;
+            }
+        }
+        if (focus_member != focus_logged) {
+            LogInfo("live: member focus {}", focus_member ? "on member " + std::to_string(focus_member) : std::string("off"));
+            focus_logged = focus_member;
+        }
         if (renderer.BeginFrame()) {
             const uint64_t draw_start = SDL_GetTicksNS();
-            scene.Draw(renderer, now, song.dance_start_frame, opt.view ? &rig : nullptr);
+            scene.Draw(renderer, now, song.dance_start_frame, cam);
             if (take_photo) renderer.CaptureFrame();  // the 3D view only: the HUD is drawn after the copy
             if (opt.view && opt.medley) {
                 if (has_hud && title_left > 0) hud.DrawLayout(renderer, "uil0003_LiveTitle00", 1.0f);
