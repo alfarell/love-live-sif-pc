@@ -7,6 +7,7 @@
 #include <string>
 
 #include "game/live/chart.h"
+#include "game/live/face.h"
 #include "game/live/judge.h"
 #include "game/live/song.h"
 #include "engine/fs/vfs.h"
@@ -342,6 +343,19 @@ static void Real(const char* root) {
     const Judge e = Autoplay(easy.chart, w, 0, 0, easy.rules);
     std::printf("song 0340/00: %zu notes, %d holds, %d ticks, %d skipped, multiplier %.1f, all Perfect %.0f\n",
                 easy.chart.notes.size(), holds, ticks, easy.chart.skipped, easy.rules.multiplier, e.score);
+
+    // faces (M19 V7): song 0010's slot 1 has 45 face keys, the second preset 73 at frame 357 for 28 frames; preset 73
+    // is brow 221 + eyes 125; song 1320 (Chika, Riko, You) uses slots 1, 2 and 5 only
+    FaceTracks faces;
+    FacePresets presets;
+    Check(LoadFaceTimeline(vfs, 10, faces, &error) && LoadFacePresets(vfs, presets, &error), "faces load: " + error);
+    Check(faces[1].size() == 45 && faces[1][1].frame == 357 && faces[1][1].length == 28 && faces[1][1].preset == 73,
+          "song 0010 slot 1: 45 keys, preset 73 at 357 for 28");
+    Check(presets[73] == std::vector<int>{221, 125} && presets[72] == std::vector<int>{211, 115}, "presets 72, 73");
+    Check(FaceClipsAt(faces[1], presets, 360) == std::vector<int>{221, 125, 11}, "frame 360: preset 73 then 56 (happy)");
+    FaceTracks k;
+    Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
+              k[9].empty(), "song 1320: slots 1, 2, 5");
 }
 
 int main(int argc, char** argv) {

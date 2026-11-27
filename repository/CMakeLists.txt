@@ -109,6 +109,7 @@ add_library(sif_game STATIC
   src/game/event/event.cpp
   src/game/friendship/friendship.cpp
   src/game/live/chart.cpp
+  src/game/live/face.cpp
   src/game/live/judge.cpp
   src/game/live/song.cpp
   src/game/medley/medley.cpp

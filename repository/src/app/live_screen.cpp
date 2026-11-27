@@ -30,7 +30,9 @@
 #include "engine/render/renderer.h"
 #include "engine/render/scene_model.h"
 #include "engine/video/movie.h"
+#include "game/live/face.h"
 #include "game/live/song.h"
+#include "game/member/member.h"
 #include "game/talk/talk.h"
 
 namespace sif {
@@ -543,7 +545,23 @@ struct LiveScene {
         std::vector<uint8_t> motion_file;
         bmar::Motion dance;
         bool has_dance = false;
+        // her face (M19 V7): the keys of her slot's track and the facial clips they use (0 = the closed default, held
+        // under the keys as on the top menu)
+        struct Facial {
+            int number = 0;
+            std::vector<uint8_t> file;
+            bmar::Motion motion;
+        };
+        std::vector<std::unique_ptr<Facial>> facials;
+        std::vector<live::FaceKey> face_keys;
+        const bmar::Motion* FacialClip(int number) const {
+            for (const auto& c : facials) {
+                if (c->number == number) return &c->motion;
+            }
+            return nullptr;
+        }
     };
+    live::FacePresets face_presets;
     SceneModel stage;
     bool has_stage = false;
     struct Loop {
@@ -665,6 +683,30 @@ struct LiveScene {
             if (!d->has_dance) LogWarn("live: dance {}: {}", motion_path, error);
             dancers.push_back(std::move(d));
         }
+        // faces: each dancer's track of the song's face timeline (slot = member % 10) and the clips its presets name.
+        // shortcut: keys switch at once and at full weight (their blend frames and weights, and the other tags such
+        // as 0x15, are not applied); no blinks during lives
+        live::FaceTracks tracks;
+        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error) || !live::LoadFacePresets(vfs, face_presets, &error)) {
+            LogWarn("live: faces: {}", error);
+        } else {
+            for (auto& d : dancers) {
+                d->face_keys = tracks[size_t(d->member % 10)];
+                std::set<int> numbers{0};
+                for (const live::FaceKey& k : d->face_keys) {
+                    const auto it = face_presets.find(k.preset);
+                    if (it != face_presets.end()) numbers.insert(it->second.begin(), it->second.end());
+                }
+                for (int n : numbers) {
+                    auto c = std::make_unique<Dancer::Facial>();  // the motion points into its file: keep both in place
+                    c->number = n;
+                    const std::string path = member::FacialPath(vfs, d->member, n);
+                    if (path.empty() || !vfs.Read(path, c->file, &error) || !bmar::ParseMotion(c->file, c->motion, &error)) continue;
+                    d->facials.push_back(std::move(c));
+                }
+                LogInfo("live: member {} face: {} keys, {} facial clips", d->member, d->face_keys.size(), d->facials.size());
+            }
+        }
         char cam[96];
         std::snprintf(cam, sizeof(cam), "live/%04d/%04d.pac/scene.pac/camera_anim_%04d_00_main.bscam", opt.song, opt.song, opt.song);
         has_camera = vfs.Read(cam, camera_file, &error) && bscm::Parse(camera_file, camera, &error);
@@ -682,7 +724,15 @@ struct LiveScene {
         frame_dt = last_draw_ms < 0 ? 0 : float(std::clamp((now_ms - last_draw_ms) / 1000.0, 0.0, 0.1));
         last_draw_ms = now_ms;
         const float frame = float(std::max(0.0, now_ms) / 1000.0 * 60.0) + start_frame;  // dance and camera clock, 60 fps
-        for (auto& d : dancers) d->model.Pose(renderer, d->has_dance ? &d->dance : nullptr, frame);
+        for (auto& d : dancers) {
+            std::vector<bmar::Layer> layers;
+            if (d->has_dance) layers.push_back({&d->dance, frame});
+            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames});
+            for (int n : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
+                if (const bmar::Motion* m = d->FacialClip(n)) layers.push_back({m, m->frames});
+            }
+            d->model.Pose(renderer, layers);
+        }
         if (has_stage && !stage_loops.empty()) {
             std::vector<bmar::Layer> layers;
             for (const auto& l : stage_loops) layers.push_back({&l->motion, std::fmod(frame, l->motion.frames)});
