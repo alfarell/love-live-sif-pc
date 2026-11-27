@@ -24,6 +24,8 @@ expect log live: skill slot 1: card 11000 kind 13, 7000 ms, skill note at 34285 
 expect log live: skill slot 2: card 11003 kind 14, untimed, amount 1
 wait 25s
 expect log live: skill fired: slot 1 card 11000 kind 13
+# M19 V5: Honoka's eVoice_invokeSkillMain, cue 10000 + 58 (vo_ac_001_058)
+expect log live: skill voice 10058
 shot skill_banner
 key esc
 expect screen select 30s

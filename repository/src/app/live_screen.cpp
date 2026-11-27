@@ -31,6 +31,7 @@
 #include "engine/render/scene_model.h"
 #include "engine/video/movie.h"
 #include "game/live/song.h"
+#include "game/talk/talk.h"
 
 namespace sif {
 namespace {
@@ -871,6 +872,21 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         }
         if (loaded < 2 * kGrades) LogWarn("live: judgement sounds: {} of {} loaded ({})", loaded, 2 * kGrades, error);
     }
+    // the skill voice per set skill: eVoice_invokeSkillMain (enum value 58, eboot 0x12D0) of the card's member, cue
+    // VoiceBase + 58 in voice.acb (vo_ac_NNN_058, every member has one; M19 V5)
+    constexpr int kInvokeSkillMain = 58;
+    std::vector<cri::Pcm> skill_voice(opt.skills.size());
+    if (!opt.skills.empty()) {
+        cri::CueSheet voice;
+        if (cri::LoadCueSheet(vfs, "voice", voice, &error)) {
+            for (size_t k = 0; k < opt.skills.size(); ++k) {
+                const int64_t cue = talk::VoiceBase(opt.skills[k].card / 10000) + kInvokeSkillMain;
+                if (!cri::LoadCueMix(vfs, voice, cue, music.rate, music.channels, skill_voice[k], &error)) {
+                    LogWarn("live: skill voice {}: {}", cue, error);
+                }
+            }
+        }
+    }
     // where the music is audibly over: the files end in seconds of silence (song 0010: audible to 121.1 s of 126.4 s)
     double audible_end_ms = 0;
     for (size_t i = music.samples.size(); i-- > 0;) {
@@ -1094,13 +1110,18 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             }
         }
 
-        // skills taking effect: a log line each and the skill banner while they last. shortcut: the firing voice
-        // (eVoice_invokeSkillMain) and the skill effects (ef_842/843) are not traced; skill notes look like icon notes
+        // skills taking effect: a log line each, the skill banner while they last, and the member's skill voice when a
+        // timed skill fires. shortcut: the skill effects (ef_842/843) are not drawn; skill notes look like icon notes;
+        // untimed skills' uses stay silent (the game's choice is not traced)
         for (; skill_seen < judge.SkillLog().size(); ++skill_seen) {
             live::SkillEvent e = judge.SkillLog()[skill_seen];
             const live::Skill& s = judge.Skills()[size_t(e.skill)];
             LogInfo("live: skill fired: slot {} card {} kind {} at {:.0f} ms, until {:.0f} ms", s.slot + 1, s.card, s.kind,
                     e.t_ms, e.until_ms);
+            if (e.until_ms > e.t_ms && size_t(e.skill) < skill_voice.size() && !skill_voice[size_t(e.skill)].samples.empty()) {
+                LogInfo("live: skill voice {}", talk::VoiceBase(s.card / 10000) + kInvokeSkillMain);
+                audio.PlayEffect(&skill_voice[size_t(e.skill)]);
+            }
             if (e.until_ms <= e.t_ms) e.until_ms = e.t_ms + kUseBannerMs;
             banners.push_back(e);
         }
