@@ -24,8 +24,9 @@ bool Fail(std::string* error, const std::string& what) {
 
 }  // namespace
 
-bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error) {
+bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus) {
     out = {};
+    if (focus) focus->fill(-1);
     uint32_t tracks = 0;
     if (f.size() < 0x18 || std::memcmp(f.data(), "BTL", 4) != 0 || !Get(f, 4, tracks) || tracks < 1 || tracks > 64) {
         return Fail(error, "not a BTL face timeline");
@@ -50,7 +51,8 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
             uint16_t tag = 0, blend = 0;
             float weight = 1;
             if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return Fail(error, "bad key");
-            if (tag != 0x0A) continue;  // other tags (0x11, 0x14-0x16, 0x31) are not decoded
+            if (tag == 0x31 && focus) (*focus)[size_t(slot)] = int(frame);
+            if (tag != 0x0A) continue;  // other tags (0x11, 0x14-0x16) are not decoded
             if (!Get(f, k + 16, preset) || !Get(f, k + 22, blend) || !Get(f, k + 24, weight)) return Fail(error, "bad face key");
             out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), weight});
         }
@@ -58,11 +60,11 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
     return true;
 }
 
-bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error) {
+bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus) {
     char path[96];
     std::snprintf(path, sizeof(path), "live/%04d/%04d.pac/timeline.pac/scene_chara_%04d_00.btlb", song, song, song);
     std::vector<uint8_t> file;
-    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error);
+    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus);
 }
 
 bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error) {

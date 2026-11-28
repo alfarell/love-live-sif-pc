@@ -370,6 +370,11 @@ static void Real(const char* root) {
               at360[2].weight == 0 && FaceClipsAt(faces[1], presets, 370)[2].weight == 1,
           "frame 360: preset 73 at 3/7, then 56 (happy) starting at 0; both full by 370");
     Check(BlinkFrameAt(0, 0) == 0 && BlinkFrameAt(0, 20) < 0 && BlinkFrameAt(0, 245) == 5, "blinks: 10 frames every 240");
+    // M20 F7: Finale Focus keys (tag 0x31), one per slot of the line-up; song 0340: slots 1, 3, 4 at frame 6895
+    FaceTracks f340;
+    FocusFrames focus;
+    Check(LoadFaceTimeline(vfs, 340, f340, &error, &focus) && focus[1] == 6895 && focus[3] == 6895 && focus[4] == 6895 &&
+              focus[2] == -1, "song 0340: Finale Focus keys at 6895 for slots 1, 3, 4");
     FaceTracks k;
     Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
               k[9].empty(), "song 1320: slots 1, 2, 5");

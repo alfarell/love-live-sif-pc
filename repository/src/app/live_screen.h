@@ -30,6 +30,9 @@ struct LiveOptions {
     std::string costume;  // "dNNN": chr/cNN/dNNN/dNNN.pac for each member who has it; "" = the base model
     std::map<int, std::string> wear;  // member -> "dNNN_vC" special colour of `costume` she wears (Create/Change
                                       // Costumes); wins over `costume` when the member has that model
+    // Finale Focus (M20 F7): the played member when her member card is HR, i.e. she wears her special colour (the
+    // card's +8 = 2, eboot 0x8EB0E); 0 = none
+    int focus_member = 0;
     int member = 0;  // only chr/cNN (1-9 µ's, 11-19 Aqours, 21-22 Saint Snow); 0 = every member who dances the song
     long max_frames = -1;
     std::string lang = "en";  // UI language of the in-game HUD (ui2/90_ingame_<lang>): en, cn, tw or "" (Japanese)

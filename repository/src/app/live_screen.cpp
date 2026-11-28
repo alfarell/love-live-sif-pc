@@ -562,6 +562,7 @@ struct LiveScene {
         }
     };
     live::FacePresets face_presets;
+    live::FocusFrames focus_frames{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};  // tag 0x31 key frame per slot
     SceneModel stage;
     bool has_stage = false;
     struct Loop {
@@ -686,7 +687,8 @@ struct LiveScene {
         // faces: each dancer's track of the song's face timeline (slot = member % 10) and the clips its presets name.
         // Keys blend in at their weights (M20 F5). shortcut: the other tags, such as 0x15, are not applied
         live::FaceTracks tracks;
-        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error) || !live::LoadFacePresets(vfs, face_presets, &error)) {
+        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames) ||
+            !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
@@ -910,10 +912,14 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // judgement sound function (0xB06C0) reads them from its table at 0x5E8BA0 (analysis 202611082306). Mixed in the
     // music's format so they can be summed onto it
     std::array<std::array<cri::Pcm, kGrades>, 2> hit_sound;  // [finale][grade]
+    cri::Pcm focus_sound;  // Finale Focus: sys cue 0x52A0 (eboot 0xB1B80, called by the launch 0xC2F60)
     {
         cri::CueSheet sys;
         int loaded = 0;
         if (cri::LoadCueSheet(vfs, "sys", sys, &error)) {
+            if (opt.focus_member && !cri::LoadCueMix(vfs, sys, 0x52A0, music.rate, music.channels, focus_sound, &error)) {
+                LogWarn("live: finale focus sound: {}", error);
+            }
             for (int f = 0; f < 2; ++f) {
                 for (int g = 0; g < kGrades; ++g) {
                     if (cri::LoadCueMix(vfs, sys, (f ? 20039 : 20030) + g, music.rate, music.channels,
@@ -1025,6 +1031,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     std::vector<double> missed(kLanes, -1e9);  // the latest Miss per lane, for the ring break
     size_t log_seen = 0, auto_next = 0, skill_seen = 0;
     std::vector<live::SkillEvent> banners;  // skills in effect, shown by the HUD
+    bool finale_focus = false;              // Finale Focus launched (M20 F7)
     int focus_logged = 0;                   // the member Member Focus last followed (0: none), for the log
     std::vector<std::pair<double, int>> auto_releases;  // autoplay: (time, lane)
     uint64_t end_ticks = 0;  // when every note was judged (0: not yet)
@@ -1258,6 +1265,22 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 if (scene.dancers[d]->member != s.card / 10000) continue;
                 focus_rig.mode = 1, focus_rig.member = int(d), cam = &focus_rig, focus_member = s.card / 10000;
             }
+        }
+        // Finale Focus (M20 F7, eboot 0xC2F60): with the finale on (all nine icons) and an HR card, the played member's
+        // tag 0x31 key launches it: its sound, and the camera on her. shortcut: the port's Member camera to the song's end
+        // stands in for the key's framing (its point at her and camera floats, eboot 0xB6D30/0xC4730, not decoded); the
+        // save's FinaleFocusCnt (member record +0xAC, a debug-menu value) is not kept
+        if (!opt.view && opt.focus_member && judge.finale && !finale_focus) {
+            const int key = scene.focus_frames[size_t(opt.focus_member % 10)];
+            if (key >= 0 && now / 1000.0 * 60.0 + song.dance_start_frame >= key) {
+                finale_focus = true;
+                audio.PlayEffect(&focus_sound);
+                LogInfo("live: finale focus: member {} at {:.0f} ms (key frame {})", opt.focus_member, now, key);
+            }
+        }
+        for (size_t d = 0; finale_focus && d < scene.dancers.size(); ++d) {
+            if (scene.dancers[d]->member != opt.focus_member) continue;
+            focus_rig.mode = 1, focus_rig.member = int(d), cam = &focus_rig, focus_member = opt.focus_member;
         }
         if (focus_member != focus_logged) {
             LogInfo("live: member focus {}", focus_member ? "on member " + std::to_string(focus_member) : std::string("off"));

@@ -63,6 +63,11 @@ int main(int argc, char** argv) {
     // member cards: one per member and costume in two pictures (10011, 10010 = Honoka, costume 1)
     Check(data.members[0].id == 10011 && data.members[0].member == 1 && data.members[0].costume == 1 &&
               data.members[1].id == 10010, "member cards 10011, 10010");
+    // M20 F7: +8 is 2 for the HR (special colour) picture, id ending in 1, and 1 for the R one (eboot 0x8EB0E: 2 enables
+    // Finale Focus)
+    int hr_mismatch = 0;
+    for (const card::MemberCard& c : data.members) hr_mismatch += (c.picture == 2) != (c.id % 10 == 1);
+    Check(hr_mismatch == 0, "picture 2 = id ending in 1 (HR): " + std::to_string(hr_mismatch) + " mismatches");
 
     // task rewards of type 1 are skill cards
     mission::Missions missions;

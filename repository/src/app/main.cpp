@@ -698,6 +698,9 @@ int main(int argc, char** argv) {
                     std::snprintf(folder, sizeof(folder), save.special.contains(member) ? "d%03d_v1" : "d%03d", dress);
                     options.live_options.wear[member] = folder;
                 }
+                const auto played = options.live_options.wear.find(sif::save::Current(save));
+                options.live_options.focus_member =
+                    played != options.live_options.wear.end() && played->second.ends_with("_v1") ? played->first : 0;
                 options.live_options.skills = view_mode ? std::vector<sif::live::Skill>{} : sif::LiveSkills(skills);
                 options.live_options.view = view_mode;  // a viewed live is not judged: no records, drops or result
                 if (!view_mode) {  // the intro before a played live: the player's panel and the two NPC support cards

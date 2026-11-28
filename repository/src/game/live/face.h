@@ -29,8 +29,12 @@ using FaceTracks = std::array<std::vector<FaceKey>, 10>;  // [slot 1-9]; [0] unu
 // BTL: u32 track count at +4; from +0x18 16-byte track records (u32 1, slot, item count, item offset), the last one
 // (-1, 1, 0, offset) giving the key area; items (u32 1 start / 0 end, key offset) from the end of the records; a key
 // is (u32 frame, u32 length, u16 tag, u16 size, u32 0, payload). Tag 0x0A: (u32 preset, u16, u16 blend, f32 weight).
-bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr);
-bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr);
+// Tag 0x31 (M20 F7): a slot's Finale Focus key (eboot 0xC2F60 takes it; 68 bytes: a small offset, the point at her,
+// camera floats). `focus`, if given, gets each slot's key frame, -1 for none.
+using FocusFrames = std::array<int, 10>;
+bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr,
+                       FocusFrames* focus = nullptr);
+bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr);
 
 struct FaceClip {
     int clip = 0;     // facial clip number (mot_NN_<name>_facial_<number>)

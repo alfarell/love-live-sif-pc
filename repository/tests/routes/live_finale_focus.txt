@@ -1,0 +1,54 @@
+# M20 F7: Finale Focus. Member 1 wears costume 3 in its special colour (her HR member card) in an autoplayed live of
+# that costume (song 0010); with all nine icons the finale starts, and her slot's tag 0x31 key (frame 7095) launches
+# Finale Focus: its sound and the camera on her
+#! seed special_colour
+#! args --autoplay
+timeout 200s
+expect screen title 30s
+press enter until menu 30s
+expect log navigator: member 1 in chr/c01/d003/d003_v1.pac
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+expect log song select: costume 3 'School Unity'
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live_intro 30s
+expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 10030
+expect log live: member 1 wears d003_v1 (own costume)
+expect screen live 20s
+wait 125s
+expect log live: finale focus: member 1
+expect log live: member focus on member 1
+expect nolog error
