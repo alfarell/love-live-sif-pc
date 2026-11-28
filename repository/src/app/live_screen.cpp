@@ -964,6 +964,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // the game's top HUD bar (ui2/90_ingame, layout uil0001_Ingame00); shortcut: gauges and the FULL COMBO marks
     // stay at their defaults until the HUD logic is traced
     long hud_score = -1;
+    int hud_lit = 0;            // LOVELIVE! letters whose pop has started
+    bool hud_finale = false;    // the marks' wave (a015) has played
     UiText hud_text;
     UiScreen hud;
     bool has_hud = hud_text.Load(vfs, opt.lang, &error) && hud.Load(renderer, vfs, "ui2/90_ingame", opt.lang, &error, &hud_text);
@@ -971,11 +973,15 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         hud.HideInstance("uil0001_Ingame00/uip0008_FinaleON00", true);
         for (int k = 0; k < 6; ++k) hud.HideInstance(kSkillHud + "/uip0018_ActiveSkill00_0" + std::to_string(k), true);
         hud.HideNode("IngamesonggageCol", true);  // the play field draws the filled part of this ring
+        // uip0007_FFmark_ef_0k: the letter popping in over mark k (clip a001, M20 F6); hidden until that icon is collected
         for (int k = 0; k < 9; ++k) hud.HideInstance("uil0001_Ingame00/uip0007_FFmark_ef_0" + std::to_string(k), true);
         // the LOVELIVE! marks: the layout's texture is the mu's set; the other groups use their own
         if (song.group == 1 || song.group == 2) {
             const std::string tex = std::string("ui2/90_ingame.pac/texture.pac/ingame_ffmark_") + (song.group == 1 ? "aq.btx" : "ss.btx");
-            for (int k = 0; k < 9; ++k) hud.SetMaterialTexture("uil0001_Ingame00/uip0003_FFmark", "M_FFmark_0" + std::to_string(k), tex);
+            for (int k = 0; k < 9; ++k) {
+                hud.SetMaterialTexture("uil0001_Ingame00/uip0003_FFmark", "M_FFmark_0" + std::to_string(k), tex);
+                hud.SetMaterialTexture("uil0001_Ingame00/uip0007_FFmark_ef_0" + std::to_string(k), "M_FFmark_ef_00", tex);
+            }
         }
         std::vector<live::SongInfo> songs;
         const int language = opt.lang == "en" ? 1 : opt.lang == "cn" ? 2 : opt.lang == "tw" ? 3 : 0;
@@ -1054,7 +1060,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         const uint64_t fade_now = SDL_GetTicksNS();
         const double frame_s = double(fade_now - fade_last) / 1e9;
         fade.Update(frame_s);
-        if (has_hud && opt.medley) hud.Update(frame_s);  // the medley title band's clip
+        if (has_hud) hud.Update(frame_s);  // the HUD's clips: the medley title band, the LOVELIVE! mark pops
         fade_last = fade_now;
         SDL_Event e;
         while (PollEvent(e)) {
@@ -1214,11 +1220,25 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             // uip0003_FFmark: nine 68 px cells of ingame_ffmark_<group> (4 x 2); each collected icon lights the next
             // letter of L O V E L I V E !, the rest show the grey symbol (0, 0)
             static constexpr int kLetter[9][2] = {{1, 0}, {2, 0}, {3, 0}, {0, 1}, {1, 0}, {1, 1}, {3, 0}, {0, 1}, {2, 1}};
-            const int lit = judge.icons;
+            const int lit = std::min(judge.icons, 9);
             for (int k = 0; k < 9; ++k) {
                 hud.SetMaterialUv("uil0001_Ingame00/uip0003_FFmark", "M_FFmark_0" + std::to_string(k),
                                   k < lit ? 0.25f * float(kLetter[k][0]) : 0, k < lit ? 0.5f * float(kLetter[k][1]) : 0);
             }
+            // a newly lit letter pops in (a001: scale 0 -> 1.5 -> 1 over 20 frames, then stays). shortcut: the effect
+            // instance shows the same letter cell; what the game draws in it is not captured (F3 part B)
+            for (; hud_lit < lit; ++hud_lit) {
+                const std::string ef = "uil0001_Ingame00/uip0007_FFmark_ef_0" + std::to_string(hud_lit);
+                hud.HideInstance(ef, false);
+                hud.SetMaterialUv(ef, "M_FFmark_ef_00", 0.25f * float(kLetter[hud_lit][0]), 0.5f * float(kLetter[hud_lit][1]));
+                hud.Play(ef, UiScreen::ClipName(1), false);
+            }
+        }
+        // the nine marks pop in a wave (a015: each 1 -> 1.5 -> 1, 4 frames apart, 47 frames). shortcut: played when the
+        // finale starts (all nine collected); its caller in the eboot is not traced
+        if (has_hud && !hud_finale && judge.finale && now >= chart.finale_ms) {
+            hud.Play("uil0001_Ingame00/uip0003_FFmark", UiScreen::ClipName(15), false);
+            hud_finale = true;
         }
         if (field.loaded) {
             field.SetGauge(renderer, float(now / audio_ms));
