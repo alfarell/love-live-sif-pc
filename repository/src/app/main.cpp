@@ -705,6 +705,7 @@ int main(int argc, char** argv) {
                 // Finale Focus needs the live's member card to be HR (eboot 0x8EB0E); a special colour still uses the R
                 // card (F3 part B), and how a live gets the HR card is unknown, so only the debug switch enables it, as
                 // the game's own debug flag does (0xE0E4F0 + 0x64)
+                options.live_options.played = view_mode ? 0 : sif::save::Current(save);
                 options.live_options.focus_member =
                     options.finale_focus && played != options.live_options.wear.end() ? played->first : 0;
                 options.live_options.skills = view_mode ? std::vector<sif::live::Skill>{} : sif::LiveSkills(skills);

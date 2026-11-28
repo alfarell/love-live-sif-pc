@@ -50,6 +50,7 @@ expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 10030
 expect log live: member 1 wears d003_v1 (own costume)
 expect screen live 20s
 wait 125s
+expect log live: finale voice 10068
 expect log live: finale focus: member 1
 expect log live: member focus on member 1
 expect nolog error

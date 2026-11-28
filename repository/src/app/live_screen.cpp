@@ -958,8 +958,12 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // the skill voice per set skill: eVoice_invokeSkillMain (enum value 58, eboot 0x12D0) of the card's member, cue
     // VoiceBase + 58 in voice.acb (vo_ac_NNN_058, every member has one; M19 V5)
     constexpr int kInvokeSkillMain = 58;
+    // the played member's finale line, eVoice_finale (68): shadPS4 run B2 plays vo_ac_012_068 right after the ninth
+    // LOVELIVE! letter lights (analysis 202611282329-m21-voice-and-faces, W3)
+    constexpr int kFinaleVoice = 68;
     std::vector<cri::Pcm> skill_voice(opt.skills.size());
-    if (!opt.skills.empty()) {
+    cri::Pcm finale_voice;
+    if (!opt.skills.empty() || opt.played) {
         cri::CueSheet voice;
         if (cri::LoadCueSheet(vfs, "voice", voice, &error)) {
             for (size_t k = 0; k < opt.skills.size(); ++k) {
@@ -967,6 +971,10 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 if (!cri::LoadCueMix(vfs, voice, cue, music.rate, music.channels, skill_voice[k], &error)) {
                     LogWarn("live: skill voice {}: {}", cue, error);
                 }
+            }
+            if (opt.played && !cri::LoadCueMix(vfs, voice, talk::VoiceBase(opt.played) + kFinaleVoice, music.rate,
+                                               music.channels, finale_voice, &error)) {
+                LogWarn("live: finale voice {}: {}", talk::VoiceBase(opt.played) + kFinaleVoice, error);
             }
         }
     }
@@ -995,6 +1003,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // stay at their defaults until the HUD logic is traced
     long hud_score = -1;
     int hud_lit = 0;            // LOVELIVE! letters whose pop has started
+    bool finale_voiced = false;  // the played member's finale line has played
     bool hud_finale = false;    // the marks' wave (a015) has played
     UiText hud_text;
     UiScreen hud;
@@ -1270,6 +1279,11 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         // the nine marks pop in a wave (a015: each 1 -> 1.5 -> 1, 4 frames apart, 47 frames) as the ninth letter lights:
         // shadPS4 run B2 shows the sweep right after "!" (80.8-82.4 s of song 1320), not at the finale or Finale Focus
         // (analysis 202611282311). shortcut: its caller in the eboot is not traced
+        if (!finale_voiced && judge.icons >= 9 && !finale_voice.samples.empty()) {
+            finale_voiced = true;
+            LogInfo("live: finale voice {}", talk::VoiceBase(opt.played) + kFinaleVoice);
+            audio.PlayEffect(&finale_voice);
+        }
         if (has_hud && !hud_finale && judge.icons >= 9) {
             hud.Play("uil0001_Ingame00/uip0003_FFmark", UiScreen::ClipName(15), false);
             hud_finale = true;

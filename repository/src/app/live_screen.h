@@ -33,6 +33,7 @@ struct LiveOptions {
     // Finale Focus (M20 F7): the played member when her member card is HR, i.e. she wears her special colour (the
     // card's +8 = 2, eboot 0x8EB0E); 0 = none
     int focus_member = 0;
+    int played = 0;  // the played member (save::Current): her finale line (M21 W3); 0 = none
     int member = 0;  // only chr/cNN (1-9 µ's, 11-19 Aqours, 21-22 Saint Snow); 0 = every member who dances the song
     long max_frames = -1;
     std::string lang = "en";  // UI language of the in-game HUD (ui2/90_ingame_<lang>): en, cn, tw or "" (Japanese)
