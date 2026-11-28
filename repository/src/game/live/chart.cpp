@@ -62,7 +62,10 @@ bool ParseScor(std::span<const uint8_t> s, Chart& out, std::vector<std::pair<int
         n.lane = lane;
         n.time_ms = to_ms(e.tick) + out.lead_in_ms;
         // shortcut: taps are 120 ticks (a 1/16 note) in all ac charts; anything longer is treated as a hold
-        if (e.c > 120) n.end_ms = to_ms(e.tick + e.c) + out.lead_in_ms;
+        if (e.c > 120) {
+            n.end_ms = to_ms(e.tick + e.c) + out.lead_in_ms;
+            n.beat_ms = e.c * double(first_tempo) / ppq / 1000.0;  // the hold's length at the first tempo (M20 F3)
+        }
         out.notes.push_back(n);
     }
     GroupNotes(out);

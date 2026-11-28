@@ -29,6 +29,7 @@ struct Note {
     int channel = 1;        // chart file _chN: 1 the main notes, 2-4 the extra notes of the three phases
     bool icon = false;      // carries the Finale Rhythm Icon (one of the nine LOVELIVE! letters)
     int skill = -1;         // a skill note: hitting it fires the skill card of this slot (0-2); see MarkSkillNotes
+    double beat_ms = 0;     // a hold's length in beat time: its chart ticks at the chart's first tempo (tick count)
     bool IsHold() const { return end_ms >= 0; }
 };
 

@@ -129,7 +129,7 @@ void Judge::Record(int note, bool release, Grade grade, double offset, double t)
             Use(card::kFinaleSupport, t);
         }
     }
-    AddPoints(size_t(note), 1.0, grade);
+    AddPoints(size_t(note), 1.0, grade, 1, false, release);
     const bool keep = KeepsCombo(grade) || (grade == Grade::Good && (SkillActive(card::kComboSupport, t) ||
                                                                      SkillActive(card::kJudgeSupportPlus, t)));
     // Starting Combo Support ends at a combo break, one use per break (eboot 0xAF760(..., 0x11, 1))
@@ -157,8 +157,11 @@ void Judge::EndHold(size_t i, Grade grade, double offset, double t) {
     if (grade <= Grade::Great) AddPoints(i, rules_.tick_rate, grade, h.ticks - h.ticked, true);
 }
 
-void Judge::AddPoints(size_t note, double note_fraction, Grade grade, int count, bool tick) {
-    const bool in_finale = !tick && finale && chart_->notes[note].time_ms >= chart_->finale_ms;
+void Judge::AddPoints(size_t note, double note_fraction, Grade grade, int count, bool tick, bool release) {
+    // the finale x3 (eboot 0x93D00): a press whose note starts at or after the finale (flag 0x4000), a release whose
+    // hold ends at or after it (flag 0x8000, set at load 0xA2935); never a tick
+    const Note& n = chart_->notes[note];
+    const bool in_finale = !tick && finale && (release ? n.end_ms : n.time_ms) >= chart_->finale_ms;
     const double finale_factor = in_finale ? rules_.finale_multiplier : 1.0;
     // std::round is half away from zero, like the eboot's sign/floor(|x| + 0.5)
     const double each = std::round(rules_.multiplier * finale_factor * note_fraction * kWeight[int(grade)] * kBasePoints);
@@ -170,7 +173,8 @@ void Judge::Ticks(size_t i, double now) {
     // (clamped here, so a late update still gets the ticks a per-frame update would have given)
     Hold& h = holds_[i];
     now = std::min(now, chart_->notes[i].end_ms);
-    while (h.ticked < h.ticks && now - h.press_ms - (h.ticked + 1) * rules_.tick_ms > 0) {
+    // ticks come at the real 1/24 s while held; any left (beat time can count more than fit) come with the release
+    while (h.ticked < h.ticks && now - h.press_ms - (h.ticked + 1) * rules_.tick_interval_ms > 0) {
         ++h.ticked;
         AddPoints(i, rules_.tick_rate, h.press, 1, true);  // ticks score with the press grade; no combo or count change
     }
@@ -192,7 +196,9 @@ void Judge::Press(int lane, double t) {
         if (n.IsHold() && g <= Grade::Good) {
             state_[i] = State::Holding;
             holding_[size_t(lane)] = int(i);
-            holds_[i] = {g, t, int(std::round((n.end_ms - n.time_ms) / rules_.tick_ms)), 0,
+            // ticks: floor(beat length / 1/24 s) + 1 (M20 F3); a hold without a beat length (built in code) uses its real one
+            const double beat = n.beat_ms > 0 ? n.beat_ms : n.end_ms - n.time_ms;
+            holds_[i] = {g, t, int(std::floor(beat / rules_.tick_interval_ms)) + 1, 0,
                          SkillActive(card::kLongNotesSupport, t)};
         } else {
             state_[i] = State::Done;

@@ -41,7 +41,10 @@ bool WindowsFromTable(std::span<const uint8_t> evaluate_range_datas, WindowSet& 
 struct ScoreRules {
     double multiplier = 1.0;  // +0xD0[s_live_datas +0x14 difficulty index]: 1.0 (ac_easy) .. 3.0 (ac_challenge, cs_master)
     double tick_rate = 0.033; // +0x128: a hold tick is worth this fraction of a note
-    double tick_ms = 41;      // (int)(+0x130 x 1000) = (int)41.67
+    double tick_ms = 41;      // (int)(+0x130 x 1000) = (int)41.67: the result's max score (FUN_000a94f0) uses this
+    // +0x130 itself (1/24 s): in play a hold gets floor(beat length / this) + 1 ticks, the beat length being its chart
+    // length at the first tempo (M20 F3: 0340 Normal all Perfect 49,845 against the game's HUD 49,865)
+    double tick_interval_ms = 1000.0 / 24;
     // +0x138..+0x14C: clear-rate thresholds (score / maximum score) of the ranks above the lowest (eboot 0xAAC50);
     // the letters (C, B, A, S, then two above S) are a Hypothesis
     std::array<double, 6> rank_rates{0.45, 0.65, 0.825, 0.925, 1.025, 1.2};
@@ -128,7 +131,7 @@ private:
     Grade Judged(const Windows& normal, const Windows& wide, double dt, double t) const;
     void EndHold(size_t note, Grade grade, double offset, double t);
     void Use(int kind, double t);  // one use of an untimed skill
-    void AddPoints(size_t note, double note_fraction, Grade grade, int count = 1, bool tick = false);
+    void AddPoints(size_t note, double note_fraction, Grade grade, int count = 1, bool tick = false, bool release = false);
     void CheckFinale(double now);
     bool finale_checked_ = false;
     void Ticks(size_t note, double now);

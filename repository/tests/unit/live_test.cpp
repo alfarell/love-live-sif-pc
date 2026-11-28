@@ -57,9 +57,11 @@ static void Synthetic() {
     const WindowSet w = GameWindows();
     const Judge perfect = Autoplay(c, w, 0);
     Check(perfect.counts[0] == 12 && perfect.max_combo == 12 && perfect.Finished(), "autoplay: 12 Perfect (11 notes + 1 release)");
-    // the 1000 ms hold has round(1000 / 41) = 24 ticks of round(0.033 x 100) = 3 points (eboot 0x9ECC0, 0xA9D80)
-    Check(perfect.score == 1200 + 24 * 3, "autoplay: 12 x 100 points + 24 ticks x 3");
-    Check(Autoplay(c, w, 0, 0, {3.0}).score == 12 * 300 + 24 * 10, "difficulty multiplier 3.0 (ac_challenge)");
+    // the 1000 ms hold has floor(1000 / (1000 / 24)) + 1 ticks (M20 F3; no beat length here, so its real one) of
+    // round(0.033 x 100) = 3 points (eboot 0x9ECC0, 0xA9D80)
+    const int ticks = int(std::floor(1000.0 / ScoreRules{}.tick_interval_ms)) + 1;
+    Check(perfect.score == 1200 + ticks * 3, "autoplay: 12 x 100 points + the ticks x 3");
+    Check(Autoplay(c, w, 0, 0, {3.0}).score == 12 * 300 + ticks * 10, "difficulty multiplier 3.0 (ac_challenge)");
     Check(Autoplay(c, w, 0, -400).score == 11 * 100 + 10 + 14 * 3, "hold let go at 600 ms: 14 ticks, Bad release");
     // window edges are strict except the Bad bound (eboot 0xA0070)
     Check(Autoplay(c, w, 39).counts[0] == 12, "+39 ms is Perfect");
@@ -69,7 +71,8 @@ static void Synthetic() {
     const Judge late = Autoplay(c, w, 250);
     Check(late.counts[3] == 11 && late.max_combo == 0, "+250 ms: 11 Bad, a Bad hold press ends the hold, combo broken");
     Check(late.score == 11 * 10, "Bad scores 10 points (weight 0.1), no ticks");
-    Check(perfect.MaxScore() == perfect.score, "maximum score = an all-Perfect play (judgements + every tick)");
+    // the result's max keeps floor(length / 41) ticks (eboot FUN_000a94f0), so a play can pass it (the game's too)
+    Check(perfect.MaxScore() == 1200 + 24 * 3, "maximum score: judgements + floor(1000 / 41) = 24 ticks");
     // M19 V1 (eboot 0xAADB0, 0xA94F0): the combo bonus = max combo / judgements x max x 0.2; a hold counts its press and
     // release in both, so a full combo adds 20 %
     Check(perfect.Bonus() == std::round(perfect.MaxScore() * 0.2) && perfect.FinalScore() == perfect.score + perfect.Bonus(),
@@ -301,13 +304,17 @@ static void Real(const char* root) {
     Chart plain = normal.chart;
     for (Note& n : plain.notes) n.icon = false;
     const Judge no_finale = Autoplay(plain, w, 0, 0, normal.rules);
-    Check(!no_finale.finale && no_finale.score < 0.9 * no_finale.MaxScore(), "no icons: no finale, below the maximum (it counts the finale)");
+    Check(!no_finale.finale && no_finale.score < all.score, "no icons: no finale, below the play with it");
     std::printf("song 0340/01 all Perfect: %.0f without the finale, %.0f with it (clear rate %.3f); game run 1: HUD 49865\n",
                 no_finale.score, all.score, all.ClearRate());
     // G0 run 1 (all Perfect): the result added 9,350 to the HUD score; the max and the bonus match it
     std::printf("song 0340/01: max %.0f, max combo %d of %zu notes, combo bonus %.0f (game: 9350), final %.0f\n", all.MaxScore(),
                 all.max_combo, normal.chart.notes.size(), all.Bonus(), all.FinalScore());
     Check(all.MaxScore() == 46750 && all.Bonus() == 9350, "song 0340/01: max 46,750 and combo bonus 9,350, as the game");
+    // M20 F3 (shadPS4 ALL PERFECT, the HUD read per frame): 49,865 before the bonus, 59,215 after it; hold ticks are
+    // counted in beat time (floor(beat / 1/24 s) + 1); within 0.1 % (the long 165-BPM holds read one or two more)
+    Check(std::abs(all.score - 49865) <= 50, "song 0340/01 all Perfect: within 50 of the game's 49,865, got " +
+                                                 std::to_string(int(all.score)));
     Check(all.score > no_finale.score && all.ClearRate() <= 1.2, "the finale raises the score; clear rate capped at 1.2");
     std::vector<SongInfo> list;
     Check(LoadSongList(vfs, 1, list), "song list");
