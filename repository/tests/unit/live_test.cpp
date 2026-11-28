@@ -358,8 +358,18 @@ static void Real(const char* root) {
     Check(LoadFaceTimeline(vfs, 10, faces, &error) && LoadFacePresets(vfs, presets, &error), "faces load: " + error);
     Check(faces[1].size() == 45 && faces[1][1].frame == 357 && faces[1][1].length == 28 && faces[1][1].preset == 73,
           "song 0010 slot 1: 45 keys, preset 73 at 357 for 28");
-    Check(presets[73] == std::vector<int>{221, 125} && presets[72] == std::vector<int>{211, 115}, "presets 72, 73");
-    Check(FaceClipsAt(faces[1], presets, 360) == std::vector<int>{221, 125, 11}, "frame 360: preset 73 then 56 (happy)");
+    const auto numbers = [](const std::vector<FaceClip>& v) {
+        std::vector<int> n;
+        for (const FaceClip& c : v) n.push_back(c.clip);
+        return n;
+    };
+    Check(numbers(presets[73]) == std::vector<int>{221, 125} && numbers(presets[72]) == std::vector<int>{211, 115}, "presets 72, 73");
+    // M20 F5: keys blend in over their 7 frames at full weight (presets 72, 73, 56 all weight 1)
+    const std::vector<FaceClip> at360 = FaceClipsAt(faces[1], presets, 360);
+    Check(numbers(at360) == std::vector<int>{221, 125, 11} && std::abs(at360[0].weight - 3 / 7.0f) < 1e-4f &&
+              at360[2].weight == 0 && FaceClipsAt(faces[1], presets, 370)[2].weight == 1,
+          "frame 360: preset 73 at 3/7, then 56 (happy) starting at 0; both full by 370");
+    Check(BlinkFrameAt(0, 0) == 0 && BlinkFrameAt(0, 20) < 0 && BlinkFrameAt(0, 245) == 5, "blinks: 10 frames every 240");
     FaceTracks k;
     Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
               k[9].empty(), "song 1320: slots 1, 2, 5");

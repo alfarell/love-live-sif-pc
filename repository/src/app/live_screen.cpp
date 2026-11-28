@@ -684,18 +684,19 @@ struct LiveScene {
             dancers.push_back(std::move(d));
         }
         // faces: each dancer's track of the song's face timeline (slot = member % 10) and the clips its presets name.
-        // shortcut: keys switch at once and at full weight (their blend frames and weights, and the other tags such
-        // as 0x15, are not applied); no blinks during lives
+        // Keys blend in at their weights (M20 F5). shortcut: the other tags, such as 0x15, are not applied
         live::FaceTracks tracks;
         if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error) || !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
                 d->face_keys = tracks[size_t(d->member % 10)];
-                std::set<int> numbers{0};
+                std::set<int> numbers{0, live::kBlinkClip};
                 for (const live::FaceKey& k : d->face_keys) {
                     const auto it = face_presets.find(k.preset);
-                    if (it != face_presets.end()) numbers.insert(it->second.begin(), it->second.end());
+                    if (it != face_presets.end()) {
+                        for (const live::FaceClip& c : it->second) numbers.insert(c.clip);
+                    }
                 }
                 for (int n : numbers) {
                     auto c = std::make_unique<Dancer::Facial>();  // the motion points into its file: keep both in place
@@ -728,8 +729,10 @@ struct LiveScene {
             std::vector<bmar::Layer> layers;
             if (d->has_dance) layers.push_back({&d->dance, frame});
             if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames});
-            for (int n : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
-                if (const bmar::Motion* m = d->FacialClip(n)) layers.push_back({m, m->frames});
+            const float blink = live::BlinkFrameAt(d->member % 10, frame);
+            if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
+            for (const live::FaceClip& c : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
+                if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
             }
             d->model.Pose(renderer, layers);
         }

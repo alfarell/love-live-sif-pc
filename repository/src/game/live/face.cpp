@@ -1,5 +1,7 @@
 #include "game/live/face.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -78,24 +80,35 @@ bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error) {
         int32_t id = 0, count = 0;
         Get(s->data, r, id), Get(s->data, r + 4, count);
         if (count < 0 || count > 8) continue;
-        std::vector<int>& clips = out[id];
+        std::vector<FaceClip>& clips = out[id];
         for (int k = 0; k < count; ++k) {
-            int32_t clip = 0;
-            Get(s->data, r + 8 + 8 * size_t(k), clip);
+            FaceClip clip;
+            Get(s->data, r + 8 + 8 * size_t(k), clip.clip), Get(s->data, r + 12 + 8 * size_t(k), clip.weight);
             clips.push_back(clip);
         }
     }
     return !out.empty() || Fail(error, "no facial presets");
 }
 
-std::vector<int> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame) {
-    std::vector<int> clips;
-    for (const FaceKey& k : keys) {
-        if (frame < float(k.frame) || frame >= float(k.frame + k.length)) continue;
+std::vector<FaceClip> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame) {
+    std::vector<FaceClip> clips;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        const FaceKey& k = keys[i];
+        int end = k.frame + k.length;
+        if (i + 1 < keys.size() && keys[i + 1].frame <= end) end = std::max(end, keys[i + 1].frame + keys[i + 1].blend);
+        if (frame < float(k.frame) || frame >= float(end)) continue;
         const auto it = presets.find(k.preset);
-        if (it != presets.end()) clips.insert(clips.end(), it->second.begin(), it->second.end());
+        if (it == presets.end()) continue;
+        const float in = k.blend > 0 ? std::min(1.0f, (frame - float(k.frame)) / float(k.blend)) : 1.0f;
+        for (FaceClip c : it->second) clips.push_back({c.clip, c.weight * k.weight * in});
     }
     return clips;
+}
+
+float BlinkFrameAt(int slot, float frame) {
+    constexpr float kPeriod = 240, kLength = 10;  // frames at 60 per second; the blink clip is 10 frames
+    const float t = std::fmod(frame + 42.0f * float(slot), kPeriod);
+    return t < kLength ? t : -1;
 }
 
 }  // namespace sif::live

@@ -219,7 +219,10 @@ void SceneModel::Pose(Renderer& renderer, std::span<const bmar::Layer> layers,
             for (const bmar::Layer& layer : layers) {
                 if (!layer.motion) continue;
                 for (const bmar::PropertyTrack& s : layer.motion->shapes) {
-                    if (s.type < weights.size() && s.name == mesh) weights[s.type] = bmar::SampleKeys(s.keys, layer.frame)[0];
+                    if (s.type < weights.size() && s.name == mesh) {
+                        float& w = weights[s.type];
+                        w += layer.weight * (bmar::SampleKeys(s.keys, layer.frame)[0] - w);
+                    }
                 }
             }
             for (const auto& [shape, weight] : shapes) {

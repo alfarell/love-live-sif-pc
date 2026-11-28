@@ -106,6 +106,7 @@ void Pose(const Model& model, const Motion* motion, float frame, std::vector<Mat
 struct Layer {
     const Motion* motion = nullptr;
     float frame = 0;
+    float weight = 1;  // blend shapes only: mixed over the earlier layers' weights (1 = replace); node tracks ignore it
 };
 void Pose(const Model& model, std::span<const Layer> layers, std::vector<Mat4>& world);
 

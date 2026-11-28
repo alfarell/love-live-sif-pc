@@ -32,11 +32,24 @@ using FaceTracks = std::array<std::vector<FaceKey>, 10>;  // [slot 1-9]; [0] unu
 bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr);
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr);
 
-using FacePresets = std::map<int, std::vector<int>>;  // preset id -> facial clip numbers
+struct FaceClip {
+    int clip = 0;     // facial clip number (mot_NN_<name>_facial_<number>)
+    float weight = 1;
+    bool operator==(const FaceClip&) const = default;
+};
+using FacePresets = std::map<int, std::vector<FaceClip>>;  // preset id -> its clips at their preset weights
 bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error = nullptr);
 
-// The facial clips held at `frame`: those of every key in effect, later keys after earlier ones (later wins).
-std::vector<int> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame);
+// The facial clips at `frame`, to layer in this order over the default face: every key in effect, each at its preset
+// weight x key weight x its blend-in (0 -> 1 over FaceKey::blend frames from its start). A key stays at full weight
+// past its end while the next key, starting by then, blends in over it.
+std::vector<FaceClip> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame);
+
+// Blinks (clip 100, layer 1 of s_facial_anim_datas): the weight of the blink clip's frame at `frame` for slot `slot`,
+// or < 0 between blinks. shortcut: every 4 s, slots offset by 0.7 s; the game's blink timer is not traced (F1 found
+// only that the facial controller runs in lives too), so read it from 0x2B890 if blinks look off.
+constexpr int kBlinkClip = 100;
+float BlinkFrameAt(int slot, float frame);
 
 }  // namespace live
 }  // namespace sif
