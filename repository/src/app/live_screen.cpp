@@ -661,6 +661,7 @@ struct LiveScene {
             std::snprintf(mot, sizeof(mot), "live/%04d/c%02d_%04d.pac", opt.song, m, opt.song);
             std::snprintf(prefix, sizeof(prefix), "mod_%02d_", m);
             std::string model_path = FindEntry(vfs, chr, prefix), textures;
+            const std::string own_model = model_path;  // her own model: the face's blend shapes (M18 U4), as the navigator
             const std::string motion_path = FindEntry(vfs, mot, "mot_");
             // chr/cNN/dXXX/dXXX.pac: the whole member in that costume (face and hair textures stay in the member's own
             // model.pac): her special colour of the chosen costume first (LiveOptions::wear), then the chosen one; members with neither keep theirs
@@ -680,7 +681,7 @@ struct LiveScene {
             if (motion_path.empty()) continue;  // not in this song
             auto d = std::make_unique<Dancer>();
             d->member = m;
-            if (model_path.empty() || !d->model.Load(renderer, vfs, model_path, &error, textures)) {
+            if (model_path.empty() || !d->model.Load(renderer, vfs, model_path, &error, textures, own_model)) {
                 LogWarn("live: member {}: {}", m, model_path.empty() ? "no model" : error);
                 continue;
             }
@@ -1247,9 +1248,10 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 hud.Play(ef, UiScreen::ClipName(1), false);
             }
         }
-        // the nine marks pop in a wave (a015: each 1 -> 1.5 -> 1, 4 frames apart, 47 frames). shortcut: played when the
-        // finale starts (all nine collected); its caller in the eboot is not traced
-        if (has_hud && !hud_finale && judge.finale && now >= chart.finale_ms) {
+        // the nine marks pop in a wave (a015: each 1 -> 1.5 -> 1, 4 frames apart, 47 frames) as the ninth letter lights:
+        // shadPS4 run B2 shows the sweep right after "!" (80.8-82.4 s of song 1320), not at the finale or Finale Focus
+        // (analysis 202611282311). shortcut: its caller in the eboot is not traced
+        if (has_hud && !hud_finale && judge.icons >= 9) {
             hud.Play("uil0001_Ingame00/uip0003_FFmark", UiScreen::ClipName(15), false);
             hud_finale = true;
         }

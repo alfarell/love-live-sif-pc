@@ -94,10 +94,10 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 ## Live fidelity (M20; routes `live_finale_focus`, `live_mus`)
 
 - [ ] **Hold points:** a long hold adds points while you hold it, and the rest when you release it at Perfect or Great; an all-Perfect song 0340 NORMAL ends near 49,865 before the combo bonus.
-- [ ] **Faces fade:** a member's new face (smile, raised brows) fades in over a few frames instead of jumping.
+- [ ] **Faces in lives:** during a live (not the top menu), the members' faces change with the song (smiles, closed eyes, winks, open mouths), and a new face fades in over a few frames instead of jumping.
 - [ ] **Blinks:** the members blink now and then during a live, not all at the same moment.
 - [ ] **Letter pop:** each Rhythm Icon you hit makes its LOVELIVE! letter at the top pop in.
-- [ ] **Wave:** when the finale starts, the nine letters pop one after another from L to !.
+- [ ] **Wave:** the moment the ninth letter (!) lights, the nine letters pop one after another from L to ! (a quick sweep, under a second; it is not part of Finale Focus).
 - [ ] **Finale Focus** (started with `--finale-focus`): with all nine icons collected, a sound plays a little after the finale starts and the camera stays on your member to the end. Without the switch, nothing happens.
 - [ ] **Combo pop:** each new combo count appears a little larger and shrinks back at once.
 
