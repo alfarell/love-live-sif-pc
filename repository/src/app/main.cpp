@@ -4,7 +4,8 @@
 //   - a developer view of one UI layout: --ui SCREEN:LAYOUT[:CLIP] (e.g. 10_top_menu:uil0001_TopMenu00:a003), with
 //     --ui-hide NODE,... (nodes hidden in every part) and --ui-hide-path PATH,... (placed instances hidden), --ui-centre
 //     (a popup layout drawn at the centre);
-//   - the M4 live slice: --live ID:VARIANT (e.g. 10:4 = song 0010, ac_challenge), with --autoplay;
+//   - the M4 live slice: --live ID:VARIANT (e.g. 10:4 = song 0010, ac_challenge), with --autoplay; --finale-focus
+//     lets the played member launch Finale Focus (M20; the game needs an HR card);
 //   - calibration: --calibrate (tap Space to a click track; stores timing.audio_offset_ms);
 //   - the M3 check: one game texture (--show PATH) and one cue (--play SHEET:CUE, or "none"); --movie PATH plays a
 //     USM movie there instead of the texture, looping (M8).
@@ -91,6 +92,7 @@ struct Options {
     std::string movie;  // --movie: a USM played in place of the --show texture, looping (M8 check)
     std::string play = kDefaultCue;
     bool live = false, calibrate = false, title = false, menu = false, select = false, result_demo = false;
+    bool finale_focus = false;  // --finale-focus: Finale Focus for the played member (developer; HR cards are not known)
     std::string ui, ui_hide, ui_hide_path;
     bool ui_centre = false;
     std::string lang = "en";
@@ -112,6 +114,7 @@ Options ParseOptions(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--hidden")) o.hidden = true;
         else if (!std::strcmp(argv[i], "--play") && i + 1 < argc) o.play = argv[++i];
         else if (!std::strcmp(argv[i], "--autoplay")) o.live_options.autoplay = true;
+        else if (!std::strcmp(argv[i], "--finale-focus")) o.finale_focus = true;
         else if (!std::strcmp(argv[i], "--approach") && i + 1 < argc) o.live_options.approach_ms = std::strtod(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--calibrate")) o.calibrate = true;
         else if (!std::strcmp(argv[i], "--title")) o.title = true;
@@ -699,8 +702,11 @@ int main(int argc, char** argv) {
                     options.live_options.wear[member] = folder;
                 }
                 const auto played = options.live_options.wear.find(sif::save::Current(save));
+                // Finale Focus needs the live's member card to be HR (eboot 0x8EB0E); a special colour still uses the R
+                // card (F3 part B), and how a live gets the HR card is unknown, so only the debug switch enables it, as
+                // the game's own debug flag does (0xE0E4F0 + 0x64)
                 options.live_options.focus_member =
-                    played != options.live_options.wear.end() && played->second.ends_with("_v1") ? played->first : 0;
+                    options.finale_focus && played != options.live_options.wear.end() ? played->first : 0;
                 options.live_options.skills = view_mode ? std::vector<sif::live::Skill>{} : sif::LiveSkills(skills);
                 options.live_options.view = view_mode;  // a viewed live is not judged: no records, drops or result
                 if (!view_mode) {  // the intro before a played live: the player's panel and the two NPC support cards

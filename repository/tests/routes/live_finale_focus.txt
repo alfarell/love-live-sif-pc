@@ -1,8 +1,9 @@
-# M20 F7: Finale Focus. Member 1 wears costume 3 in its special colour (her HR member card) in an autoplayed live of
+# M20 F7: Finale Focus, by the developer switch --finale-focus (a special colour is not an HR card, F3 part B).
+# Member 1 wears costume 3 in its special colour in an autoplayed live of
 # that costume (song 0010); with all nine icons the finale starts, and her slot's tag 0x31 key (frame 7095) launches
 # Finale Focus: its sound and the camera on her
 #! seed special_colour
-#! args --autoplay
+#! args --autoplay --finale-focus
 timeout 200s
 expect screen title 30s
 press enter until menu 30s

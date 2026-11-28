@@ -98,7 +98,8 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [ ] **Blinks:** the members blink now and then during a live, not all at the same moment.
 - [ ] **Letter pop:** each Rhythm Icon you hit makes its LOVELIVE! letter at the top pop in.
 - [ ] **Wave:** when the finale starts, the nine letters pop one after another from L to !.
-- [ ] **Finale Focus:** with your member in her costume's special colour and all nine icons collected, a sound plays a little after the finale starts and the camera stays on her to the end.
+- [ ] **Finale Focus** (started with `--finale-focus`): with all nine icons collected, a sound plays a little after the finale starts and the camera stays on your member to the end. Without the switch, nothing happens.
+- [ ] **Combo pop:** each new combo count appears a little larger and shrinks back at once.
 
 ## Members come alive (M18; routes `navigator_blink`, `navigator_talk`, `member_choice`, `first_start_1`, `try_on`, `live_costume`, `live_special`; Shot: `navigator_blink`, `navigator_open`, `navigator_talk_1`, `navigator_talk_2`, `member_splash`, `member_umi`, `member_aqours`, `first_tutorial`, `first_menu`, `try_on_ask`)
 

@@ -461,18 +461,22 @@ struct Playfield {
     // apart, centred on `y`; the "COMBO" label to their right, 13 px after them, 13 px lower; the whole line centred on
     // `x`; shown from the first note. `alpha`: the user's 40% (the game looks about 50%)
     static constexpr float kDigitAdvance = 80, kLabelGap = 13, kLabelDrop = 13;
-    void DrawCombo(Renderer& r, int combo, float x, float y, float alpha) const {
+    // `scale`: the pop on a new count (ComboPop), the whole line scaled about (x, y)
+    void DrawCombo(Renderer& r, int combo, float x, float y, float alpha, float scale = 1) const {
         if (!combo_tex.width || combo < 1) return;
         const std::string text = std::to_string(combo);
         const float digits_w = kDigitAdvance * float(text.size());
-        float left = x - (digits_w + kLabelGap + kLabelW) / 2;
+        float left = x - (digits_w + kLabelGap + kLabelW) / 2 * scale;
         for (size_t i = 0; i < text.size(); ++i) {
-            Draw(r, digits[size_t(text[i] - '0')], combo_tex, left + kDigitAdvance * (float(i) + 0.5f), y, kDigitW, kDigitH,
-                 {1, 1, 1, alpha});
+            Draw(r, digits[size_t(text[i] - '0')], combo_tex, left + kDigitAdvance * (float(i) + 0.5f) * scale, y,
+                 kDigitW * scale, kDigitH * scale, {1, 1, 1, alpha});
         }
-        Draw(r, combo_label, combo_tex, left + digits_w + kLabelGap + kLabelW / 2, y + kLabelDrop, kLabelW,
-             kLabelY1 - kLabelY0, {1, 1, 1, alpha});
+        Draw(r, combo_label, combo_tex, left + (digits_w + kLabelGap + kLabelW / 2) * scale, y + kLabelDrop * scale,
+             kLabelW * scale, (kLabelY1 - kLabelY0) * scale, {1, 1, 1, alpha});
     }
+    // shortcut: read from shadPS4 pictures at 25 / s (analysis 202611282200): a new count starts about 1.3x and settles in
+    // about 170 ms; the curve is linear here, not traced in the eboot
+    static float ComboPop(double since_ms) { return since_ms < 0 || since_ms >= 170 ? 1.0f : float(1.3 - 0.3 * since_ms / 170); }
     void Release(Renderer& r) {
         for (Texture* t : {&atlas, &mark, &center_gauge, &center_mic, &combo_tex, &connect, &connect_finale}) r.Release(*t);
         for (GpuMesh& m : band) r.Release(m);
@@ -1030,6 +1034,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     std::vector<Grade> flash_grade(kLanes, Grade::Miss);
     std::vector<double> missed(kLanes, -1e9);  // the latest Miss per lane, for the ring break
     size_t log_seen = 0, auto_next = 0, skill_seen = 0;
+    int combo_seen = 0;           // the combo count drawn last frame, and when it last grew (its pop)
+    double combo_grew_ms = -1e9;
     std::vector<live::SkillEvent> banners;  // skills in effect, shown by the HUD
     bool finale_focus = false;              // Finale Focus launched (M20 F7)
     int focus_logged = 0;                   // the member Member Focus last followed (0: none), for the log
@@ -1340,7 +1346,9 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             if (field.loaded) {
                 field.Draw(renderer, field.gauge_fan, field.center_gauge, field.center[0], field.center[1], Playfield::kGaugeSize, {1, 1, 1, 1});
                 field.Draw(renderer, unit_quad, field.center_mic, field.center[0], field.center[1], field.center_size * 0.55f, {1, 1, 1, 1});
-                field.DrawCombo(renderer, judge.combo, 960, 722, 0.4f);
+                if (judge.combo > combo_seen) combo_grew_ms = now;
+                combo_seen = judge.combo;
+                field.DrawCombo(renderer, judge.combo, 960, 722, 0.4f, Playfield::ComboPop(now - combo_grew_ms));
                 // each lane's latest judgement at its own ring: the animation's canvas centre (its ring bursts' centre)
                 // on the ring centre, so the text arches over the ring as in the game
                 for (int l = 0; l < kLanes; ++l) {
