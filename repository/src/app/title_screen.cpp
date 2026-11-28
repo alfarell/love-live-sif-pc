@@ -91,7 +91,7 @@ bool RunTitle(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std:
         popup.Update(double(now - last) / 1e9);
         last = now;
         const double t = double(SDL_GetTicksNS() - stage_start) / 1e9;
-        const bool on_title = stage >= std::size(kStages);
+        bool on_title = stage >= std::size(kStages);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE)) {
@@ -118,6 +118,7 @@ bool RunTitle(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std:
                 }
             }
         }
+        on_title = stage >= std::size(kStages);  // a confirm above may have skipped the last stage
         if (!on_title && kStages[stage].seconds >= 0 && t >= kStages[stage].seconds) {
             ++stage;
             stage_start = SDL_GetTicksNS();
