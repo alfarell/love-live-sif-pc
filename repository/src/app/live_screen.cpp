@@ -558,6 +558,7 @@ struct LiveScene {
         };
         std::vector<std::unique_ptr<Facial>> facials;
         std::vector<live::FaceKey> face_keys;
+        std::vector<live::Syllable> lips;  // the syllables she sings (M21 W2), sorted by frame
         const bmar::Motion* FacialClip(int number) const {
             for (const auto& c : facials) {
                 if (c->number == number) return &c->motion;
@@ -692,13 +693,23 @@ struct LiveScene {
         // faces: each dancer's track of the song's face timeline (slot = member % 10) and the clips its presets name.
         // Keys blend in at their weights (M20 F5). shortcut: the other tags, such as 0x15, are not applied
         live::FaceTracks tracks;
+        live::LipTracks lip_parts;
+        if (!live::LoadLipSync(vfs, opt.song, lip_parts, &error)) LogWarn("live: lip sync: {}", error);
         if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames) ||
             !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
                 d->face_keys = tracks[size_t(d->member % 10)];
+                // shortcut: every singer (a member with face keys) mouths every part. In shadPS4 run B3 Chika mouths
+                // song 1320's part 6 (o o e o u a, frames 3788-4015), which member % 10 + 1 would give You; the game's
+                // part per member is not traced (W1), nor her 0x14 lip-sync key
+                if (!d->face_keys.empty()) {
+                    for (const auto& part : lip_parts) d->lips.insert(d->lips.end(), part.begin(), part.end());
+                }
+                std::sort(d->lips.begin(), d->lips.end(), [](const live::Syllable& a, const live::Syllable& b) { return a.frame < b.frame; });
                 std::set<int> numbers{0, live::kBlinkClip};
+                if (!d->lips.empty()) numbers.insert({1, 2, 3, 4, 5, 6, 7});  // the mouths a i i_small u e o n
                 for (const live::FaceKey& k : d->face_keys) {
                     const auto it = face_presets.find(k.preset);
                     if (it != face_presets.end()) {
@@ -712,7 +723,8 @@ struct LiveScene {
                     if (path.empty() || !vfs.Read(path, c->file, &error) || !bmar::ParseMotion(c->file, c->motion, &error)) continue;
                     d->facials.push_back(std::move(c));
                 }
-                LogInfo("live: member {} face: {} keys, {} facial clips", d->member, d->face_keys.size(), d->facials.size());
+                LogInfo("live: member {} face: {} keys, {} syllables, {} facial clips", d->member, d->face_keys.size(),
+                        d->lips.size(), d->facials.size());
             }
         }
         char cam[96];
@@ -739,7 +751,14 @@ struct LiveScene {
             const float blink = live::BlinkFrameAt(d->member % 10, frame);
             if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
             for (const live::FaceClip& c : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
+                // hypothesis (W2, run B3): a singer's mouth is the lip sync's alone, closed between syllables, so her
+                // keys' mouth-layer clips (0-7, 10, 11, 300-303, analysis 202611280255) are left out
+                if (!d->lips.empty() && live::IsMouthClip(c.clip)) continue;
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
+            }
+            // the sung syllable's mouth clip (1-7) over the closed default, eased in and out
+            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame); mouth.clip) {
+                if (const bmar::Motion* m = d->FacialClip(mouth.clip)) layers.push_back({m, m->frames, mouth.weight});
             }
             d->model.Pose(renderer, layers);
         }

@@ -378,6 +378,15 @@ static void Real(const char* root) {
     FaceTracks k;
     Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
               k[9].empty(), "song 1320: slots 1, 2, 5");
+    // M21 W2: song 1320's lip-sync file: parts in slots 2, 3, 6 (160, 131, 132 syllables); slot 2 starts "ha" (a) at 640
+    // for 19 frames, "i" at 659
+    LipTracks lips;
+    Check(LoadLipSync(vfs, 1320, lips, &error) && lips[2].size() == 160 && lips[3].size() == 131 && lips[6].size() == 132 &&
+              lips[1].empty(), "song 1320 lip sync: " + error);
+    Check(!lips[2].empty() && lips[2][0].frame == 640 && lips[2][0].length == 19 && lips[2][0].mouth == 1 &&
+              lips[2][1].mouth == 2, "song 1320 slot 2 starts a, i");
+    Check(MouthAt(lips[2], 630).clip == 0 && MouthAt(lips[2], 650).clip == 1 && MouthAt(lips[2], 650).weight == 1 &&
+              MouthAt(lips[2], 660).clip == 2 && MouthAt(lips[2], 640).weight < 1, "mouth at 630 / 640 / 650 / 660");
 }
 
 int main(int argc, char** argv) {

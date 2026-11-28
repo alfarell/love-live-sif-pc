@@ -36,6 +36,25 @@ bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::stri
                        FocusFrames* focus = nullptr);
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr);
 
+// The singing mouth (M21 W1, analysis/202611282329-m21-voice-and-faces/): the song's lip-sync file,
+// timeline.pac/score_<id>_lyrics_<name>.btlb, a BTL whose tracks are vocal parts (slots 1-10). Each tag 0x05 key is one
+// syllable: (u32 mouth 1-7 = facial clips a i i_small u e o n, u32 offset of its romaji).
+struct Syllable {
+    int frame = 0, length = 0;  // 60 per second on the dance clock
+    int mouth = 0;              // facial clip 1-7
+};
+using LipTracks = std::array<std::vector<Syllable>, 11>;  // [slot 1-10], each sorted by frame; [0] unused
+bool ParseLipSync(std::span<const uint8_t> file, LipTracks& out, std::string* error = nullptr);
+bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error = nullptr);
+// The mouth clip sung at `frame` (clip 0 = none) and its weight, eased in and out over a few frames.
+struct MouthClip {
+    int clip = 0;
+    float weight = 0;
+};
+MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame);
+// The facial clips of the mouth layer (layer 0 of s_facial_anim_datas, M20 F1): 0-7, 10, 11, 300-303.
+constexpr bool IsMouthClip(int clip) { return (clip >= 0 && clip <= 7) || clip == 10 || clip == 11 || (clip >= 300 && clip <= 303); }
+
 struct FaceClip {
     int clip = 0;     // facial clip number (mot_NN_<name>_facial_<number>)
     float weight = 1;
