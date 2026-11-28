@@ -53,7 +53,7 @@ bool ParseScor(std::span<const uint8_t> s, Chart& out, std::vector<std::pair<int
     for (const Event& e : events) {
         if (e.kind != 0) continue;
         if (raw) raw->push_back({int(e.a), to_ms(e.tick) + out.lead_in_ms});
-        const int lane = int(e.a) - kFirstNoteNumber;
+        const int lane = kLanes - 1 - (int(e.a) - kFirstNoteNumber);  // 63 - note
         if (lane < 0 || lane >= kLanes) {
             ++out.skipped;
             continue;

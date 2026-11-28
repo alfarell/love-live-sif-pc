@@ -162,8 +162,8 @@ int main(int argc, char** argv) {
     // diagnostics: a different offset per lane (so each lane lands in its own grade), skipped lanes, taps only
     double lane_offset[9];
     bool lane_set[9] = {}, lane_skip[9] = {}, tap_only = false;
-    // --post: PostMessage to the window instead of SendInput; --mirror: lane k pressed as 8 - k (the game sometimes
-    // plays a chart mirrored). The notes of chart channels 2-4 are part of the chart (LoadSong).
+    // --post: PostMessage to the window instead of SendInput; --mirror: lane k pressed as 8 - k (runs from 8 Nov to
+    // 28 Nov needed it while the port read the lanes reversed; since M21 W5 the default order matches the game). The notes of chart channels 2-4 are part of the chart (LoadSong).
     bool post = false, mirror = false;
     double tap_ms = 50;
     for (int i = 1; i < argc; ++i) {

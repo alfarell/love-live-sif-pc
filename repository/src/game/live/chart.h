@@ -11,8 +11,9 @@
 namespace sif::live {
 
 constexpr int kLanes = 9;
-// note numbers 55..63 = lanes 0..8, left to right: L2 L1 Left Down Right/Square Cross Circle R1 R2 (confirmed in
-// shadPS4 live frames, M4)
+// lanes 0..8 left to right: L2 L1 Left Down Right/Square Cross Circle R1 R2. Note numbers run the other way: 63 is L2
+// and 55 is R2, lane = 63 - note (M21 W4: a fresh save in shadPS4 put 0340 Easy's first notes 57, 61 on Circle, Left;
+// M4's "55 is the leftmost" came from a misread picture)
 constexpr int kFirstNoteNumber = 55;
 // Home-version charts (variants 10-13, "Play Live Show") use six of those lanes, L1 Left Down Cross Circle R1 (note
 // numbers 56 57 58 60 61 62; BEGINNER and STANDARD only 56 58 60 62), the game's 6-lane Button Controls default. They

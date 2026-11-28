@@ -39,7 +39,7 @@ Status: **structure verified on all 11,589 files** (size and event count consist
 
 ## Meaning so far (*Hypothesis*, for M4)
 
-- `ch1` is the playable chart. Its note numbers are 55–63: **nine values for SIF's nine buttons** (all 130 songs). Note number 0 occurs only in home-version charts `11`–`13` (3,092 notes; meaning unknown). The note type field is 1 in every `ch1` note.
+- `ch1` is the playable chart. Its note numbers are 55–63: **nine values for SIF's nine buttons** (all 130 songs). They run right to left: 63 is L2 (the leftmost ring) and 55 is R2, so lane = 63 − note (M21 W4). Note number 0 occurs only in home-version charts `11`–`13` (3,092 notes; meaning unknown). The note type field is 1 in every `ch1` note.
 - Duration 120 ticks (a 1/16 note) is a tap; longer durations look like holds.
 - Simultaneous notes at the same tick are double notes.
 - Other channels (`ch2`–`ch9`, lyrics) carry other cues; `ch4` uses note numbers 48–50 heavily.
