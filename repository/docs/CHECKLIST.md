@@ -91,6 +91,15 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Faces:** in a live, the members' brows, eyes and mouths change through the song (for example a happy smile, raised brows), not one fixed open mouth.
 - [x] **Icons:** each phase still shows its three Rhythm Icons (the finale needs all nine).
 
+## Live fidelity (M20; routes `live_finale_focus`, `live_mus`)
+
+- [ ] **Hold points:** a long hold adds points while you hold it, and the rest when you release it at Perfect or Great; an all-Perfect song 0340 NORMAL ends near 49,865 before the combo bonus.
+- [ ] **Faces fade:** a member's new face (smile, raised brows) fades in over a few frames instead of jumping.
+- [ ] **Blinks:** the members blink now and then during a live, not all at the same moment.
+- [ ] **Letter pop:** each Rhythm Icon you hit makes its LOVELIVE! letter at the top pop in.
+- [ ] **Wave:** when the finale starts, the nine letters pop one after another from L to !.
+- [ ] **Finale Focus:** with your member in her costume's special colour and all nine icons collected, a sound plays a little after the finale starts and the camera stays on her to the end.
+
 ## Members come alive (M18; routes `navigator_blink`, `navigator_talk`, `member_choice`, `first_start_1`, `try_on`, `live_costume`, `live_special`; Shot: `navigator_blink`, `navigator_open`, `navigator_talk_1`, `navigator_talk_2`, `member_splash`, `member_umi`, `member_aqours`, `first_tutorial`, `first_menu`, `try_on_ask`)
 
 - [x] **Blinks:** on the top menu (and in Trying It On) your member's mouth rests closed, and she blinks about 5 s after she appears, then every 1-5 s.
