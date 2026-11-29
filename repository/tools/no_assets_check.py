@@ -1,4 +1,4 @@
-"""Fail if files about to be committed look like game data, executables or key material (CLAUDE.md rule 7).
+"""Fail if files about to be committed look like game data, executables or key material (INSTRUCTIONS.md rule 7).
 
 Checks the git index (staged files) by default, or every tracked + untracked-not-ignored file with --all.
 Flags: known game/console magic bytes, SELF/ELF/PKG headers, protected file names, and binaries over a size limit.
