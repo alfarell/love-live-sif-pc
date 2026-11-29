@@ -25,15 +25,18 @@ bool Fail(std::string* error, const std::string& what) {
 }  // namespace
 
 // Calls `key(slot, k)` for each key start of a BTL timeline (`k`: the key's offset in the file), slots 1-`max_slot`.
-// Track records come first (16 bytes from +0x18), the last record's offset field is the key area.
+// Track records come first (16 bytes from +0x18), then every track's 8-byte items; the keys follow the items, so the
+// key area is the header's total item count (+8) x 8 (true for all 518 song timelines; the last record's offset, used
+// before, is only right when the last tracks are empty).
 template <class F> bool ForEachKey(std::span<const uint8_t> f, int max_slot, std::string* error, F&& key) {
     uint32_t tracks = 0;
     if (f.size() < 0x18 || std::memcmp(f.data(), "BTL", 4) != 0 || !Get(f, 4, tracks) || tracks < 1 || tracks > 64) {
         return Fail(error, "not a BTL timeline");
     }
     const size_t items = 0x18 + 16 * size_t(tracks);
-    uint32_t key_area = 0;
-    if (!Get(f, items - 4, key_area)) return Fail(error, "truncated track records");
+    uint32_t item_count = 0;
+    if (!Get(f, 8, item_count) || item_count > f.size() / 8) return Fail(error, "bad item count");
+    const size_t key_area = size_t(item_count) * 8;
     for (uint32_t t = 0; t < tracks; ++t) {
         int32_t slot = 0;
         uint32_t count = 0, offset = 0;
@@ -54,7 +57,7 @@ template <class F> bool ForEachKey(std::span<const uint8_t> f, int max_slot, std
 bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus) {
     out = {};
     if (focus) focus->fill(-1);
-    return ForEachKey(f, 9, error, [&](int slot, size_t k) {
+    return ForEachKey(f, 11, error, [&](int slot, size_t k) {
         uint32_t frame = 0, length = 0, preset = 0;
         uint16_t tag = 0, blend = 0;
         float weight = 1;
@@ -69,7 +72,7 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
 
 bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error) {
     out = {};
-    const bool ok = ForEachKey(f, 10, error, [&](int slot, size_t k) {
+    const bool ok = ForEachKey(f, 12, error, [&](int slot, size_t k) {
         uint32_t frame = 0, length = 0, mouth = 0;
         uint16_t tag = 0;
         if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return false;

@@ -322,6 +322,17 @@ static void Real(const char* root) {
         if (i.id == 10) Check(i.group == 0 && i.unit == 0 && i.members.size() == 9 && i.stars[4] == 11, "list: 0010 mu's, 9 members, CHALLENGE level 11");
         if (i.id == 1940) Check(i.group == 2 && i.unit == 10 && i.members == std::vector<int>{21, 22}, "list: 1940 Saint Snow, members 21 and 22");
     }
+    // M21 check: every listed song's lip-sync file gives syllables (the key area is header +8 x 8, not the last track
+    // record's offset; Saint Snow's parts are slots 11-12)
+    int lip_songs = 0;
+    for (const SongInfo& i : list) {
+        LipTracks l;
+        bool any = false;
+        if (LoadLipSync(vfs, i.id, l, &error)) for (const auto& part : l) any |= !part.empty();
+        lip_songs += any;
+        if (!any) std::printf("song %04d: no syllables\n", i.id);
+    }
+    Check(lip_songs == int(list.size()), "lip sync in every song: " + std::to_string(lip_songs) + " of " + std::to_string(list.size()));
     std::vector<StageInfo> stages;
     Check(LoadStageList(vfs, 1, stages) && stages.size() == 30 && stages[0].id == 1 && stages[0].name == "Live Show Stage" &&
               stages.back().id == 112 && stages.back().name == "HAKODATE",
@@ -385,6 +396,14 @@ static void Real(const char* root) {
               lips[1].empty(), "song 1320 lip sync: " + error);
     Check(!lips[2].empty() && lips[2][0].frame == 640 && lips[2][0].length == 19 && lips[2][0].mouth == 1 &&
               lips[2][1].mouth == 2, "song 1320 slot 2 starts a, i");
+    Check(LipPart(11) == 2 && LipPart(15) == 6 && LipPart(8) == 9 && LipPart(21) == 11 && LipPart(22) == 12,
+          "lip parts: Chika 2, You 6, Hanayo 9, Saint Snow 11 and 12");
+    FaceTracks snow_faces;
+    Check(FaceSlot(11) == 1 && FaceSlot(21) == 10 && FaceSlot(22) == 11 && LoadFaceTimeline(vfs, 1940, snow_faces, &error) &&
+              !snow_faces[10].empty() && !snow_faces[11].empty(), "song 1940 faces: Saint Snow in slots 10 and 11");
+    LipTracks snow;
+    Check(LoadLipSync(vfs, 1940, snow, &error) && snow[11].size() > 50 && snow[12].size() > 50 && snow[1].empty(),
+          "song 1940 lip sync: Saint Snow's parts 11 and 12");
     Check(MouthAt(lips[2], 630).clip == 0 && MouthAt(lips[2], 650).clip == 1 && MouthAt(lips[2], 650).weight == 1 &&
               MouthAt(lips[2], 660).clip == 2 && MouthAt(lips[2], 640).weight < 1, "mouth at 630 / 640 / 650 / 660");
 }

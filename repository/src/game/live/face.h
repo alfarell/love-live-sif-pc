@@ -1,7 +1,7 @@
 #pragma once
 // Faces in lives (M19 V7, analysis/202611261829-m19-the-live/): each song's face timeline,
 // live/<id>/<id>.pac/timeline.pac/scene_chara_<id>_00.btlb, a BTL file with one track per member slot. The slot is
-// the member's number within the group (member % 10: µ's 1-9, Aqours 11-19 -> 1-9, Saint Snow 21-22 -> 1-2). Its
+// the member's number within the group (FaceSlot: µ's 1-9, Aqours 11-19 -> 1-9, Saint Snow 21-22 -> 10-11). Its
 // face keys (tag 0x0A) name presets of common/common.pac/character_common.pac/facial_preset_datas.bin, each a set of
 // facial clips (mot_NN_<name>_facial_<number>: brows, eyes, mouth).
 
@@ -24,26 +24,29 @@ struct FaceKey {
     int blend = 0;              // frames to blend in (7-18)
     float weight = 1;
 };
-using FaceTracks = std::array<std::vector<FaceKey>, 10>;  // [slot 1-9]; [0] unused
+using FaceTracks = std::array<std::vector<FaceKey>, 12>;  // [slot 1-11]; [0] unused
+constexpr int FaceSlot(int member) { return member > 20 ? member - 11 : member % 10; }
 
-// BTL: u32 track count at +4; from +0x18 16-byte track records (u32 1, slot, item count, item offset), the last one
-// (-1, 1, 0, offset) giving the key area; items (u32 1 start / 0 end, key offset) from the end of the records; a key
+// BTL: u32 track count at +4; from +0x18 16-byte track records (u32 1, slot, item count, item offset); items
+// (u32 1 start / 0 end, key offset) from the end of the records; the keys after all items (+8 = item count); a key
 // is (u32 frame, u32 length, u16 tag, u16 size, u32 0, payload). Tag 0x0A: (u32 preset, u16, u16 blend, f32 weight).
 // Tag 0x31 (M20 F7): a slot's Finale Focus key (eboot 0xC2F60 takes it; 68 bytes: a small offset, the point at her,
 // camera floats). `focus`, if given, gets each slot's key frame, -1 for none.
-using FocusFrames = std::array<int, 10>;
+using FocusFrames = std::array<int, 12>;
 bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr,
                        FocusFrames* focus = nullptr);
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr);
 
 // The singing mouth (M21 W1, analysis/202611282329-m21-voice-and-faces/): the song's lip-sync file,
-// timeline.pac/score_<id>_lyrics_<name>.btlb, a BTL whose tracks are vocal parts (slots 1-10). Each tag 0x05 key is one
+// timeline.pac/score_<id>_lyrics_<name>.btlb, a BTL whose tracks are vocal parts (slots 1-12). Each tag 0x05 key is one
 // syllable: (u32 mouth 1-7 = facial clips a i i_small u e o n, u32 offset of its romaji).
 struct Syllable {
     int frame = 0, length = 0;  // 60 per second on the music clock (frame 0 = audio time 0), not the dance clock
     int mouth = 0;             // facial clip 1-7
 };
-using LipTracks = std::array<std::vector<Syllable>, 11>;  // [slot 1-10], each sorted by frame; [0] unused
+using LipTracks = std::array<std::vector<Syllable>, 13>;  // [slot 1-12], each sorted by frame; [0] unused
+// A member's own part is her face slot + 1 (2-12); slot 1 is (hypothesis) the whole group singing together
+constexpr int LipPart(int member) { return FaceSlot(member) + 1; }
 bool ParseLipSync(std::span<const uint8_t> file, LipTracks& out, std::string* error = nullptr);
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error = nullptr);
 // The mouth clip sung at `frame` (clip 0 = none) and its weight, eased in and out over a few frames.

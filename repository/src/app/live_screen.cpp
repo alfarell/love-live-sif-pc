@@ -567,7 +567,7 @@ struct LiveScene {
         }
     };
     live::FacePresets face_presets;
-    live::FocusFrames focus_frames{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};  // tag 0x31 key frame per slot
+    live::FocusFrames focus_frames = [] { live::FocusFrames f; f.fill(-1); return f; }();  // tag 0x31 key frame per slot
     SceneModel stage;
     bool has_stage = false;
     struct Loop {
@@ -690,7 +690,7 @@ struct LiveScene {
             if (!d->has_dance) LogWarn("live: dance {}: {}", motion_path, error);
             dancers.push_back(std::move(d));
         }
-        // faces: each dancer's track of the song's face timeline (slot = member % 10) and the clips its presets name.
+        // faces: each dancer's track of the song's face timeline (slot live::FaceSlot) and the clips its presets name.
         // Keys blend in at their weights (M20 F5). shortcut: the other tags, such as 0x15, are not applied
         live::FaceTracks tracks;
         live::LipTracks lip_parts;
@@ -700,12 +700,14 @@ struct LiveScene {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
-                d->face_keys = tracks[size_t(d->member % 10)];
-                // shortcut: every singer (a member with face keys) mouths every part. In shadPS4 run B3 Chika mouths
-                // song 1320's part 6 (o o e o u a, frames 3788-4015), which member % 10 + 1 would give You; the game's
-                // part per member is not traced (W1), nor her 0x14 lip-sync key
+                d->face_keys = tracks[size_t(live::FaceSlot(d->member))];
+                // her lip-sync part (live::LipPart; each solo song has only its singer's: Chika's 1470 part 2
+                // ... Ruby's 1550 part 10, Hanayo's 0480 part 9; the subunits' trios match too), plus part 1, which
+                // hypothesis (M21 check): the whole group sings together. shortcut: her 0x14 lip-sync key is not read
                 if (!d->face_keys.empty()) {
-                    for (const auto& part : lip_parts) d->lips.insert(d->lips.end(), part.begin(), part.end());
+                    for (const size_t slot : {size_t(1), size_t(live::LipPart(d->member))}) {
+                        d->lips.insert(d->lips.end(), lip_parts[slot].begin(), lip_parts[slot].end());
+                    }
                 }
                 std::sort(d->lips.begin(), d->lips.end(), [](const live::Syllable& a, const live::Syllable& b) { return a.frame < b.frame; });
                 std::set<int> numbers{0, live::kBlinkClip};
@@ -1315,7 +1317,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         // stands in for the key's framing (its point at her and camera floats, eboot 0xB6D30/0xC4730, not decoded); the
         // save's FinaleFocusCnt (member record +0xAC, a debug-menu value) is not kept
         if (!opt.view && opt.focus_member && judge.finale && !finale_focus) {
-            const int key = scene.focus_frames[size_t(opt.focus_member % 10)];
+            const int key = scene.focus_frames[size_t(live::FaceSlot(opt.focus_member))];
             if (key >= 0 && now / 1000.0 * 60.0 + song.dance_start_frame >= key) {
                 finale_focus = true;
                 audio.PlayEffect(&focus_sound);
