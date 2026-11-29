@@ -91,6 +91,13 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Faces:** in a live, the members' brows, eyes and mouths change through the song (for example a happy smile, raised brows), not one fixed open mouth.
 - [x] **Icons:** each phase still shows its three Rhythm Icons (the finale needs all nine).
 
+## Voice and faces (M21; routes `live_finale_focus`, `live_skill`, `play_keys`)
+
+- [ ] **Notes on the right rings:** in song 0340 (Susume→Tomorrow) EASY(AC) the first notes come to ○, then ←, then × (as on the PS4). Before M21 they came to the opposite side.
+- [ ] **Singing mouth:** in a live (with a costume), a member in a close-up opens and shapes her mouth with each sung syllable and closes it between lines. (The mouths may open a bit wider than on the PS4.)
+- [ ] **Finale line:** when the ninth LOVELIVE! letter (!) lights, your member calls out a short line, with the letters' wave.
+- [ ] **Skill voice:** with a skill card set, your member still calls out when the skill fires.
+
 ## Live fidelity (M20; routes `live_finale_focus`, `live_mus`)
 
 - [x] **Hold points:** a long hold adds points while you hold it, and the rest when you release it at Perfect or Great; an all-Perfect song 0340 NORMAL ends near 49,865 before the combo bonus.
