@@ -12,9 +12,9 @@ PC port of the PS4 game Love Live! School Idol Festival (CUSA24620), modeled on 
 |---|---|---|
 | `E:\Projects\Software Reverse Engineering\Love Live SIF (PS4)` (this folder) | Main project: docs, notes, plans, our code | Read/write |
 | `D:\Games\PS4\Love Live School Idol Festival` | Game assets: PKG (`Love.Live.School.Idol.Festival-CUSA24620.v1.02.pkg`), DLC folder, game dump with `eboot.bin` under `CUSA24620`, extracted DLC under `Extracted` | Read-only |
-| `D:\Games\PS4\pt-pc` | Reference repository (PT port) | Read-only |
+| `D:\Games\PS4\PT\pt-pc-engine` | Reference repository (PT port) | Read-only |
 | `D:\Games\PS4\shadPS4` | shadPS4 emulator source (GPL-2.0): emulation reference and NID names (`src/core/aerolib/aerolib.inl`) | Read-only |
-| `D:\Games\PS4\pt-pc-game` | User's own P.T. copy (pt-pc's input): PKG `PS4_P.T._Playable_Teaser_Silent_Hills_Demo_CUSA01127.pkg` and dump `CUSA01127` with `eboot.bin` | Read-only |
+| `D:\Games\PS4\PT\pt-pc-game` | User's own P.T. copy (pt-pc's input): PKG `PS4_P.T._Playable_Teaser_Silent_Hills_Demo_CUSA01127.pkg` and dump `CUSA01127` with `eboot.bin` | Read-only |
 
 Subfolders here:
 

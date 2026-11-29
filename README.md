@@ -33,9 +33,9 @@ Related folders outside this project (read-only inputs):
 | Path | Contents |
 |---|---|
 | `D:\Games\PS4\Love Live School Idol Festival` | PS4 game assets: PKG `Love.Live.School.Idol.Festival-CUSA24620.v1.02.pkg`, DLC folder, game dump with `eboot.bin` in `CUSA24620`, extracted DLC in `Extracted` |
-| `D:\Games\PS4\pt-pc` | Reference repository: PT port to PC |
+| `D:\Games\PS4\PT\pt-pc-engine` | Reference repository: PT port to PC |
 | `D:\Games\PS4\shadPS4` | shadPS4 emulator source (GPL-2.0): emulation reference and NID names |
-| `D:\Games\PS4\pt-pc-game` | User's own P.T. copy (PKG and `CUSA01127` dump), the input pt-pc reads |
+| `D:\Games\PS4\PT\pt-pc-game` | User's own P.T. copy (PKG and `CUSA01127` dump), the input pt-pc reads |
 
 ## Plan in brief
 
