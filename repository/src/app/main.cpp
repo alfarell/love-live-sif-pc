@@ -5,7 +5,8 @@
 //     --ui-hide NODE,... (nodes hidden in every part) and --ui-hide-path PATH,... (placed instances hidden), --ui-centre
 //     (a popup layout drawn at the centre);
 //   - the M4 live slice: --live ID:VARIANT (e.g. 10:4 = song 0010, ac_challenge), with --autoplay; --finale-focus
-//     lets the played member launch Finale Focus (M20; the game needs an HR card);
+//     lets the played member launch Finale Focus (M20; the game needs an HR card); --lyrics-debug shows each singer's
+//     current syllable ([ ] shift the lip clock, \ resets; M22 T1);
 //   - calibration: --calibrate (tap Space to a click track; stores timing.audio_offset_ms);
 //   - the M3 check: one game texture (--show PATH) and one cue (--play SHEET:CUE, or "none"); --movie PATH plays a
 //     USM movie there instead of the texture, looping (M8).
@@ -115,6 +116,7 @@ Options ParseOptions(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--play") && i + 1 < argc) o.play = argv[++i];
         else if (!std::strcmp(argv[i], "--autoplay")) o.live_options.autoplay = true;
         else if (!std::strcmp(argv[i], "--finale-focus")) o.finale_focus = true;
+        else if (!std::strcmp(argv[i], "--lyrics-debug")) o.live_options.lyrics_debug = true;
         else if (!std::strcmp(argv[i], "--approach") && i + 1 < argc) o.live_options.approach_ms = std::strtod(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--calibrate")) o.calibrate = true;
         else if (!std::strcmp(argv[i], "--title")) o.title = true;

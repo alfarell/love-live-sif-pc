@@ -138,6 +138,7 @@ sif.exe [--game DIR] [--data DIR] [--lang en|cn|tw|jp]
 | `--live 10:4` | Play song 0010 on chart variant 04 directly (00-04 arcade difficulties) |
 | `--autoplay` | Press every note on time |
 | `--approach MS` | Note travel time in ms instead of the Rhythm Icon Speed (for tests) |
+| `--lyrics-debug` | In lives, list each singing member's current syllable (romaji, mouth, part) in the top-left corner and log every change; `[` and `]` shift the singing mouths by one frame, Backslash resets |
 | `--stage st001`, `--costume d003`, `--member 1` | Choose the stage, the costume, or a single member |
 | `--game DIR` | Use this dump folder (saved like the first-run choice) |
 | `--data DIR` | Use another data folder |

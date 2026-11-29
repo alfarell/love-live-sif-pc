@@ -48,6 +48,9 @@ struct LiveOptions {
     bool medley = false;
     bool medley_prev = false, medley_next = false;
     bool medley_title = false;
+    // --lyrics-debug (M22 T1): each singer's current syllable on screen and in the log; [ and ] shift the lip clock by
+    // one frame, backslash resets it
+    bool lyrics_debug = false;
 };
 
 struct LiveResult;

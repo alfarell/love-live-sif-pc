@@ -77,8 +77,11 @@ bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error
         uint16_t tag = 0;
         if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return false;
         if (tag != 0x05) return true;
-        if (!Get(f, k + 16, mouth)) return false;
-        if (mouth >= 1 && mouth <= 7) out[size_t(slot)].push_back({int(frame), int(length), int(mouth)});
+        uint32_t text = 0;  // the romaji's offset, counted from this field
+        if (!Get(f, k + 16, mouth) || !Get(f, k + 20, text)) return false;
+        std::string romaji;
+        for (size_t p = k + 20 + text; p < f.size() && f[p] && romaji.size() < 16; ++p) romaji += char(f[p]);
+        if (mouth >= 1 && mouth <= 7) out[size_t(slot)].push_back({int(frame), int(length), int(mouth), romaji, slot});
         return true;
     });
     for (auto& t : out) std::sort(t.begin(), t.end(), [](const Syllable& a, const Syllable& b) { return a.frame < b.frame; });
@@ -104,6 +107,14 @@ bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error) {
         return vfs.Read(std::string(folder) + "/" + e.name, file, error) && ParseLipSync(file, out, error);
     }
     return Fail(error, "no lip-sync file");
+}
+
+const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame) {
+    for (const Syllable& s : syllables) {
+        if (float(s.frame) > frame) break;
+        if (float(s.frame + s.length) > frame) return &s;
+    }
+    return nullptr;
 }
 
 MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame) {

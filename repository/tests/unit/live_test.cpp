@@ -395,7 +395,8 @@ static void Real(const char* root) {
     Check(LoadLipSync(vfs, 1320, lips, &error) && lips[2].size() == 160 && lips[3].size() == 131 && lips[6].size() == 132 &&
               lips[1].empty(), "song 1320 lip sync: " + error);
     Check(!lips[2].empty() && lips[2][0].frame == 640 && lips[2][0].length == 19 && lips[2][0].mouth == 1 &&
-              lips[2][1].mouth == 2, "song 1320 slot 2 starts a, i");
+              lips[2][1].mouth == 2 && lips[2][0].romaji == "ha" && lips[2][1].romaji == "i" && SyllableAt(lips[2], 650) == &lips[2][0] && !SyllableAt(lips[2], 630),
+          "song 1320 slot 2 starts \"ha\" (a), \"i\"");
     Check(LipPart(11) == 2 && LipPart(15) == 6 && LipPart(8) == 9 && LipPart(21) == 11 && LipPart(22) == 12,
           "lip parts: Chika 2, You 6, Hanayo 9, Saint Snow 11 and 12");
     FaceTracks snow_faces;

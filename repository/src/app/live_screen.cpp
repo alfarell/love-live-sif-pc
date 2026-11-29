@@ -23,6 +23,7 @@
 #include "engine/core/log.h"
 #include "engine/platform/settings.h"
 #include "engine/formats/bscm.h"
+#include "engine/formats/btx.h"
 #include "engine/formats/blbn.h"
 #include "engine/formats/fad.h"
 #include "engine/fs/vfs.h"
@@ -559,6 +560,7 @@ struct LiveScene {
         std::vector<std::unique_ptr<Facial>> facials;
         std::vector<live::FaceKey> face_keys;
         std::vector<live::Syllable> lips;  // the syllables she sings (M21 W2), sorted by frame
+        int lip_part = 0;                  // her own lip-sync part (live::LipPart), for the lyrics overlay
         const bmar::Motion* FacialClip(int number) const {
             for (const auto& c : facials) {
                 if (c->number == number) return &c->motion;
@@ -620,6 +622,7 @@ struct LiveScene {
     float facing = 0;        // the Member camera's eased yaw of the followed member
     int facing_member = -1;
     float frame_dt = 0;      // seconds since the last Draw (the easing)
+    float lip_shift = 0;     // frames added to the lip clock (--lyrics-debug's [ and ] keys)
     double last_draw_ms = -1;
     long screen_updates = 0;
 
@@ -705,6 +708,7 @@ struct LiveScene {
                 // ... Ruby's 1550 part 10, Hanayo's 0480 part 9; the subunits' trios match too), plus part 1, which
                 // hypothesis (M21 check): the whole group sings together. shortcut: her 0x14 lip-sync key is not read
                 if (!d->face_keys.empty()) {
+                    d->lip_part = live::LipPart(d->member);
                     for (const size_t slot : {size_t(1), size_t(live::LipPart(d->member))}) {
                         d->lips.insert(d->lips.end(), lip_parts[slot].begin(), lip_parts[slot].end());
                     }
@@ -760,7 +764,7 @@ struct LiveScene {
             }
             // the sung syllable's mouth clip (1-7) over the closed default, eased in and out
             // on the music clock, not the dance clock: song 1320's first syllable (frame 640) is before its dance start 827
-            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame - start_frame); mouth.clip) {
+            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame - start_frame + lip_shift); mouth.clip) {
                 if (const bmar::Motion* m = d->FacialClip(mouth.clip)) layers.push_back({m, m->frames, mouth.weight});
             }
             d->model.Pose(renderer, layers);
@@ -811,6 +815,57 @@ struct LiveScene {
         stage.Release(renderer);
         for (auto& d : dancers) d->model.Release(renderer);
     }
+};
+
+// --lyrics-debug (M22 T1): a corner list of each singer's current syllable on the music clock (plus the [ ] shift),
+// and a log line whenever a singer's syllable changes, to compare the lip-sync data with the singing
+struct LyricsOverlay {
+    static constexpr const char* kMouth[8] = {"-", "a", "i", "i_small", "u", "e", "o", "n"};
+    Texture texture;
+    int width = 0, height = 0;
+    std::string shown;
+    std::vector<const live::Syllable*> last;  // per dancer
+
+    void Draw(Renderer& r, const UiText& text, const LiveScene& scene, double now_ms) {
+        const float frame = float(std::max(0.0, now_ms) / 1000.0 * 60.0) + scene.lip_shift;
+        last.resize(scene.dancers.size(), nullptr);
+        char line[160];
+        std::snprintf(line, sizeof(line), "lip frame %.0f   shift %+.0f   ([ and ] shift, Backslash resets)", frame, scene.lip_shift);
+        std::string all = line;
+        for (size_t i = 0; i < scene.dancers.size(); ++i) {
+            const LiveScene::Dancer& d = *scene.dancers[i];
+            if (d.lips.empty()) continue;
+            const live::Syllable* s = live::SyllableAt(d.lips, frame);
+            if (s != last[i] && s) {
+                LogInfo("lyrics: member {} frame {} part {} '{}' {}", d.member, s->frame, s->part, s->romaji, kMouth[s->mouth]);
+            }
+            last[i] = s;
+            std::snprintf(line, sizeof(line), "\nmember %2d  part 1+%-2d   %-6s %-7s %s", d.member, d.lip_part,
+                          s ? s->romaji.c_str() : "", s ? kMouth[s->mouth] : "", s ? (s->part == 1 ? "(part 1)" : "") : "");
+            all += line;
+        }
+        if (all != shown) {
+            shown = all;
+            TextStyle style;
+            style.color = 0xFFFFFFFF;
+            style.outline = true;
+            style.outline_color = 0xFF000000;
+            TextBitmap bitmap;
+            if (text.Render(style, all, 30, bitmap)) {
+                btx::Image image;
+                image.width = uint32_t(bitmap.width);
+                image.height = uint32_t(bitmap.height);
+                image.levels = {{image.width, image.height, image.width * 4, 0, uint64_t(bitmap.bgra.size())}};
+                image.data = bitmap.bgra;
+                image.chain_size = bitmap.bgra.size();
+                r.Release(texture);
+                width = height = 0;
+                if (r.Upload(image, texture, nullptr)) width = bitmap.width, height = bitmap.height;
+            }
+        }
+        if (width) r.DrawTexture(texture, 24, 24, float(width), float(height));
+    }
+    void Release(Renderer& r) { r.Release(texture); }
 };
 
 const float kGradeColor[live::kGrades][4] = {
@@ -923,6 +978,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     judge.Reset(chart, song.windows, song.rules, opt.skills);
     const double offset = settings.timing.audio_offset_ms;
     LiveScene scene;
+    LyricsOverlay lyrics;
     LiveOptions dressed = opt;
     if (dressed.costume.empty()) {  // no costume chosen: the song's own, else the school uniform (live::PickCostume)
         std::vector<live::SongInfo> songs;
@@ -1114,6 +1170,12 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 closed = true;
             } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) {
                 fade.Leave(hud);
+            } else if (opt.lyrics_debug && e.type == SDL_EVENT_KEY_DOWN &&
+                       (e.key.scancode == SDL_SCANCODE_LEFTBRACKET || e.key.scancode == SDL_SCANCODE_RIGHTBRACKET ||
+                        e.key.scancode == SDL_SCANCODE_BACKSLASH)) {
+                const SDL_Scancode k = e.key.scancode;
+                scene.lip_shift = k == SDL_SCANCODE_BACKSLASH ? 0.0f : scene.lip_shift + (k == SDL_SCANCODE_RIGHTBRACKET ? 1.0f : -1.0f);
+                LogInfo("lyrics: lip clock shift {:+.0f} frames", scene.lip_shift);
             } else if (opt.view && opt.medley) {  // Live Show Medley: L1 / R1 the previous / next song, Square Info
                 if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || fade.leaving) continue;
                 const SDL_Scancode k = e.key.scancode;
@@ -1450,6 +1512,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 const float w = float(renderer.Width()), h = float(renderer.Height());
                 if (white[3] > 0) renderer.DrawCircle(w / 2, h / 2, std::hypot(w, h), 0, white);
             }
+            if (opt.lyrics_debug) lyrics.Draw(renderer, hud_text, scene, now);
             fade.Draw(renderer);
             renderer.EndFrame();
             LiveResult::Photo shot;
@@ -1510,6 +1573,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     audio.StopEffects();  // hit_sound is about to go away
     for (Texture& t : thumbs) renderer.Release(t);
     scene.Release(renderer);
+    lyrics.Release(renderer);
     field.Release(renderer);
     hud.Release(renderer);
     renderer.Release(unit_quad);

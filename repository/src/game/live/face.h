@@ -43,6 +43,8 @@ bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* er
 struct Syllable {
     int frame = 0, length = 0;  // 60 per second on the music clock (frame 0 = audio time 0), not the dance clock
     int mouth = 0;             // facial clip 1-7
+    std::string romaji;        // the sung syllable, from the file's string table ("ha", "i", ...)
+    int part = 0;              // the track (slot) it came from
 };
 using LipTracks = std::array<std::vector<Syllable>, 13>;  // [slot 1-12], each sorted by frame; [0] unused
 // A member's own part is her face slot + 1 (2-12); slot 1 is (hypothesis) the whole group singing together
@@ -55,6 +57,8 @@ struct MouthClip {
     float weight = 0;
 };
 MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame);
+// The syllable sung at `frame`, or null between syllables (the lyrics debug overlay, M22 T1).
+const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame);
 // The facial clips of the mouth layer (layer 0 of s_facial_anim_datas, M20 F1): 0-7, 10, 11, 300-303.
 constexpr bool IsMouthClip(int clip) { return (clip >= 0 && clip <= 7) || clip == 10 || clip == 11 || (clip >= 300 && clip <= 303); }
 
