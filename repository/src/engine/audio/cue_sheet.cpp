@@ -1,6 +1,8 @@
 #include "engine/audio/cue_sheet.h"
 
+#include <algorithm>
 #include <cstring>
+#include <random>
 
 namespace sif::cri {
 namespace {
@@ -153,7 +155,14 @@ void CueSheet::CollectLayers(int type, int64_t index, float gain, std::vector<La
     } else if (type == 3) {
         if (size_t(index) >= sequences_.Rows()) return;
         const auto track_list = sequences_.Data(size_t(index), "TrackIndex");
-        for (size_t t = 0; t + 2 <= track_list.size(); t += 2) {
+        // Type 0 (polyphonic) plays every track; the others (1 sequential, 2 shuffle, 3 random, 4 random without
+        // repeat) play one: a voice cue's 2-10 tracks are takes of one line (M21 check). shortcut: a random pick
+        // without the track weights or the no-repeat memory
+        const size_t count = track_list.size() / 2;
+        static std::minstd_rand rng{std::random_device{}()};
+        const bool all = sequences_.Int(size_t(index), "Type", 0) == 0;
+        const size_t first = all || count == 0 ? 0 : rng() % count, end = all ? count : std::min(count, first + 1);
+        for (size_t t = first * 2; t < end * 2; t += 2) {
             const size_t track = Be16(&track_list[t]);
             const int64_t event = tracks_.Int(track, "EventIndex");
             if (event < 0) continue;

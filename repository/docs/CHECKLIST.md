@@ -94,9 +94,9 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 ## Voice and faces (M21; routes `live_finale_focus`, `live_skill`, `play_keys`)
 
 - [ ] **Notes on the right rings:** in song 0340 (Susume→Tomorrow) EASY(AC) the first notes come to ○, then ←, then × (as on the PS4). Before M21 they came to the opposite side.
-- [ ] **Singing mouth:** in a live (with a costume), a member in a close-up opens and shapes her mouth with each sung syllable and closes it between lines. (The mouths may open a bit wider than on the PS4.)
-- [ ] **Finale line:** when the ninth LOVELIVE! letter (!) lights, your member calls out a short line, with the letters' wave.
-- [ ] **Skill voice:** with a skill card set, your member still calls out when the skill fires.
+- [ ] **Singing mouth:** in a live (with a costume), the singing members' mouths open and close in time with the sung syllables. (Every singer still mouths every part, and the mouths may open a bit wider than on the PS4.)
+- [ ] **Finale line:** when the finale section starts (all nine LOVELIVE! letters lit), your member calls out one short line, a single voice.
+- [ ] **Skill voice:** with a skill card set, the card's member calls out once when the skill fires: one voice (the take may differ from live to live).
 
 ## Live fidelity (M20; routes `live_finale_focus`, `live_mus`)
 

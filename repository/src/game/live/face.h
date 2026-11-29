@@ -40,8 +40,8 @@ bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* er
 // timeline.pac/score_<id>_lyrics_<name>.btlb, a BTL whose tracks are vocal parts (slots 1-10). Each tag 0x05 key is one
 // syllable: (u32 mouth 1-7 = facial clips a i i_small u e o n, u32 offset of its romaji).
 struct Syllable {
-    int frame = 0, length = 0;  // 60 per second on the dance clock
-    int mouth = 0;              // facial clip 1-7
+    int frame = 0, length = 0;  // 60 per second on the music clock (frame 0 = audio time 0), not the dance clock
+    int mouth = 0;             // facial clip 1-7
 };
 using LipTracks = std::array<std::vector<Syllable>, 11>;  // [slot 1-10], each sorted by frame; [0] unused
 bool ParseLipSync(std::span<const uint8_t> file, LipTracks& out, std::string* error = nullptr);

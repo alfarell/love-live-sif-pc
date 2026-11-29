@@ -45,6 +45,13 @@ int main(int argc, char** argv) {
     std::string error;
     Check(cri::LoadCueSheet(vfs, "voice", voice, &error) && voice.CueNameById(10707) == "vo_ps_001_007",
           "voice.acb: cue 10707 is vo_ps_001_007");
+    // M21 check: a voice cue's random sequence (10 takes of Honoka's skill line) plays one take; sys.acb's polyphonic
+    // judgement sound (cue 20030, 3 tracks) keeps all its layers
+    std::vector<cri::Layer> layers;
+    cri::CueSheet sys;
+    Check(voice.FindLayersById(10058, layers, &error) && layers.size() == 1, "cue 10058: one take of 10");
+    Check(cri::LoadCueSheet(vfs, "sys", sys, &error) && sys.FindLayersById(20030, layers, &error) && layers.size() == 3,
+          "sys cue 20030: all 3 layers");
     int resolved = 0;
     for (int id : talk::TalkIds(vfs, 21)) {
         const int64_t v = talk::VoiceId(vfs, 21, id);

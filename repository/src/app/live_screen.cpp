@@ -757,7 +757,8 @@ struct LiveScene {
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
             }
             // the sung syllable's mouth clip (1-7) over the closed default, eased in and out
-            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame); mouth.clip) {
+            // on the music clock, not the dance clock: song 1320's first syllable (frame 640) is before its dance start 827
+            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame - start_frame); mouth.clip) {
                 if (const bmar::Motion* m = d->FacialClip(mouth.clip)) layers.push_back({m, m->frames, mouth.weight});
             }
             d->model.Pose(renderer, layers);
@@ -958,8 +959,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // the skill voice per set skill: eVoice_invokeSkillMain (enum value 58, eboot 0x12D0) of the card's member, cue
     // VoiceBase + 58 in voice.acb (vo_ac_NNN_058, every member has one; M19 V5)
     constexpr int kInvokeSkillMain = 58;
-    // the played member's finale line, eVoice_finale (68): shadPS4 run B2 plays vo_ac_012_068 right after the ninth
-    // LOVELIVE! letter lights (analysis 202611282329-m21-voice-and-faces, W3)
+    // the played member's finale line, eVoice_finale (68): shadPS4 run B2 plays vo_ac_012_068 (analysis
+    // 202611282329-m21-voice-and-faces, W3) as the finale section starts
     constexpr int kFinaleVoice = 68;
     std::vector<cri::Pcm> skill_voice(opt.skills.size());
     cri::Pcm finale_voice;
@@ -1279,7 +1280,9 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         // the nine marks pop in a wave (a015: each 1 -> 1.5 -> 1, 4 frames apart, 47 frames) as the ninth letter lights:
         // shadPS4 run B2 shows the sweep right after "!" (80.8-82.4 s of song 1320), not at the finale or Finale Focus
         // (analysis 202611282311). shortcut: its caller in the eboot is not traced
-        if (!finale_voiced && judge.icons >= 9 && !finale_voice.samples.empty()) {
+        // the finale line plays as the finale section starts (judge.finale turns on at Chart::finale_ms with all nine
+        // letters lit; the user's PS4 check, M21)
+        if (!finale_voiced && judge.finale && !finale_voice.samples.empty()) {
             finale_voiced = true;
             LogInfo("live: finale voice {}", talk::VoiceBase(opt.played) + kFinaleVoice);
             audio.PlayEffect(&finale_voice);
