@@ -59,6 +59,10 @@ struct MouthClip {
 MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame);
 // The syllable sung at `frame`, or null between syllables (the lyrics debug overlay, M22 T1).
 const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame);
+// The lip-sync frame at a music time (M22 T2): the game plays the lyrics on the chart's clock (music time minus the
+// chart's lead-in, Chart::lead_in_ms), 180 ms ahead of the face timeline (eboot FUN_0009B330: t + 0xB4 ms).
+constexpr double kLipLeadMs = 180;
+constexpr float LipFrame(double music_ms, double lead_in_ms) { return float((music_ms - lead_in_ms + kLipLeadMs) * 0.06); }
 // The facial clips of the mouth layer (layer 0 of s_facial_anim_datas, M20 F1): 0-7, 10, 11, 300-303.
 constexpr bool IsMouthClip(int clip) { return (clip >= 0 && clip <= 7) || clip == 10 || clip == 11 || (clip >= 300 && clip <= 303); }
 

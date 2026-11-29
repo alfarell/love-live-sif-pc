@@ -251,6 +251,11 @@ static void Real(const char* root) {
     Check(LoadSong(vfs, 340, 0, easy, &error), "load song 0340 variant 00: " + error);
     // channels 2-4 are played: the game's result counts 101 + 27 = 128 (Easy) and 167 + 27 = 194 (Normal) notes
     Check(easy.chart.notes.size() == 128, "song 0340/00: 101 + 27 extra notes = 128, got " + std::to_string(easy.chart.notes.size()));
+    // M22 T2: the lip clock is the chart's, 180 ms ahead: 0340's first syllable (frame 288) plays at 9.42 s, just before
+    // its first note at 9.6 s (lead-in 4.8 s)
+    Check(easy.chart.lead_in_ms == 4800 && std::abs(LipFrame(9420, easy.chart.lead_in_ms) - 288) < 0.01f &&
+              easy.chart.notes.front().time_ms == 9600,
+          "lip clock: 0340 frame 288 at 9.42 s");
     Song normal;
     Check(LoadSong(vfs, 340, 1, normal, &error) && normal.chart.notes.size() == 194, "song 0340/01: 167 + 27 = 194 notes");
     int icons = 0;

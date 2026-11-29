@@ -623,6 +623,7 @@ struct LiveScene {
     int facing_member = -1;
     float frame_dt = 0;      // seconds since the last Draw (the easing)
     float lip_shift = 0;     // frames added to the lip clock (--lyrics-debug's [ and ] keys)
+    double lead_in_ms = 0;   // the chart's lead-in: the lip clock is the chart's (live::LipFrame)
     double last_draw_ms = -1;
     long screen_updates = 0;
 
@@ -753,7 +754,11 @@ struct LiveScene {
         for (auto& d : dancers) {
             std::vector<bmar::Layer> layers;
             if (d->has_dance) layers.push_back({&d->dance, frame});
-            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames});
+            // the sung syllable's mouth clip (1-7), eased in and out, on the chart's clock 180 ms ahead (live::LipFrame;
+            // M22 T2). Clip 0, the closed default, shares the mouth layer and yields to it as on the top menu: µ's clip 0
+            // holds shape 0 (_face_default) at 1, which kept their mouths half shut (Aqours' and Saint Snow's is empty)
+            const live::MouthClip mouth = live::MouthAt(d->lips, live::LipFrame(std::max(0.0, now_ms), lead_in_ms) + lip_shift);
+            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth.clip ? 1 - mouth.weight : 1.0f});
             const float blink = live::BlinkFrameAt(d->member % 10, frame);
             if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
             for (const live::FaceClip& c : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
@@ -762,9 +767,7 @@ struct LiveScene {
                 if (!d->lips.empty() && live::IsMouthClip(c.clip)) continue;
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
             }
-            // the sung syllable's mouth clip (1-7) over the closed default, eased in and out
-            // on the music clock, not the dance clock: song 1320's first syllable (frame 640) is before its dance start 827
-            if (const live::MouthClip mouth = live::MouthAt(d->lips, frame - start_frame + lip_shift); mouth.clip) {
+            if (mouth.clip) {
                 if (const bmar::Motion* m = d->FacialClip(mouth.clip)) layers.push_back({m, m->frames, mouth.weight});
             }
             d->model.Pose(renderer, layers);
@@ -827,7 +830,7 @@ struct LyricsOverlay {
     std::vector<const live::Syllable*> last;  // per dancer
 
     void Draw(Renderer& r, const UiText& text, const LiveScene& scene, double now_ms) {
-        const float frame = float(std::max(0.0, now_ms) / 1000.0 * 60.0) + scene.lip_shift;
+        const float frame = live::LipFrame(std::max(0.0, now_ms), scene.lead_in_ms) + scene.lip_shift;
         last.resize(scene.dancers.size(), nullptr);
         char line[160];
         std::snprintf(line, sizeof(line), "lip frame %.0f   shift %+.0f   ([ and ] shift, Backslash resets)", frame, scene.lip_shift);
@@ -991,6 +994,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         LogInfo("live: costume {}", dressed.costume.empty() ? "base model" : dressed.costume);
     }
     scene.Load(renderer, vfs, dressed, song.monitor);
+    scene.lead_in_ms = song.chart.lead_in_ms;
     // judgement sounds: sys.acb cues 20030-20034 (Perfect .. miss), 20039-20043 the finale's "_fl" set; the eboot's
     // judgement sound function (0xB06C0) reads them from its table at 0x5E8BA0 (analysis 202611082306). Mixed in the
     // music's format so they can be summed onto it
