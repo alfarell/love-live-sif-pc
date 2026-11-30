@@ -754,11 +754,11 @@ struct LiveScene {
         for (auto& d : dancers) {
             std::vector<bmar::Layer> layers;
             if (d->has_dance) layers.push_back({&d->dance, frame});
-            // the sung syllable's mouth clip (1-7), eased in and out, on the chart's clock 180 ms ahead (live::LipFrame;
-            // M22 T2). Clip 0, the closed default, shares the mouth layer and yields to it as on the top menu: µ's clip 0
-            // holds shape 0 (_face_default) at 1, which kept their mouths half shut (Aqours' and Saint Snow's is empty)
-            const live::MouthClip mouth = live::MouthAt(d->lips, live::LipFrame(std::max(0.0, now_ms), lead_in_ms) + lip_shift);
-            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth.clip ? 1 - mouth.weight : 1.0f});
+            // the mouth layer, the game's mixer (live::MouthAt, M22 T2): the sung clips (1-7) on the chart's clock 180 ms
+            // ahead (live::LipFrame), and clip 0, the closed default, fading out under them. µ's clip 0 holds shape 0
+            // (_face_default); Aqours' and Saint Snow's is empty
+            const live::MouthWeights mouth = live::MouthAt(d->lips, live::LipFrame(std::max(0.0, now_ms), lead_in_ms) + lip_shift);
+            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth[0]});
             const float blink = live::BlinkFrameAt(d->member % 10, frame);
             if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
             for (const live::FaceClip& c : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
@@ -767,8 +767,9 @@ struct LiveScene {
                 if (!d->lips.empty() && live::IsMouthClip(c.clip)) continue;
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
             }
-            if (mouth.clip) {
-                if (const bmar::Motion* m = d->FacialClip(mouth.clip)) layers.push_back({m, m->frames, mouth.weight});
+            for (int c = 1; c < int(mouth.size()); ++c) {
+                if (mouth[size_t(c)] <= 0) continue;
+                if (const bmar::Motion* m = d->FacialClip(c)) layers.push_back({m, m->frames, mouth[size_t(c)]});
             }
             d->model.Pose(renderer, layers);
         }

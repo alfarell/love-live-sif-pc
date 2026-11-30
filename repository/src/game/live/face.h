@@ -51,12 +51,13 @@ using LipTracks = std::array<std::vector<Syllable>, 13>;  // [slot 1-12], each s
 constexpr int LipPart(int member) { return FaceSlot(member) + 1; }
 bool ParseLipSync(std::span<const uint8_t> file, LipTracks& out, std::string* error = nullptr);
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error = nullptr);
-// The mouth clip sung at `frame` (clip 0 = none) and its weight, eased in and out over a few frames.
-struct MouthClip {
-    int clip = 0;
-    float weight = 0;
-};
-MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame);
+// The mouth layer's weights at `frame`: [0] the closed default (clip 0), [1..7] the mouth clips. The game's mixer
+// (eboot FUN_0002D090, M22 T2 part 2): a syllable's start fades every other mouth and the default to 0 over 12 frames
+// and its own clip to 1 over 16 (over 6, from where it is, if that clip is still fading); its end fades the mouths
+// to 0 over 12 and the default back to 1 over 16. Every fade eases out (curve type 5: 1 - (1 - p)^2, FUN_00023AE0);
+// frames are 60 per second (the face update's step, FUN_0002B890)
+using MouthWeights = std::array<float, 8>;
+MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame);
 // The syllable sung at `frame`, or null between syllables (the lyrics debug overlay, M22 T1).
 const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame);
 // The lip-sync frame at a music time (M22 T2): the game plays the lyrics on the chart's clock (music time minus the

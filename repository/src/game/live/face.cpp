@@ -117,15 +117,44 @@ const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame) 
     return nullptr;
 }
 
-MouthClip MouthAt(const std::vector<Syllable>& syllables, float frame) {
-    constexpr float kEase = 3;  // frames in and out; shortcut: the game's mouth blend is not traced
+MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame) {
+    struct Fade {
+        float from = 0, to = 0, start = 0, frames = 0;
+        // the game's curve type 5 (eboot FUN_00023AE0): ease-out quadratic, 1 - (1 - p)^2
+        float At(float f) const {
+            if (frames <= 0) return to;
+            const float p = std::clamp((f - start) / frames, 0.0f, 1.0f);
+            return from + (to - from) * (1 - (1 - p) * (1 - p));
+        }
+    };
+    std::array<Fade, 8> fades{};
+    fades[0] = {1, 1, 0, 0};  // the closed default, held
+    // the syllables' starts (clip 1-7) and ends (clip -1) up to `frame`; at the same frame an end comes first
+    std::vector<std::pair<int, int>> events;
     for (const Syllable& s : syllables) {
         if (float(s.frame) > frame) break;
-        const float t = frame - float(s.frame), left = float(s.frame + s.length) - frame;
-        if (left <= 0) continue;
-        return {s.mouth, std::min({1.0f, (t + 1) / kEase, left / kEase})};
+        events.push_back({s.frame, s.mouth});
+        if (float(s.frame + s.length) <= frame) events.push_back({s.frame + s.length, -1});
     }
-    return {};
+    std::stable_sort(events.begin(), events.end(), [](const auto& a, const auto& b) {
+        return a.first != b.first ? a.first < b.first : a.second < b.second;
+    });
+    for (const auto& [at, clip] : events) {
+        const float t = float(at);
+        for (size_t k = 0; k < fades.size(); ++k) {
+            const float now = fades[k].At(t);
+            if (clip < 0) {  // the syllable ends: mouths out over 12, the default back over 16
+                fades[k] = k == 0 ? Fade{now, 1, t, 16} : Fade{now, 0, t, 12};
+            } else if (int(k) == clip) {  // its mouth: over 6 from where it is if still fading, else 0 -> 1 over 16
+                fades[k] = now > 0 ? Fade{now, 1, t, 6} : Fade{0, 1, t, 16};
+            } else {
+                fades[k] = Fade{now, 0, t, 12};
+            }
+        }
+    }
+    MouthWeights out{};
+    for (size_t k = 0; k < fades.size(); ++k) out[k] = fades[k].At(frame);
+    return out;
 }
 
 bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error) {

@@ -410,8 +410,15 @@ static void Real(const char* root) {
     LipTracks snow;
     Check(LoadLipSync(vfs, 1940, snow, &error) && snow[11].size() > 50 && snow[12].size() > 50 && snow[1].empty(),
           "song 1940 lip sync: Saint Snow's parts 11 and 12");
-    Check(MouthAt(lips[2], 630).clip == 0 && MouthAt(lips[2], 650).clip == 1 && MouthAt(lips[2], 650).weight == 1 &&
-              MouthAt(lips[2], 660).clip == 2 && MouthAt(lips[2], 640).weight < 1, "mouth at 630 / 640 / 650 / 660");
+    // M22 T2 part 2, the game's mouth mixer: "ha" (a) 640-659, then "i" from 659. A start fades its clip in over 16
+    // frames and the default out over 12; an end fades the mouths out over 12; every fade eases out, 1 - (1 - p)^2
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+    const MouthWeights m630 = MouthAt(lips[2], 630), m648 = MouthAt(lips[2], 648), m656 = MouthAt(lips[2], 656),
+                       m665 = MouthAt(lips[2], 665);
+    Check(near(m630[0], 1) && near(m630[1], 0) && near(m648[1], 0.75f) && near(m648[0], 1.0f / 9) &&
+              near(m656[1], 1) && near(m656[0], 0) && near(m665[1], 0.25f) && near(m665[2], 1 - 0.625f * 0.625f) &&
+              near(m665[0], 0),
+          "mouth mixer at 630 / 648 / 656 / 665");
 }
 
 int main(int argc, char** argv) {
