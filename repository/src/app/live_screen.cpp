@@ -713,7 +713,7 @@ struct LiveScene {
                 if (!live::LoadEyeControl(vfs, d->member, d->eye_control, &error)) LogWarn("live: member {} eyes: {}", d->member, error);
                 // her lip-sync part (live::LipPart; each solo song has only its singer's: Chika's 1470 part 2
                 // ... Ruby's 1550 part 10, Hanayo's 0480 part 9; the subunits' trios match too), plus part 1, which
-                // hypothesis (M21 check): the whole group sings together. shortcut: her 0x14 lip-sync key is not read
+                // hypothesis (M21 check): the whole group sings together
                 if (!d->face_keys.empty()) {
                     d->lip_part = live::LipPart(d->member);
                     for (const size_t slot : {size_t(1), size_t(live::LipPart(d->member))}) {
@@ -721,7 +721,7 @@ struct LiveScene {
                     }
                 }
                 std::sort(d->lips.begin(), d->lips.end(), [](const live::Syllable& a, const live::Syllable& b) { return a.frame < b.frame; });
-                std::set<int> numbers{0, live::kBlinkClip};
+                std::set<int> numbers{0};
                 if (!d->lips.empty()) numbers.insert({1, 2, 3, 4, 5, 6, 7});  // the mouths a i i_small u e o n
                 for (const live::FaceKey& k : d->face_keys) {
                     const auto it = face_presets.find(k.preset);
@@ -785,10 +785,10 @@ struct LiveScene {
     // limits (facial_data.bin s_eye_control_data) and turns by the clamped angles x her scale (0.13-0.25), easing there
     // by 0.34 of the way per 60 fps frame. shortcuts: which clamp is vertical (the asymmetric one, [min_a, max_a]) is read
     // from the limits' shape, not the solver's Euler order; kind 1 looks at her head (the game's bones +0x419A /
-    // +0x419C are not named); FUN_0001E390's weight is not applied. The key's +0x11 letter: FUN_0009C050 turns 'e' into
-    // 0x100 and 'c' into 0x200 (a part mask; 'd' 0), and the gaze component turns only the eye bones, so the eyes follow
-    // a key only when it says 'e' and rest (look ahead) otherwise. hypothesis (M22 T5 part 4): from that encoding, the
-    // data (kinds 1 and 2 are always 'd') and the user's PS4 shots; the listener that applies it is not traced
+    // +0x419C are not named); FUN_0001E390's weight is not applied. Every key turns the eyes, easing by its letter
+    // ('e' 1.0, 'c' 0.08, else 0.34 per frame); between keys the gaze is off and they ease back to rest by 0.34
+    // (the live listener FUN_000B8C00 -> FUN_000B9BD0 / FUN_000B9C40 -> FUN_00029C80, M22 T6 part 7). A target member
+    // who isn't there leaves the game's target at the stage origin
     void Gaze(Dancer& d, Vec3 camera, float face_frame) {
         static constexpr float kDirections[8][3] = {{0, -0.1f, 1}, {1, -0.1f, 1}, {1, -0.1f, 0}, {1, -0.1f, -1},
                                                     {0, -0.1f, -1}, {-1, -0.1f, -1}, {-1, -0.1f, 0}, {-1, -0.1f, 1}};
@@ -800,18 +800,25 @@ struct LiveScene {
         if (!d.model.NodeMatrix(kEyes[0], w[0]) || !d.model.NodeMatrix(kEyes[1], w[1])) return;
         const Vec3 pos[2] = {TransformPoint(w[0], {0, 0, 0}), TransformPoint(w[1], {0, 0, 0})};
         const Vec3 mid{(pos[0].x + pos[1].x) / 2, (pos[0].y + pos[1].y) / 2, (pos[0].z + pos[1].z) / 2};
-        bool active = key && key->flag == 'e';  // only "e" keys turn the eyes (see above)
+        const bool active = key != nullptr;
         Vec3 target = camera;
         if (key && key->kind == 1) {
-            active = false;
+            target = {0, 0, 0};
             for (const auto& o : dancers) {
-                if (live::FaceSlot(o->member) == key->target && o->model.NodePosition("Bip001_Head", target)) active = true;
+                if (live::FaceSlot(o->member) != key->target) continue;
+                Vec3 l, r;  // bone 0: her eyes' midpoint; 1 and 2 (unnamed bones +0x419C / +0x419A): her head
+                if (key->bone == 0 && o->model.NodePosition(kEyes[0], l) && o->model.NodePosition(kEyes[1], r)) {
+                    target = {(l.x + r.x) / 2, (l.y + r.y) / 2, (l.z + r.z) / 2};
+                } else {
+                    o->model.NodePosition("Bip001_Head", target);
+                }
             }
         } else if (key && key->kind == 2) {
             const float* t = kDirections[key->direction & 7];  // game (x, y up, z to the audience) -> port (x, -z, y)
             target = {mid.x + t[0], mid.y - t[2], mid.z + t[1]};
         }
-        const float ease = 1 - std::pow(1 - 0.34f, std::max(0.0f, frame_dt) * 60);
+        const float rate = !key ? 0.34f : key->flag == 'e' ? 1.0f : key->flag == 'c' ? 0.08f : 0.34f;
+        const float ease = 1 - std::pow(1 - rate, std::max(0.0f, frame_dt) * 60);
         for (int e = 0; e < 2; ++e) {
             const Vec3 x = Normalize({w[e](0, 0), w[e](1, 0), w[e](2, 0)}), y = Normalize({w[e](0, 1), w[e](1, 1), w[e](2, 1)}),
                        z = Normalize({w[e](0, 2), w[e](1, 2), w[e](2, 2)});
@@ -867,11 +874,16 @@ struct LiveScene {
                 if (c.clip != 0 && live::IsMouthClip(c.clip)) keyed_mouth = std::max(keyed_mouth, c.weight);
             }
             if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth[0] * (1 - keyed_mouth)});
-            const float blink = live::BlinkFrameAt(d->member % 10, frame);
-            if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
+            // the keys' clips play from the key's start at its speed and hold their last frame (a blink 0 -> 1 -> 0 over 10 frames,
+            // the eyes closing over 6). No timed blinks: in lives the blinks are the face keys' (M22 T6 part 4)
+            const float face_now = live::FaceFrame(std::max(0.0, now_ms), lead_in_ms);
             for (const live::FaceClip& c : keyed) {
-                if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
+                if (const bmar::Motion* m = d->FacialClip(c.clip)) {
+                    layers.push_back({m, std::clamp((face_now - c.start) * c.speed, 0.0f, m->frames), c.weight});
+                }
             }
+            // shortcut: each mouth clip at its last frame (the full shape); the game plays it from frame 0 (FUN_000246B0;
+            // "a" opens over frames 0-6), which would make the port's mouths slower, so only if they look too quick
             for (int c = 1; c < int(mouth.size()); ++c) {
                 if (mouth[size_t(c)] <= 0) continue;
                 if (const bmar::Motion* m = d->FacialClip(c)) layers.push_back({m, m->frames, mouth[size_t(c)]});

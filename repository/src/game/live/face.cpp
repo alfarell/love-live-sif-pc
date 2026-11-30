@@ -62,20 +62,23 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
     const bool ok = ForEachKey(f, 11, error, [&](int slot, size_t k) {
         uint32_t frame = 0, length = 0, preset = 0;
         uint16_t tag = 0, blend = 0;
-        float weight = 1;
+        float speed = 1;
         if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return false;
         if (tag == 0x31 && focus) (*focus)[size_t(slot)] = int(frame);
-        if (tag == 0x15 && gaze) {  // (u8 kind, u8 flag, u8 direction, u8, u32 target slot)
-            uint8_t kind = 0, flag = 0, direction = 0;
+        if (tag == 0x15 && gaze) {  // (u8 kind, u8 flag, u8 direction, u8 bone, u32 target slot)
+            uint8_t kind = 0, flag = 0, direction = 0, bone = 0;
             uint32_t target = 0;
-            if (!Get(f, k + 16, kind) || !Get(f, k + 17, flag) || !Get(f, k + 18, direction) || !Get(f, k + 20, target)) {
+            if (!Get(f, k + 16, kind) || !Get(f, k + 17, flag) || !Get(f, k + 18, direction) || !Get(f, k + 19, bone) ||
+                !Get(f, k + 20, target)) {
                 return false;
             }
-            (*gaze)[size_t(slot)].push_back({int(frame), int(length), int(kind), int(direction & 7), int(target), char(flag)});
+            (*gaze)[size_t(slot)].push_back(
+                {int(frame), int(length), int(kind), int(direction & 7), int(target), bone < 3 ? int(bone) : 0, char(flag)});
         }
+        // tag 0x14 sets the game's timed blinks on / off (FUN_0002DC70 -> face +0x1E55); the live has none (M22 T6 part 4)
         if (tag != 0x0A) return true;  // other tags (0x11, 0x14, 0x16) are not decoded
-        if (!Get(f, k + 16, preset) || !Get(f, k + 22, blend) || !Get(f, k + 24, weight)) return false;
-        out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), weight});
+        if (!Get(f, k + 16, preset) || !Get(f, k + 22, blend) || !Get(f, k + 24, speed)) return false;
+        out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), speed});
         return true;
     });
     if (gaze) {
@@ -100,12 +103,12 @@ bool LoadEyeControl(const Vfs& vfs, int member, EyeControl& out, std::string* er
 }
 
 const GazeKey* GazeAt(const std::vector<GazeKey>& keys, float frame) {
-    const GazeKey* at = nullptr;  // the last key started by `frame` (they run back to back)
+    const GazeKey* at = nullptr;  // the last key started by `frame`, if it hasn't ended
     for (const GazeKey& g : keys) {
         if (float(g.frame) > frame) break;
         at = &g;
     }
-    return at;
+    return at && frame < float(at->frame + at->length) ? at : nullptr;
 }
 
 bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error) {
@@ -158,12 +161,17 @@ const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame) 
 MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame) {
     struct Fade {
         float from = 0, to = 0, start = 0, frames = 0;
-        // the game's curve type 5 (eboot FUN_00023AE0): ease-out quadratic, 1 - (1 - p)^2
+        bool dip = false;  // to 0 over `frames`, then back to 1 over 6 frames (curve 6)
         float At(float f) const {
-            if (frames <= 0) return to;
-            const float p = std::clamp((f - start) / frames, 0.0f, 1.0f);
-            return from + (to - from) * (1 - (1 - p) * (1 - p));
+            const auto p = [&](float s, float n) { return n <= 0 ? 1.0f : std::clamp((f - s) / n, 0.0f, 1.0f); };
+            if (dip && f >= start + frames) {
+                const float q = p(start + frames, 6);
+                return q < 0.5f ? 2 * q * q : 1 - 2 * (1 - q) * (1 - q);
+            }
+            const float q = p(start, frames);
+            return (dip ? from + (0 - from) * (1 - (1 - q) * (1 - q)) : from + (to - from) * (1 - (1 - q) * (1 - q)));
         }
+        bool FadingOut() const { return !dip && to == 0; }  // the game's state 2 (or gone)
     };
     std::array<Fade, 8> fades{};
     fades[0] = {1, 1, 0, 0};  // the closed default, held
@@ -177,16 +185,26 @@ MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame) {
     std::stable_sort(events.begin(), events.end(), [](const auto& a, const auto& b) {
         return a.first != b.first ? a.first < b.first : a.second < b.second;
     });
+    const auto fade_out = [](Fade& f, float t, float frames) {
+        if (!f.FadingOut()) f = Fade{f.At(t), 0, t, frames};
+    };
     for (const auto& [at, clip] : events) {
         const float t = float(at);
-        for (size_t k = 0; k < fades.size(); ++k) {
-            const float now = fades[k].At(t);
-            if (clip < 0) {  // the syllable ends: mouths out over 12, the default back over 16
-                fades[k] = k == 0 ? Fade{now, 1, t, 16} : Fade{now, 0, t, 12};
-            } else if (int(k) == clip) {  // its mouth: over 6 from where it is if still fading, else 0 -> 1 over 16
-                fades[k] = now > 0 ? Fade{now, 1, t, 6} : Fade{0, 1, t, 16};
-            } else {
-                fades[k] = Fade{now, 0, t, 12};
+        if (clip < 0) {  // the end: the mouths out over 12, the default back over 16
+            for (size_t k = 1; k < fades.size(); ++k) fade_out(fades[k], t, 12);
+            fades[0] = Fade{fades[0].At(t), 1, t, 16};
+            continue;
+        }
+        if (clip <= 0 || size_t(clip) >= fades.size()) continue;
+        Fade& own = fades[size_t(clip)];
+        const float now = own.At(t);
+        if (now > 0 || !own.FadingOut()) {  // her clip is still there
+            own = now >= 1 ? Fade{now, 0, t, 6, true} : Fade{now, 1, t, 6};
+            fade_out(fades[0], t, 12);
+        } else {
+            own = Fade{0, 1, t, 16};
+            for (size_t k = 0; k < fades.size(); ++k) {
+                if (int(k) != clip) fade_out(fades[k], t, 12);
             }
         }
     }
@@ -224,21 +242,21 @@ std::vector<FaceClip> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePr
     std::vector<FaceClip> clips;
     for (size_t i = 0; i < keys.size(); ++i) {
         const FaceKey& k = keys[i];
-        int end = k.frame + k.length;
-        if (i + 1 < keys.size() && keys[i + 1].frame <= end) end = std::max(end, keys[i + 1].frame + keys[i + 1].blend);
-        if (frame < float(k.frame) || frame >= float(end)) continue;
+        const int end = k.frame + k.length;
+        // a key at the song's start is in full from the live's start (the user's PS4 check: lives open on it)
+        const float f = k.frame <= 0 ? std::max(frame, float(k.frame)) : frame;
+        if (f < float(k.frame) || f >= float(end)) continue;
         const auto it = presets.find(k.preset);
         if (it == presets.end()) continue;
-        const float in = k.blend > 0 ? std::min(1.0f, (frame - float(k.frame)) / float(k.blend)) : 1.0f;
-        for (FaceClip c : it->second) clips.push_back({c.clip, c.weight * k.weight * in});
+        const float start = k.frame <= 0 ? -1e6f : float(k.frame);
+        // shortcut: the key fades out over its blend frames up to its end, eased out (curve 5, as the game's other
+        // fades); the user's PS4 pictures show the eyes opening before the port's key ended, the game's code is not traced
+        const float q = k.blend > 0 ? std::clamp((f - float(end - k.blend)) / float(k.blend), 0.0f, 1.0f) : 0.0f;
+        const float out = (1 - q) * (1 - q);
+        for (FaceClip c : it->second) clips.push_back({c.clip, c.weight * out, start, k.speed});
     }
     return clips;
 }
 
-float BlinkFrameAt(int slot, float frame) {
-    constexpr float kPeriod = 240, kLength = 10;  // frames at 60 per second; the blink clip is 10 frames
-    const float t = std::fmod(frame + 42.0f * float(slot), kPeriod);
-    return t < kLength ? t : -1;
-}
 
 }  // namespace sif::live

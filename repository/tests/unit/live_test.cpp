@@ -380,12 +380,21 @@ static void Real(const char* root) {
         return n;
     };
     Check(numbers(presets[73]) == std::vector<int>{221, 125} && numbers(presets[72]) == std::vector<int>{211, 115}, "presets 72, 73");
-    // M20 F5: keys blend in over their 7 frames at full weight (presets 72, 73, 56 all weight 1)
+    // M22 T6 part 5: keys are in full from their start (the live's 0-frame fade-in; presets 72, 73, 56 all weight 1)
     const std::vector<FaceClip> at360 = FaceClipsAt(faces[1], presets, 360);
-    Check(numbers(at360) == std::vector<int>{221, 125, 11} && std::abs(at360[0].weight - 3 / 7.0f) < 1e-4f &&
-              at360[2].weight == 0 && FaceClipsAt(faces[1], presets, 370)[2].weight == 1,
-          "frame 360: preset 73 at 3/7, then 56 (happy) starting at 0; both full by 370");
-    Check(BlinkFrameAt(0, 0) == 0 && BlinkFrameAt(0, 20) < 0 && BlinkFrameAt(0, 245) == 5, "blinks: 10 frames every 240");
+    Check(numbers(at360) == std::vector<int>{221, 125, 11} && at360[0].weight == 1 && at360[2].weight == 1 &&
+              at360[0].start == 357 && at360[2].start == 360,
+          "frame 360: preset 73 from 357 and 56 (happy) from 360, both in full");
+    // the key's float is its clips' speed, not a weight: 0340 slot 3's preset 72 at 1158 (0.6) closes the eyes in full
+    FaceTracks f340k;
+    Check(LoadFaceTimeline(vfs, 340, f340k, &error) && f340k[3].size() > 1 && f340k[3][1].frame == 1158 &&
+              std::abs(f340k[3][1].speed - 0.6f) < 1e-6f && FaceClipsAt(f340k[3], presets, 1200).back().weight == 1 &&
+              std::abs(FaceClipsAt(f340k[3], presets, 1200).back().speed - 0.6f) < 1e-6f,
+          "song 0340 slot 3 at 1200: eyes 115 at weight 1, speed 0.6");
+    // the key fades out over its last 12 (blend) frames, eased: 1158 + 168 = 1326; at 1320 halfway, 0.25; gone at 1326
+    Check(std::abs(FaceClipsAt(f340k[3], presets, 1320).back().weight - 0.25f) < 1e-5f &&
+              FaceClipsAt(f340k[3], presets, 1313).back().weight == 1 && FaceClipsAt(f340k[3], presets, 1326).empty(),
+          "song 0340 slot 3: the key at 1158 fades out over 1314-1326");
     // M20 F7: Finale Focus keys (tag 0x31), one per slot of the line-up; song 0340: slots 1, 3, 4 at frame 6895
     FaceTracks f340;
     FocusFrames focus;
@@ -408,6 +417,14 @@ static void Real(const char* root) {
                   g1->flag == 'e' && g2 && g2->kind == 2 && g2->direction == 7 && g3 && g3->kind == 1 && g3->target == 5 &&
                   !GazeAt(gaze[1], -1),
               "1320 slot 1 gaze: direction 0, camera, direction 7, slot 5");
+        // M22 T6 part 7: keys end (the eyes rest between them). 0320 slot 8 (Hanayo): slot 2 at 1434 for 84 and 1530
+        // for 42, then nothing until 4758; slot 3 (Kotori): the camera at 2129 for 67, 'd'
+        GazeTracks g320;
+        Check(LoadFaceTimeline(vfs, 320, faces1320, &error, nullptr, &g320) && GazeAt(g320[8], 1500) &&
+                  GazeAt(g320[8], 1500)->kind == 1 && GazeAt(g320[8], 1500)->target == 2 && GazeAt(g320[8], 1500)->bone == 0 &&
+                  !GazeAt(g320[8], 1600) && !GazeAt(g320[8], 3000) && GazeAt(g320[3], 2150) &&
+                  GazeAt(g320[3], 2150)->kind == 0 && GazeAt(g320[3], 2150)->flag == 'd' && !GazeAt(g320[3], 2196),
+              "0320 gaze: Hanayo at slot 2 until 1572, then at rest; Kotori at the camera 2129-2196");
         EyeControl honoka, chika;
         Check(LoadEyeControl(vfs, 1, honoka, &error) && std::abs(honoka.max_a - 0.349066f) < 1e-5f &&
                   std::abs(honoka.min_a + 0.279253f) < 1e-5f && std::abs(honoka.b - 0.959931f) < 1e-5f && honoka.scale == 0.25f &&
@@ -442,6 +459,23 @@ static void Real(const char* root) {
               near(m656[1], 1) && near(m656[0], 0) && near(m665[1], 0.25f) && near(m665[2], 1 - 0.625f * 0.625f) &&
               near(m665[0], 0),
           "mouth mixer at 630 / 648 / 656 / 665");
+    // M22 T6 part 4: "su su" (u, u back to back): the second, while the first is at 1, dips to 0 over 6 and comes back
+    // over 6 (ease in-out); after a gap the clip still fading out goes back to 1 over 6 from where it is
+    const std::vector<Syllable> susu{{0, 20, 4, "su", 2}, {20, 20, 4, "su", 2}};
+    Check(near(MouthAt(susu, 19)[4], 1) && near(MouthAt(susu, 23)[4], 0.25f) && near(MouthAt(susu, 26)[4], 0) &&
+              near(MouthAt(susu, 29)[4], 0.5f) && near(MouthAt(susu, 32)[4], 1),
+          "a repeated mouth dips: 1, 0.25, 0, 0.5, 1 at 19 / 23 / 26 / 29 / 32");
+    const std::vector<Syllable> gap{{0, 10, 4, "su", 2}, {14, 10, 4, "su", 2}};
+    // 0-10: up to 1 - (6/16)^2 = 0.859; 10-14: out, x (2/3)^2 = 0.382; then back to 1 by 20
+    const float at14 = (1 - 0.375f * 0.375f) * (2 / 3.0f) * (2 / 3.0f);
+    Check(near(MouthAt(gap, 14)[4], at14) && near(MouthAt(gap, 20)[4], 1), "after a gap: back to 1 over 6 from where it is");
+    // a face key at frame 0 is in full from the live's start (lives open on it)
+    FacePresets one{{7, {{115, 1}}}};
+    const std::vector<FaceKey> start{{0, 100, 7, 12, 1}};
+    Check(FaceClipsAt(start, one, -200).size() == 1 && near(FaceClipsAt(start, one, -200)[0].weight, 1) &&
+              near(FaceClipsAt(start, one, 5)[0].weight, 1) &&
+              FaceClipsAt(start, one, 5)[0].start < -1000 && FaceClipsAt({{30, 100, 7, 12, 1}}, one, 40)[0].start == 30,
+          "a key at frame 0 is in full before and at the start, its clips at their end; others start at their key");
 }
 
 int main(int argc, char** argv) {

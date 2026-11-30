@@ -21,24 +21,26 @@ namespace live {
 struct FaceKey {
     int frame = 0, length = 0;  // 60 per second on the chart's clock (live::FaceFrame), not the dance clock
     int preset = 0;             // s_facial_preset_datas id
-    int blend = 0;              // frames to blend in (7-18)
-    float weight = 1;
+    int blend = 0;              // 7-18; not a fade-in (eboot FUN_000B9B20 passes key +0x15, 0); the port fades out by it
+    float speed = 1;            // its clips' play speed (entry +0x68, FUN_0002CF70), not a weight (M22 T6 part 5)
 };
 using FaceTracks = std::array<std::vector<FaceKey>, 12>;  // [slot 1-11]; [0] unused
 constexpr int FaceSlot(int member) { return member > 20 ? member - 11 : member % 10; }
 
 // BTL: u32 track count at +4; from +0x18 16-byte track records (u32 1, slot, item count, item offset); items
 // (u32 1 start / 0 end, key offset) from the end of the records; the keys after all items (+8 = item count); a key
-// is (u32 frame, u32 length, u16 tag, u16 size, u32 0, payload). Tag 0x0A: (u32 preset, u16, u16 blend, f32 weight).
+// is (u32 frame, u32 length, u16 tag, u16 size, u32 0, payload). Tag 0x0A: (u32 preset, u8 'd'/'e', u8 fade-in, u16 blend, f32 speed).
 // Tag 0x31 (M20 F7): a slot's Finale Focus key (eboot 0xC2F60 takes it; 68 bytes: a small offset, the point at her,
 // camera floats). `focus`, if given, gets each slot's key frame, -1 for none.
 using FocusFrames = std::array<int, 12>;
 // Tag 0x15 (M22 T5): her gaze, keys back to back through the song (eboot FUN_0009C050 case 0x15, the gaze component
-// FUN_00029F80): kind 0 the camera, 1 the member in slot `target`, 2 the direction `direction` 0-7 of a table around her
-// head (0 ahead, 2 and 6 the sides, 4 behind; slightly down). `flag` is +0x11, 'd' or 'e' (not decoded).
+// FUN_00029F80): kind 0 the camera, 1 the member in slot `target` (at `bone`: 0 her eyes' midpoint), 2 the direction
+// `direction` 0-7 of a table in stage space (0 ahead, 2 and 6 the sides, 4 behind; slightly down). `flag` (+0x11) only
+// sets how fast the eyes ease there (FUN_00029C80: 'e' 1.0, 'c' 0.08, else 0.34 per frame). At the key's end the gaze
+// is switched off and the eyes ease back to rest (FUN_0009B7C0 -> FUN_00029C80(gaze, 0, 2, 0); M22 T6 part 7).
 struct GazeKey {
     int frame = 0, length = 0;  // the chart's clock, as FaceKey
-    int kind = 0, direction = 0, target = 0;
+    int kind = 0, direction = 0, target = 0, bone = 0;
     char flag = 0;
 };
 using GazeTracks = std::array<std::vector<GazeKey>, 12>;  // [slot 1-11], sorted by frame
@@ -47,6 +49,7 @@ bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::stri
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr,
                       GazeTracks* gaze = nullptr);
 // The gaze key at `frame`, or null before the first one.
+// The key in effect at `frame`, or null between keys (the eyes at rest)
 const GazeKey* GazeAt(const std::vector<GazeKey>& keys, float frame);
 // A member's eye limits (chr/cNN/cNN.pac/data.pac/facial_data.bin, s_eye_control_data: the two eye bone names, then
 // these four floats; eboot FUN_00029AC0 copies them to the gaze component). The solver (FUN_0002A330) clamps one
@@ -71,10 +74,11 @@ constexpr int LipPart(int member) { return FaceSlot(member) + 1; }
 bool ParseLipSync(std::span<const uint8_t> file, LipTracks& out, std::string* error = nullptr);
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error = nullptr);
 // The mouth layer's weights at `frame`: [0] the closed default (clip 0), [1..7] the mouth clips. The game's mixer
-// (eboot FUN_0002D090, M22 T2 part 2): a syllable's start fades every other mouth and the default to 0 over 12 frames
-// and its own clip to 1 over 16 (over 6, from where it is, if that clip is still fading); its end fades the mouths
-// to 0 over 12 and the default back to 1 over 16. Every fade eases out (curve type 5: 1 - (1 - p)^2, FUN_00023AE0);
-// frames are 60 per second (the face update's step, FUN_0002B890)
+// (eboot FUN_0002D090, M22 T2 part 2 and T6 part 4). A syllable's start: a new clip fades 0 -> 1 over 16 frames and
+// every other mouth and the default fade to 0 over 12; if her clip is still there, it goes to 1 over 6 from where it
+// is, or, when already at 1, dips to 0 over 6 and comes back over 6 (constants 0x5E4290, curve 6), and only the
+// default fades out. Its end fades the mouths to 0 over 12 and the default back to 1 over 16. A fade to 0 already
+// running is not restarted. Curve 5 eases out, 1 - (1 - p)^2; 6 eases in and out (FUN_00023AE0); 60 frames a second
 using MouthWeights = std::array<float, 8>;
 MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame);
 // The syllable sung at `frame`, or null between syllables (the lyrics debug overlay, M22 T1).
@@ -92,21 +96,19 @@ constexpr bool IsMouthClip(int clip) { return (clip >= 0 && clip <= 7) || clip =
 struct FaceClip {
     int clip = 0;     // facial clip number (mot_NN_<name>_facial_<number>)
     float weight = 1;
+    float start = 0;  // FaceClipsAt: its key's start on the face clock (far back for a key at the song's start)
+    float speed = 1;  // FaceClipsAt: its key's play speed
     bool operator==(const FaceClip&) const = default;
 };
 using FacePresets = std::map<int, std::vector<FaceClip>>;  // preset id -> its clips at their preset weights
 bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error = nullptr);
 
 // The facial clips at `frame`, to layer in this order over the default face: every key in effect, each at its preset
-// weight x key weight x its blend-in (0 -> 1 over FaceKey::blend frames from its start). A key stays at full weight
-// past its end while the next key, starting by then, blends in over it.
+// weight, in full from its start (the live starts a key's clips with a 0-frame fade-in, eboot FUN_000B9B20 ->
+// FUN_0002C660), each clip played from the key's start at the key's speed. Over its last FaceKey::blend frames a key
+// fades out, eased (1 - (1 - p)^2), and is gone at its end (the user's PS4 pictures; the game's code is not traced). A key at the song's start (frame <= 0) is in
+// full from the live's start, as the PS4 opens on it (the user's check, M22 T6 part 4; how the game does it is not traced).
 std::vector<FaceClip> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame);
-
-// Blinks (clip 100, layer 1 of s_facial_anim_datas): the weight of the blink clip's frame at `frame` for slot `slot`,
-// or < 0 between blinks. shortcut: every 4 s, slots offset by 0.7 s; the game's blink timer is not traced (F1 found
-// only that the facial controller runs in lives too), so read it from 0x2B890 if blinks look off.
-constexpr int kBlinkClip = 100;
-float BlinkFrameAt(int slot, float frame);
 
 }  // namespace live
 }  // namespace sif
