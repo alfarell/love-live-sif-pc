@@ -19,7 +19,7 @@ class Vfs;
 namespace live {
 
 struct FaceKey {
-    int frame = 0, length = 0;  // 60 per second on the dance clock
+    int frame = 0, length = 0;  // 60 per second on the chart's clock (live::FaceFrame), not the dance clock
     int preset = 0;             // s_facial_preset_datas id
     int blend = 0;              // frames to blend in (7-18)
     float weight = 1;
@@ -62,8 +62,11 @@ MouthWeights MouthAt(const std::vector<Syllable>& syllables, float frame);
 const Syllable* SyllableAt(const std::vector<Syllable>& syllables, float frame);
 // The lip-sync frame at a music time (M22 T2): the game plays the lyrics on the chart's clock (music time minus the
 // chart's lead-in, Chart::lead_in_ms), 180 ms ahead of the face timeline (eboot FUN_0009B330: t + 0xB4 ms).
+// The face timeline gets the same chart time without the lead (M22: its mouth poses fall between the member's sung
+// lines, and its Finale Focus keys just after the last note, on this clock and on no other).
 constexpr double kLipLeadMs = 180;
-constexpr float LipFrame(double music_ms, double lead_in_ms) { return float((music_ms - lead_in_ms + kLipLeadMs) * 0.06); }
+constexpr float FaceFrame(double music_ms, double lead_in_ms) { return float((music_ms - lead_in_ms) * 0.06); }
+constexpr float LipFrame(double music_ms, double lead_in_ms) { return FaceFrame(music_ms + kLipLeadMs, lead_in_ms); }
 // The facial clips of the mouth layer (layer 0 of s_facial_anim_datas, M20 F1): 0-7, 10, 11, 300-303.
 constexpr bool IsMouthClip(int clip) { return (clip >= 0 && clip <= 7) || clip == 10 || clip == 11 || (clip >= 300 && clip <= 303); }
 

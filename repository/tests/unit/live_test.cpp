@@ -391,6 +391,12 @@ static void Real(const char* root) {
     FocusFrames focus;
     Check(LoadFaceTimeline(vfs, 340, f340, &error, &focus) && focus[1] == 6895 && focus[3] == 6895 && focus[4] == 6895 &&
               focus[2] == -1, "song 0340: Finale Focus keys at 6895 for slots 1, 3, 4");
+    // M22: the face timeline runs on the chart's clock: 0340's Finale Focus key (6895) falls at its last note
+    {
+        const double key_ms = 6895 / 0.06 + easy.chart.lead_in_ms, last_ms = easy.chart.notes.back().time_ms;
+        Check(std::abs(FaceFrame(key_ms, easy.chart.lead_in_ms) - 6895) < 0.01f && std::abs(key_ms - last_ms) < 6000,
+              "face clock: 0340 Finale Focus at " + std::to_string(int(key_ms)) + " ms, last note " + std::to_string(int(last_ms)));
+    }
     FaceTracks k;
     Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
               k[9].empty(), "song 1320: slots 1, 2, 5");

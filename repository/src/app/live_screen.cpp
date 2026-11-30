@@ -758,13 +758,18 @@ struct LiveScene {
             // ahead (live::LipFrame), and clip 0, the closed default, fading out under them. µ's clip 0 holds shape 0
             // (_face_default); Aqours' and Saint Snow's is empty
             const live::MouthWeights mouth = live::MouthAt(d->lips, live::LipFrame(std::max(0.0, now_ms), lead_in_ms) + lip_shift);
-            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth[0]});
+            // her face keys, on the chart's clock (live::FaceFrame, M22). Their mouth poses fall between her sung lines;
+            // like the sung mouth they make the closed default yield. shortcut: by their weight, not through the mixer
+            const std::vector<live::FaceClip> keyed = live::FaceClipsAt(d->face_keys, face_presets,
+                                                                        live::FaceFrame(std::max(0.0, now_ms), lead_in_ms));
+            float keyed_mouth = 0;
+            for (const live::FaceClip& c : keyed) {
+                if (c.clip != 0 && live::IsMouthClip(c.clip)) keyed_mouth = std::max(keyed_mouth, c.weight);
+            }
+            if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth[0] * (1 - keyed_mouth)});
             const float blink = live::BlinkFrameAt(d->member % 10, frame);
             if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && blink >= 0) layers.push_back({m, blink});
-            for (const live::FaceClip& c : live::FaceClipsAt(d->face_keys, face_presets, frame)) {
-                // hypothesis (W2, run B3): a singer's mouth is the lip sync's alone, closed between syllables, so her
-                // keys' mouth-layer clips (0-7, 10, 11, 300-303, analysis 202611280255) are left out
-                if (!d->lips.empty() && live::IsMouthClip(c.clip)) continue;
+            for (const live::FaceClip& c : keyed) {
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) layers.push_back({m, m->frames, c.weight});
             }
             for (int c = 1; c < int(mouth.size()); ++c) {
@@ -1385,7 +1390,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         // save's FinaleFocusCnt (member record +0xAC, a debug-menu value) is not kept
         if (!opt.view && opt.focus_member && judge.finale && !finale_focus) {
             const int key = scene.focus_frames[size_t(live::FaceSlot(opt.focus_member))];
-            if (key >= 0 && now / 1000.0 * 60.0 + song.dance_start_frame >= key) {
+            if (key >= 0 && live::FaceFrame(now, song.chart.lead_in_ms) >= key) {  // the face timeline's clock (M22)
                 finale_focus = true;
                 audio.PlayEffect(&focus_sound);
                 LogInfo("live: finale focus: member {} at {:.0f} ms (key frame {})", opt.focus_member, now, key);
