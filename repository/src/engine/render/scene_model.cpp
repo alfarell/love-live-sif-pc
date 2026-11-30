@@ -400,6 +400,30 @@ bool SceneModel::NodePosition(const std::string& name, Vec3& out) const {
     return false;
 }
 
+bool SceneModel::NodeMatrix(const std::string& name, Mat4& out) const {
+    for (size_t i = 0; i < model_.nodes.size() && i < world_.size(); ++i) {
+        if (model_.nodes[i].name == name) return out = world_[i], true;
+    }
+    return false;
+}
+
+bool SceneModel::RotateNode(const std::string& name, const Mat4& rotation) {
+    size_t i = 0;
+    while (i < model_.nodes.size() && model_.nodes[i].name != name) ++i;
+    if (i >= model_.nodes.size() || i >= world_.size()) return false;
+    const Vec3 p = TransformPoint(world_[i], {0, 0, 0});
+    Mat4 m = rotation;  // T(p) * R * T(-p)
+    m(0, 3) = m(1, 3) = m(2, 3) = 0;
+    const Vec3 r = TransformPoint(m, p);
+    m(0, 3) = p.x - r.x, m(1, 3) = p.y - r.y, m(2, 3) = p.z - r.z;
+    for (size_t j = 0; j < model_.nodes.size() && j < world_.size(); ++j) {
+        int k = int(j);  // j itself or one of its ancestors is node i
+        while (k >= 0 && size_t(k) != i) k = model_.nodes[size_t(k)].parent;
+        if (k >= 0) world_[j] = m * world_[j];
+    }
+    return true;
+}
+
 void SceneModel::Release(Renderer& renderer) {
     for (Part& part : parts_) renderer.Release(part.gpu);
     for (Texture& t : textures_) renderer.Release(t);

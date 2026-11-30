@@ -54,20 +54,58 @@ template <class F> bool ForEachKey(std::span<const uint8_t> f, int max_slot, std
     return true;
 }
 
-bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus) {
+bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus,
+                       GazeTracks* gaze) {
     out = {};
     if (focus) focus->fill(-1);
-    return ForEachKey(f, 11, error, [&](int slot, size_t k) {
+    if (gaze) *gaze = {};
+    const bool ok = ForEachKey(f, 11, error, [&](int slot, size_t k) {
         uint32_t frame = 0, length = 0, preset = 0;
         uint16_t tag = 0, blend = 0;
         float weight = 1;
         if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return false;
         if (tag == 0x31 && focus) (*focus)[size_t(slot)] = int(frame);
-        if (tag != 0x0A) return true;  // other tags (0x11, 0x14-0x16) are not decoded
+        if (tag == 0x15 && gaze) {  // (u8 kind, u8 flag, u8 direction, u8, u32 target slot)
+            uint8_t kind = 0, flag = 0, direction = 0;
+            uint32_t target = 0;
+            if (!Get(f, k + 16, kind) || !Get(f, k + 17, flag) || !Get(f, k + 18, direction) || !Get(f, k + 20, target)) {
+                return false;
+            }
+            (*gaze)[size_t(slot)].push_back({int(frame), int(length), int(kind), int(direction & 7), int(target), char(flag)});
+        }
+        if (tag != 0x0A) return true;  // other tags (0x11, 0x14, 0x16) are not decoded
         if (!Get(f, k + 16, preset) || !Get(f, k + 22, blend) || !Get(f, k + 24, weight)) return false;
         out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), weight});
         return true;
     });
+    if (gaze) {
+        for (auto& t : *gaze) std::sort(t.begin(), t.end(), [](const GazeKey& a, const GazeKey& b) { return a.frame < b.frame; });
+    }
+    return ok;
+}
+
+bool LoadEyeControl(const Vfs& vfs, int member, EyeControl& out, std::string* error) {
+    char path[80];
+    std::snprintf(path, sizeof(path), "chr/c%02d/c%02d.pac/data.pac/facial_data.bin", member, member);
+    std::vector<uint8_t> file;
+    std::vector<blbn::Symbol> symbols;
+    if (!vfs.Read(path, file, error) || !blbn::Parse(file, symbols, error)) return false;
+    const blbn::Symbol* s = blbn::Find(symbols, "s_eye_control_data");
+    if (!s || s->data.size() < 32) return Fail(error, std::string(path) + ": no s_eye_control_data");
+    std::memcpy(&out.max_a, s->data.data() + 16, 4);
+    std::memcpy(&out.min_a, s->data.data() + 20, 4);
+    std::memcpy(&out.b, s->data.data() + 24, 4);
+    std::memcpy(&out.scale, s->data.data() + 28, 4);
+    return true;
+}
+
+const GazeKey* GazeAt(const std::vector<GazeKey>& keys, float frame) {
+    const GazeKey* at = nullptr;  // the last key started by `frame` (they run back to back)
+    for (const GazeKey& g : keys) {
+        if (float(g.frame) > frame) break;
+        at = &g;
+    }
+    return at;
 }
 
 bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error) {
@@ -88,11 +126,11 @@ bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error
     return ok;
 }
 
-bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus) {
+bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus, GazeTracks* gaze) {
     char path[96];
     std::snprintf(path, sizeof(path), "live/%04d/%04d.pac/timeline.pac/scene_chara_%04d_00.btlb", song, song, song);
     std::vector<uint8_t> file;
-    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus);
+    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus, gaze);
 }
 
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error) {

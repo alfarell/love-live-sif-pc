@@ -33,9 +33,28 @@ constexpr int FaceSlot(int member) { return member > 20 ? member - 11 : member %
 // Tag 0x31 (M20 F7): a slot's Finale Focus key (eboot 0xC2F60 takes it; 68 bytes: a small offset, the point at her,
 // camera floats). `focus`, if given, gets each slot's key frame, -1 for none.
 using FocusFrames = std::array<int, 12>;
+// Tag 0x15 (M22 T5): her gaze, keys back to back through the song (eboot FUN_0009C050 case 0x15, the gaze component
+// FUN_00029F80): kind 0 the camera, 1 the member in slot `target`, 2 the direction `direction` 0-7 of a table around her
+// head (0 ahead, 2 and 6 the sides, 4 behind; slightly down). `flag` is +0x11, 'd' or 'e' (not decoded).
+struct GazeKey {
+    int frame = 0, length = 0;  // the chart's clock, as FaceKey
+    int kind = 0, direction = 0, target = 0;
+    char flag = 0;
+};
+using GazeTracks = std::array<std::vector<GazeKey>, 12>;  // [slot 1-11], sorted by frame
 bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr,
-                       FocusFrames* focus = nullptr);
-bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr);
+                       FocusFrames* focus = nullptr, GazeTracks* gaze = nullptr);
+bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr,
+                      GazeTracks* gaze = nullptr);
+// The gaze key at `frame`, or null before the first one.
+const GazeKey* GazeAt(const std::vector<GazeKey>& keys, float frame);
+// A member's eye limits (chr/cNN/cNN.pac/data.pac/facial_data.bin, s_eye_control_data: the two eye bone names, then
+// these four floats; eboot FUN_00029AC0 copies them to the gaze component). The solver (FUN_0002A330) clamps one
+// angle to [min_a, max_a] and the other to [-b, b], radians, and turns the eye by the clamped angles x `scale`.
+struct EyeControl {
+    float max_a = 0, min_a = 0, b = 0, scale = 0;
+};
+bool LoadEyeControl(const Vfs& vfs, int member, EyeControl& out, std::string* error = nullptr);
 
 // The singing mouth (M21 W1, analysis/202611282329-m21-voice-and-faces/): the song's lip-sync file,
 // timeline.pac/score_<id>_lyrics_<name>.btlb, a BTL whose tracks are vocal parts (slots 1-12). Each tag 0x05 key is one

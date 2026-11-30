@@ -397,6 +397,23 @@ static void Real(const char* root) {
         Check(std::abs(FaceFrame(key_ms, easy.chart.lead_in_ms) - 6895) < 0.01f && std::abs(key_ms - last_ms) < 6000,
               "face clock: 0340 Finale Focus at " + std::to_string(int(key_ms)) + " ms, last note " + std::to_string(int(last_ms)));
     }
+    // M22 T5: tag 0x15, the gaze: 1320 slot 1 starts with a direction (kind 2, direction 0), looks at the camera
+    // (kind 0) from 205, at direction 7 from 4575 and at slot 5 from 5560
+    {
+        FaceTracks faces1320;
+        GazeTracks gaze;
+        Check(LoadFaceTimeline(vfs, 1320, faces1320, &error, nullptr, &gaze) && gaze[1].size() > 20, "1320 gaze keys");
+        const GazeKey* g0 = GazeAt(gaze[1], 10), *g1 = GazeAt(gaze[1], 300), *g2 = GazeAt(gaze[1], 4600), *g3 = GazeAt(gaze[1], 5570);
+        Check(g0 && g0->kind == 2 && g0->direction == 0 && g0->flag == 'd' && g1 && g1->frame == 205 && g1->kind == 0 &&
+                  g1->flag == 'e' && g2 && g2->kind == 2 && g2->direction == 7 && g3 && g3->kind == 1 && g3->target == 5 &&
+                  !GazeAt(gaze[1], -1),
+              "1320 slot 1 gaze: direction 0, camera, direction 7, slot 5");
+        EyeControl honoka, chika;
+        Check(LoadEyeControl(vfs, 1, honoka, &error) && std::abs(honoka.max_a - 0.349066f) < 1e-5f &&
+                  std::abs(honoka.min_a + 0.279253f) < 1e-5f && std::abs(honoka.b - 0.959931f) < 1e-5f && honoka.scale == 0.25f &&
+                  LoadEyeControl(vfs, 11, chika, &error) && std::abs(chika.scale - 0.15f) < 1e-6f,
+              "eye limits: Honoka 20 / -16 / 55 degrees x 0.25, Chika x 0.15: " + error);
+    }
     FaceTracks k;
     Check(LoadFaceTimeline(vfs, 1320, k, &error) && !k[1].empty() && !k[2].empty() && !k[5].empty() && k[3].empty() &&
               k[9].empty(), "song 1320: slots 1, 2, 5");

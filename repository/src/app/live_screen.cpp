@@ -561,6 +561,9 @@ struct LiveScene {
         std::vector<live::FaceKey> face_keys;
         std::vector<live::Syllable> lips;  // the syllables she sings (M21 W2), sorted by frame
         int lip_part = 0;                  // her own lip-sync part (live::LipPart), for the lyrics overlay
+        std::vector<live::GazeKey> gaze;   // her gaze keys (tag 0x15, M22 T5)
+        live::EyeControl eye_control;      // her eye limits (facial_data.bin); scale 0 = no gaze
+        float eye_angles[2][2] = {};       // each eye's smoothed (vertical, horizontal) angle in radians
         const bmar::Motion* FacialClip(int number) const {
             for (const auto& c : facials) {
                 if (c->number == number) return &c->motion;
@@ -695,16 +698,19 @@ struct LiveScene {
             dancers.push_back(std::move(d));
         }
         // faces: each dancer's track of the song's face timeline (slot live::FaceSlot) and the clips its presets name.
-        // Keys blend in at their weights (M20 F5). shortcut: the other tags, such as 0x15, are not applied
+        // Keys blend in at their weights (M20 F5); tag 0x15 is her gaze (M22 T5)
         live::FaceTracks tracks;
+        live::GazeTracks gaze_tracks;
         live::LipTracks lip_parts;
         if (!live::LoadLipSync(vfs, opt.song, lip_parts, &error)) LogWarn("live: lip sync: {}", error);
-        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames) ||
+        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames, &gaze_tracks) ||
             !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
                 d->face_keys = tracks[size_t(live::FaceSlot(d->member))];
+                d->gaze = gaze_tracks[size_t(live::FaceSlot(d->member))];
+                if (!live::LoadEyeControl(vfs, d->member, d->eye_control, &error)) LogWarn("live: member {} eyes: {}", d->member, error);
                 // her lip-sync part (live::LipPart; each solo song has only its singer's: Chika's 1470 part 2
                 // ... Ruby's 1550 part 10, Hanayo's 0480 part 9; the subunits' trios match too), plus part 1, which
                 // hypothesis (M21 check): the whole group sings together. shortcut: her 0x14 lip-sync key is not read
@@ -747,6 +753,100 @@ struct LiveScene {
     // `now_ms`: audio time. The dance (and camera) clock runs `start_frame` ahead of the music: frames before it are
     // the stage intro, which the port skips (shortcut: the music starts at once; play the intro first when the
     // pre-music flow is built)
+    // The camera's position from its projection x view: the point the x, y and w rows send to 0
+    static Vec3 CameraCentre(const Mat4& vp) {
+        const int rows[3] = {0, 1, 3};
+        float a[3][3], b[3];
+        for (int i = 0; i < 3; ++i) {
+            for (int c = 0; c < 3; ++c) a[i][c] = vp(rows[i], c);
+            b[i] = -vp(rows[i], 3);
+        }
+        const auto det3 = [](const float m[3][3]) {
+            return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                   m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        };
+        const float d = det3(a);
+        if (std::abs(d) < 1e-12f) return {};
+        float out[3];
+        for (int c = 0; c < 3; ++c) {
+            float m[3][3];
+            for (int i = 0; i < 3; ++i) {
+                for (int k = 0; k < 3; ++k) m[i][k] = k == c ? b[i] : a[i][k];
+            }
+            out[c] = det3(m) / d;
+        }
+        return {out[0], out[1], out[2]};
+    }
+
+    // Her eyes toward her gaze key's target, as the game's gaze component (M22 T5, eboot FUN_00029F80 and the solver
+    // FUN_0002A330): the target point by the key's kind (0 the camera; 1 the member in slot `target`; 2 her eyes plus a
+    // direction of table 0x5E41F0, in stage space: the game's Y-up with +Z toward the audience, so 0 = ahead, slightly
+    // down). Each eye measures the target in its own bone frame (forward -Y, up +Z), clamps the two angles to her
+    // limits (facial_data.bin s_eye_control_data) and turns by the clamped angles x her scale (0.13-0.25), easing there
+    // by 0.34 of the way per 60 fps frame. shortcuts: which clamp is vertical (the asymmetric one, [min_a, max_a]) is read
+    // from the limits' shape, not the solver's Euler order; kind 1 looks at her head (the game's bones +0x419A /
+    // +0x419C are not named); FUN_0001E390's weight is not applied. The key's +0x11 letter: FUN_0009C050 turns 'e' into
+    // 0x100 and 'c' into 0x200 (a part mask; 'd' 0), and the gaze component turns only the eye bones, so the eyes follow
+    // a key only when it says 'e' and rest (look ahead) otherwise. hypothesis (M22 T5 part 4): from that encoding, the
+    // data (kinds 1 and 2 are always 'd') and the user's PS4 shots; the listener that applies it is not traced
+    void Gaze(Dancer& d, Vec3 camera, float face_frame) {
+        static constexpr float kDirections[8][3] = {{0, -0.1f, 1}, {1, -0.1f, 1}, {1, -0.1f, 0}, {1, -0.1f, -1},
+                                                    {0, -0.1f, -1}, {-1, -0.1f, -1}, {-1, -0.1f, 0}, {-1, -0.1f, 1}};
+        static const char* const kEyes[2] = {"Bip001_eye_L_ctrl", "Bip001_eye_R_ctrl"};
+        const live::EyeControl& lim = d.eye_control;
+        if (lim.scale <= 0) return;
+        const live::GazeKey* key = live::GazeAt(d.gaze, face_frame);
+        Mat4 w[2];
+        if (!d.model.NodeMatrix(kEyes[0], w[0]) || !d.model.NodeMatrix(kEyes[1], w[1])) return;
+        const Vec3 pos[2] = {TransformPoint(w[0], {0, 0, 0}), TransformPoint(w[1], {0, 0, 0})};
+        const Vec3 mid{(pos[0].x + pos[1].x) / 2, (pos[0].y + pos[1].y) / 2, (pos[0].z + pos[1].z) / 2};
+        bool active = key && key->flag == 'e';  // only "e" keys turn the eyes (see above)
+        Vec3 target = camera;
+        if (key && key->kind == 1) {
+            active = false;
+            for (const auto& o : dancers) {
+                if (live::FaceSlot(o->member) == key->target && o->model.NodePosition("Bip001_Head", target)) active = true;
+            }
+        } else if (key && key->kind == 2) {
+            const float* t = kDirections[key->direction & 7];  // game (x, y up, z to the audience) -> port (x, -z, y)
+            target = {mid.x + t[0], mid.y - t[2], mid.z + t[1]};
+        }
+        const float ease = 1 - std::pow(1 - 0.34f, std::max(0.0f, frame_dt) * 60);
+        for (int e = 0; e < 2; ++e) {
+            const Vec3 x = Normalize({w[e](0, 0), w[e](1, 0), w[e](2, 0)}), y = Normalize({w[e](0, 1), w[e](1, 1), w[e](2, 1)}),
+                       z = Normalize({w[e](0, 2), w[e](1, 2), w[e](2, 2)});
+            float want_v = 0, want_h = 0;
+            if (active) {
+                const Vec3 to = Normalize(target - pos[e]);
+                const float lx = Dot(to, x), ly = Dot(to, y), lz = Dot(to, z);
+                want_v = std::clamp(std::atan2(lz, std::sqrt(lx * lx + ly * ly)), lim.min_a, lim.max_a) * lim.scale;
+                want_h = std::clamp(std::atan2(lx, -ly), -lim.b, lim.b) * lim.scale;
+            }
+            float& v = d.eye_angles[e][0];
+            float& h = d.eye_angles[e][1];
+            v += (want_v - v) * ease, h += (want_h - h) * ease;
+            // in the bone frame: yaw h about +Z, then pitch v about +X (so that -Y turns up for v > 0)
+            const float ch = std::cos(h), sh = std::sin(h), cv = std::cos(-v), sv = std::sin(-v);
+            const float local[3][3] = {{ch, -sh * cv, sh * sv}, {sh, ch * cv, -ch * sv}, {0, sv, cv}};
+            const Vec3 basis[3] = {x, y, z};
+            Mat4 rot;  // basis * local * basis^T
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    float sum = 0;
+                    for (int k = 0; k < 3; ++k) {
+                        for (int l = 0; l < 3; ++l) {
+                            const float bik = k == 0 ? (&basis[0].x)[i] : k == 1 ? (&basis[1].x)[i] : (&basis[2].x)[i];
+                            const float bjl = l == 0 ? (&basis[0].x)[j] : l == 1 ? (&basis[1].x)[j] : (&basis[2].x)[j];
+                            sum += bik * local[k][l] * bjl;
+                        }
+                    }
+                    rot(i, j) = sum;
+                }
+            }
+            d.model.RotateNode(kEyes[e], rot);
+        }
+    }
+
     void Draw(Renderer& renderer, double now_ms, float start_frame, const CameraRig* rig = nullptr) {
         frame_dt = last_draw_ms < 0 ? 0 : float(std::clamp((now_ms - last_draw_ms) / 1000.0, 0.0, 0.1));
         last_draw_ms = now_ms;
@@ -785,6 +885,8 @@ struct LiveScene {
         }
         const float aspect = float(renderer.Width()) / float(std::max(1, renderer.Height()));
         Vec3 head{}, eye_l{}, eye_r{};
+        Mat4 view_proj;
+        const auto set_camera = [&](const Mat4& m) { view_proj = m, renderer.SetCamera(m); };
         if (rig && rig->mode == 1 && size_t(rig->member) < dancers.size() &&
             dancers[size_t(rig->member)]->model.NodePosition("Bip001_Head", head)) {
             // her facing from the line between her eyes (left minus right points to her left; the front is that
@@ -799,22 +901,25 @@ struct LiveScene {
                     facing += d * std::min(1.0f, frame_dt * 3.0f);
                 }
             }
-            renderer.SetCamera(CameraRig::Look(rig->member_orbit, head, 0.55f, aspect, facing));
+            set_camera(CameraRig::Look(rig->member_orbit, head, 0.55f, aspect, facing));
         } else if (rig && rig->mode == 2) {
-            renderer.SetCamera(CameraRig::Look(rig->view_orbit, {0, 0, 1.0f}, 0.70f, aspect));
+            set_camera(CameraRig::Look(rig->view_orbit, {0, 0, 1.0f}, 0.70f, aspect));
         } else if (rig && rig->mode == 3) {
             // Live Show Medley's interval camera: in the game a shot of the stage's grounds away from the stage (st102:
             // the red beach ball bg_beachBall001 at x -45.7 on the sand, the sea and the town; shadPS4
             // work/m16/shad/next). shortcut: this one shot, chosen to look like it, on every stage; the game's base
             // shot per stage is not traced and s_medleyIntervalCameraAnimParams (10 small drifts) is not used
-            renderer.SetCamera(Perspective(0.55f, aspect, 0.1f, 500.0f) *
+            set_camera(Perspective(0.55f, aspect, 0.1f, 500.0f) *
                                LookAt({-40.5f, 2.6f, 0.6f}, {-46.5f, 2.6f, -0.05f}, {0, 0, 1}));
         } else if (has_camera) {
             const bscm::Pose pose = bscm::Sample(camera, frame);
-            renderer.SetCamera(Perspective(pose.fov_deg * 3.14159265f / 180.0f, aspect, 0.1f, 500.0f) * bscm::ViewMatrix(pose));
+            set_camera(Perspective(pose.fov_deg * 3.14159265f / 180.0f, aspect, 0.1f, 500.0f) * bscm::ViewMatrix(pose));
         } else {  // fixed front view; Z-up world, models face -Y
-            renderer.SetCamera(Perspective(0.70f, aspect, 0.1f, 500.0f) * LookAt({0, -6.0f, 1.4f}, {0, 0, 1.0f}, {0, 0, 1}));
+            set_camera(Perspective(0.70f, aspect, 0.1f, 500.0f) * LookAt({0, -6.0f, 1.4f}, {0, 0, 1.0f}, {0, 0, 1}));
         }
+        const Vec3 eye = CameraCentre(view_proj);
+        const float face_frame = live::FaceFrame(std::max(0.0, now_ms), lead_in_ms);
+        for (auto& d : dancers) Gaze(*d, eye, face_frame);
         if (has_stage) stage.Draw(renderer, Mat4{}, screens.empty() ? nullptr : &screens);
         for (auto& d : dancers) d->model.Draw(renderer, Mat4{});
     }

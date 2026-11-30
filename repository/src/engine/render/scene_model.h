@@ -52,6 +52,12 @@ public:
     // Where node `name` is after the last Pose, in the model's space (e.g. a member's "Bip001_Head" for a camera that
     // follows her); false if the model has no such node
     bool NodePosition(const std::string& name, Vec3& out) const;
+    // After a Pose: turns node `name` and the nodes under it by `rotation` (model space, the upper 3x3 of the matrix)
+    // about the node's own position. Only the node matrices change, so it moves unskinned meshes (e.g. the eyes' gaze,
+    // M22), not skinned ones; false if the model has no such node
+    bool RotateNode(const std::string& name, const Mat4& rotation);
+    // The node's model-space matrix after the last Pose; false if the model has no such node
+    bool NodeMatrix(const std::string& name, Mat4& out) const;
     // UI text boxes: the meshes whose material names no texture, in draw order, as (x0, y0, x1, y1) after their node
     // transform (a named texture missing from the dump, or a mask node named "*stencil*", does not make a text box)
     // `by_name`: every box at its "_textNN" number (ui_text's numbering) instead of the mesh order
