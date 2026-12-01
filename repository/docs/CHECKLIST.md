@@ -91,6 +91,16 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Faces:** in a live, the members' brows, eyes and mouths change through the song (for example a happy smile, raised brows), not one fixed open mouth.
 - [x] **Icons:** each phase still shows its three Rhythm Icons (the finale needs all nine).
 
+## Faces from the game's code (M22; routes `live_finale_focus`, `live_mus`, `live_saintsnow`, `live_view`)
+
+Compare with the PS4 if you can (View Live Show, the same song and stage).
+
+- [ ] **Lip sync speed:** in song 0340 (Susume→Tomorrow), the mouths keep pace with the singing; in "souda susume" Honoka's mouth narrows between the two "su".
+- [ ] **Blinks:** members blink only at the song's own moments (for example Honoka about 9.5 s into 0340's singing), no extra blinks, and no glitching.
+- [ ] **Opening:** a live that starts with the members' eyes closed (0340) shows them closed from the first frame, not open then closing.
+- [ ] **Closed eyes and winks:** Kotori and Umi close their eyes fully in 0340; a wink or closed-eye smile starts as on the PS4, and the eyes open again with a short transition, not a snap.
+- [ ] **Gaze:** in song 0320 (Wonder Zone) the members look at the camera, at each other or straight ahead at the same moments as on the PS4 (Rin at the camera, Hanayo and Kotori ahead in the user's pictures); irises stay inside the eyes.
+
 ## Voice and faces (M21; routes `live_finale_focus`, `live_skill`, `play_keys`)
 
 - [ ] **Notes on the right rings:** in song 0340 (Susume→Tomorrow) EASY(AC) the first notes come to ○, then ←, then × (as on the PS4). Before M21 they came to the opposite side.
