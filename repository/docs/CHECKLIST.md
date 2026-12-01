@@ -95,18 +95,20 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 
 Compare with the PS4 if you can (View Live Show, the same song and stage).
 
-- [ ] **Lip sync speed:** in song 0340 (Susume→Tomorrow), the mouths keep pace with the singing; in "souda susume" Honoka's mouth narrows between the two "su".
-- [ ] **Blinks:** members blink only at the song's own moments (for example Honoka about 9.5 s into 0340's singing), no extra blinks, and no glitching.
-- [ ] **Opening:** a live that starts with the members' eyes closed (0340) shows them closed from the first frame, not open then closing.
-- [ ] **Closed eyes and winks:** Kotori and Umi close their eyes fully in 0340; a wink or closed-eye smile starts as on the PS4, and the eyes open again with a short transition, not a snap.
-- [ ] **Gaze:** in song 0320 (Wonder Zone) the members look at the camera, at each other or straight ahead at the same moments as on the PS4 (Rin at the camera, Hanayo and Kotori ahead in the user's pictures); irises stay inside the eyes.
+- [x] **Lip sync speed:** in song 0340 (Susume→Tomorrow), the mouths keep pace with the singing; in "souda susume" Honoka's mouth narrows between the two "su".
+- [x] **Blinks:** members blink at the song's own moments (for example Honoka about 9.5 s into 0340's singing), and no glitching. Most songs have no other blinks; a few (0010, parts of 0020 and 0170) also blink now and then between their own moments, as the game's timer does there.
+- [x] **Opening:** a live that starts with the members' eyes closed (0340) shows them closed from the first frame, not open then closing.
+- [x] **Closed eyes and winks:** Kotori and Umi close their eyes fully in 0340; a wink or closed-eye smile starts as on the PS4, and the eyes open again with a short transition, not a snap.
+- [x] **Every face moves (M22 T8):** in song 0010 (Bokura no LIVE Kimi to no LIFE) Rin sings and her mouth closes between lines; the same for Rin in her other costumes and for Eli and Hanayo in costume 10 (blazers).
+- [x] **Eyes straight (M22 T8):** in song 0070 (Bokura wa Ima no Naka de) Umi, Honoka, Kotori, Hanayo and Rin look ahead as on the PS4, not to the side, and nobody looks cross-eyed in close-ups.
+- [x] **Gaze:** in song 0320 (Wonder Zone) the members look at the camera, at each other or straight ahead at the same moments as on the PS4 (Rin at the camera, Hanayo and Kotori ahead in the user's pictures); irises stay inside the eyes.
 
 ## Voice and faces (M21; routes `live_finale_focus`, `live_skill`, `play_keys`)
 
-- [ ] **Notes on the right rings:** in song 0340 (Susume→Tomorrow) EASY(AC) the first notes come to ○, then ←, then × (as on the PS4). Before M21 they came to the opposite side.
-- [ ] **Singing mouth:** in a live (with a costume), each member mouths her own lines and the parts the group sings together, in time with the song; other members keep their mouths shut while one sings a solo line. Try a µ's, an Aqours and a Saint Snow song (every song now has it). (The mouths may open a bit wider than on the PS4.)
-- [ ] **Finale line:** when the finale section starts (all nine LOVELIVE! letters lit), your member calls out one short line, a single voice.
-- [ ] **Skill voice:** with a skill card set, the card's member calls out once when the skill fires: one voice (the take may differ from live to live).
+- [x] **Notes on the right rings:** in song 0340 (Susume→Tomorrow) EASY(AC) the first notes come to ○, then ←, then × (as on the PS4). Before M21 they came to the opposite side.
+- [x] **Singing mouth:** in a live (with a costume), each member mouths her own lines and the parts the group sings together, in time with the song; other members keep their mouths shut while one sings a solo line. Try a µ's, an Aqours and a Saint Snow song (every song now has it). (The mouths may open a bit wider than on the PS4.)
+- [x] **Finale line:** when the finale section starts (all nine LOVELIVE! letters lit), your member calls out one short line, a single voice.
+- [x] **Skill voice:** with a skill card set, the card's member calls out once when the skill fires: one voice (the take may differ from live to live).
 
 ## Live fidelity (M20; routes `live_finale_focus`, `live_mus`)
 
