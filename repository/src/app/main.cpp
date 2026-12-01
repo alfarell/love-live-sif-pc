@@ -116,6 +116,7 @@ Options ParseOptions(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--play") && i + 1 < argc) o.play = argv[++i];
         else if (!std::strcmp(argv[i], "--autoplay")) o.live_options.autoplay = true;
         else if (!std::strcmp(argv[i], "--finale-focus")) o.finale_focus = true;
+        else if (!std::strcmp(argv[i], "--view")) o.live_options.view = true;  // --live as View Live Show (developer; M22 T8)
         else if (!std::strcmp(argv[i], "--lyrics-debug")) o.live_options.lyrics_debug = true;
         else if (!std::strcmp(argv[i], "--approach") && i + 1 < argc) o.live_options.approach_ms = std::strtod(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--calibrate")) o.calibrate = true;

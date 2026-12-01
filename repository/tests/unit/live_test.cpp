@@ -391,10 +391,11 @@ static void Real(const char* root) {
               std::abs(f340k[3][1].speed - 0.6f) < 1e-6f && FaceClipsAt(f340k[3], presets, 1200).back().weight == 1 &&
               std::abs(FaceClipsAt(f340k[3], presets, 1200).back().speed - 0.6f) < 1e-6f,
           "song 0340 slot 3 at 1200: eyes 115 at weight 1, speed 0.6");
-    // the key fades out over its last 12 (blend) frames, eased: 1158 + 168 = 1326; at 1320 halfway, 0.25; gone at 1326
-    Check(std::abs(FaceClipsAt(f340k[3], presets, 1320).back().weight - 0.25f) < 1e-5f &&
-              FaceClipsAt(f340k[3], presets, 1313).back().weight == 1 && FaceClipsAt(f340k[3], presets, 1326).empty(),
-          "song 0340 slot 3: the key at 1158 fades out over 1314-1326");
+    // M22 T8: a key ends 10.8 frames (180 ms) early and fades out over its blend (12), eased: 1158 + 168 - 10.8 =
+    // 1315.2; at 1320 (0.4 of the way) 0.6^2 = 0.36; gone by 1327.2
+    Check(std::abs(FaceClipsAt(f340k[3], presets, 1320).back().weight - 0.36f) < 1e-4f &&
+              FaceClipsAt(f340k[3], presets, 1315).back().weight == 1 && FaceClipsAt(f340k[3], presets, 1328).empty(),
+          "song 0340 slot 3: the key at 1158 fades out over 1315.2-1327.2");
     // M20 F7: Finale Focus keys (tag 0x31), one per slot of the line-up; song 0340: slots 1, 3, 4 at frame 6895
     FaceTracks f340;
     FocusFrames focus;
@@ -425,6 +426,18 @@ static void Real(const char* root) {
                   !GazeAt(g320[8], 1600) && !GazeAt(g320[8], 3000) && GazeAt(g320[3], 2150) &&
                   GazeAt(g320[3], 2150)->kind == 0 && GazeAt(g320[3], 2150)->flag == 'd' && !GazeAt(g320[3], 2196),
               "0320 gaze: Hanayo at slot 2 until 1572, then at rest; Kotori at the camera 2129-2196");
+        // M22 T8: 0070 slot 1: tag 0x16 (the gaze's strength) 40 % 'd' at 3865 for 577, beside the direction key there;
+        // tag 0x14 (blinks off) over the whole song; 0010 slot 1's 0x14 keys leave gaps (0-432, then 438)
+        GazeTracks g70;
+        SpanTracks scale70, blinks70, scale10, blinks10;
+        Check(LoadFaceTimeline(vfs, 70, faces1320, &error, nullptr, &g70, &scale70, &blinks70) && SpanAt(scale70[1], 4000) &&
+                  SpanAt(scale70[1], 4000)->value == 40 && SpanAt(scale70[1], 4000)->flag == 'd' &&
+                  GazeAt(g70[1], 4000) && GazeAt(g70[1], 4000)->kind == 2 && GazeAt(g70[1], 4000)->direction == 0 &&
+                  SpanAt(blinks70[1], 0) && SpanAt(blinks70[1], 9000),
+              "0070 slot 1: 0x16 40 % at 4000, direction 0; 0x14 all song");
+        Check(LoadFaceTimeline(vfs, 10, faces1320, &error, nullptr, nullptr, &scale10, &blinks10) && SpanAt(blinks10[1], 100) &&
+                  !SpanAt(blinks10[1], 425) && !SpanAt(blinks10[1], 436) && SpanAt(blinks10[1], 440),
+              "0010 slot 1: blinks off 0-421.2, on until 438");
         EyeControl honoka, chika;
         Check(LoadEyeControl(vfs, 1, honoka, &error) && std::abs(honoka.max_a - 0.349066f) < 1e-5f &&
                   std::abs(honoka.min_a + 0.279253f) < 1e-5f && std::abs(honoka.b - 0.959931f) < 1e-5f && honoka.scale == 0.25f &&
@@ -476,6 +489,34 @@ static void Real(const char* root) {
               near(FaceClipsAt(start, one, 5)[0].weight, 1) &&
               FaceClipsAt(start, one, 5)[0].start < -1000 && FaceClipsAt({{30, 100, 7, 12, 1}}, one, 40)[0].start == 30,
           "a key at frame 0 is in full before and at the start, its clips at their end; others start at their key");
+    // M22 T8: a fade-in (+0x15) eases in from the clip's weight now; 'e' is in at once, its clips at their end; a key
+    // starting while the same clip fades out picks it up from where it is
+    const std::vector<FaceKey> fades{{30, 100, 7, 12, 1, 10}};
+    Check(near(FaceClipsAt(fades, one, 35)[0].weight, 0.75f) && near(FaceClipsAt(fades, one, 40)[0].weight, 1),
+          "a 10-frame fade-in: 0.75 at 5, 1 at 10");
+    const std::vector<FaceKey> held{{30, 100, 7, 12, 1, 10, true}};
+    Check(near(FaceClipsAt(held, one, 31)[0].weight, 1) && FaceClipsAt(held, one, 31)[0].start < -1000, "'e': at once, at its end");
+    // the first ends at 30 - 10.8 = 19.2 and fades over 12; the second starts at 25 (0.4833 of the way: weight
+    // (1 - 0.4833)^2) and fades in over 10 from there
+    const std::vector<FaceKey> overlap{{0 + 1, 29, 7, 12, 1}, {25, 50, 7, 12, 1, 10}};
+    const float from = (1 - 5.8f / 12) * (1 - 5.8f / 12);
+    Check(FaceClipsAt(overlap, one, 25).size() == 1 && near(FaceClipsAt(overlap, one, 25)[0].weight, from) &&
+              near(FaceClipsAt(overlap, one, 30)[0].weight, from + (1 - from) * 0.75f),
+          "one entry per clip: a new key picks up the fading clip");
+    // M22 T6 part 3 / T8: the game's generator and the timed blink (first at 300, then clamp(-60 + 240 r) = 60 later)
+    Xorshift128 random;
+    Check(std::abs(Xorshift128{}.Next() - 0.4425f) < 1e-3f, "xorshift128: first r 0.4425");
+    Blinker blink;
+    for (int f = 0; f < 299; ++f) blink.Step(1, true, random);
+    const bool before = blink.ClipFrame() < 0;
+    blink.Step(1, true, random);
+    const bool at300 = blink.ClipFrame() == 0;
+    for (int f = 0; f < 59; ++f) blink.Step(1, true, random);
+    const bool gone = blink.ClipFrame() < 0;
+    blink.Step(1, true, random);
+    Check(before && at300 && gone && blink.ClipFrame() == 0, "blinks at 300, then 60 later");
+    blink.Step(1, false, random);
+    Check(blink.ClipFrame() < 0 && blink.timer == 0, "off removes the blink and resets the timer");
 }
 
 int main(int argc, char** argv) {

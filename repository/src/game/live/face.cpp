@@ -55,10 +55,12 @@ template <class F> bool ForEachKey(std::span<const uint8_t> f, int max_slot, std
 }
 
 bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus,
-                       GazeTracks* gaze) {
+                       GazeTracks* gaze, SpanTracks* gaze_scale, SpanTracks* blinks_off) {
     out = {};
     if (focus) focus->fill(-1);
     if (gaze) *gaze = {};
+    if (gaze_scale) *gaze_scale = {};
+    if (blinks_off) *blinks_off = {};
     const bool ok = ForEachKey(f, 11, error, [&](int slot, size_t k) {
         uint32_t frame = 0, length = 0, preset = 0;
         uint16_t tag = 0, blend = 0;
@@ -75,14 +77,29 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
             (*gaze)[size_t(slot)].push_back(
                 {int(frame), int(length), int(kind), int(direction & 7), int(target), bone < 3 ? int(bone) : 0, char(flag)});
         }
-        // tag 0x14 sets the game's timed blinks on / off (FUN_0002DC70 -> face +0x1E55); the live has none (M22 T6 part 4)
-        if (tag != 0x0A) return true;  // other tags (0x11, 0x14, 0x16) are not decoded
-        if (!Get(f, k + 16, preset) || !Get(f, k + 22, blend) || !Get(f, k + 24, speed)) return false;
-        out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), speed});
+        if (tag == 0x16 && gaze_scale) {  // (u32 percent, u8 letter)
+            uint32_t percent = 0;
+            uint8_t letter = 0;
+            if (!Get(f, k + 16, percent) || !Get(f, k + 20, letter)) return false;
+            (*gaze_scale)[size_t(slot)].push_back({int(frame), int(length), int(percent), char(letter)});
+        }
+        if (tag == 0x14 && blinks_off) (*blinks_off)[size_t(slot)].push_back({int(frame), int(length)});
+        // tag 0x11 starts facial clip 1400 (FUN_000B9CB0 -> FUN_0002C4E0), which no member has: nothing shows (M22 T8)
+        if (tag != 0x0A) return true;
+        uint8_t letter = 0, fade = 0;
+        if (!Get(f, k + 16, preset) || !Get(f, k + 20, letter) || !Get(f, k + 21, fade) || !Get(f, k + 22, blend) ||
+            !Get(f, k + 24, speed)) {
+            return false;
+        }
+        out[size_t(slot)].push_back({int(frame), int(length), int(preset), int(blend), speed, int(fade), letter == 'e'});
         return true;
     });
     if (gaze) {
         for (auto& t : *gaze) std::sort(t.begin(), t.end(), [](const GazeKey& a, const GazeKey& b) { return a.frame < b.frame; });
+    }
+    for (SpanTracks* spans : {gaze_scale, blinks_off}) {
+        if (!spans) continue;
+        for (auto& t : *spans) std::sort(t.begin(), t.end(), [](const SpanKey& a, const SpanKey& b) { return a.frame < b.frame; });
     }
     return ok;
 }
@@ -108,7 +125,37 @@ const GazeKey* GazeAt(const std::vector<GazeKey>& keys, float frame) {
         if (float(g.frame) > frame) break;
         at = &g;
     }
-    return at && frame < float(at->frame + at->length) ? at : nullptr;
+    return at && frame < float(at->frame + at->length) - kKeyEndLead ? at : nullptr;
+}
+
+const SpanKey* SpanAt(const std::vector<SpanKey>& keys, float frame) {
+    const SpanKey* at = nullptr;
+    for (const SpanKey& k : keys) {
+        if (float(k.frame) > frame) break;
+        if (frame < float(k.frame + k.length) - kKeyEndLead) at = &k;
+    }
+    return at;
+}
+
+float Xorshift128::Next() {
+    const uint32_t t = x ^ (x << 11);
+    x = y, y = z, z = w;
+    w = w ^ (w >> 19) ^ t ^ (t >> 8);
+    return float(w >> 16) / 65536.0f;
+}
+
+void Blinker::Step(float frames, bool on, Xorshift128& random) {
+    constexpr float kMin = 60, kMax = 300, kClipFrames = 10;
+    if (!on) {
+        timer = 0, since = -1;
+        return;
+    }
+    if (since >= 0 && (since += frames) * 0.8f >= kClipFrames) since = -1;
+    timer += frames;
+    if (timer < interval) return;
+    // shortcut: the timer restarts from 0 (whether the game keeps the overshoot is not traced; under a frame)
+    timer = 0, since = 0;
+    interval = std::clamp(kMin + (kMin + kMax) / 2 - interval + (kMax - kMin) * random.Next(), kMin, kMax);
 }
 
 bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error) {
@@ -129,11 +176,12 @@ bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error
     return ok;
 }
 
-bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus, GazeTracks* gaze) {
+bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus, GazeTracks* gaze,
+                      SpanTracks* gaze_scale, SpanTracks* blinks_off) {
     char path[96];
     std::snprintf(path, sizeof(path), "live/%04d/%04d.pac/timeline.pac/scene_chara_%04d_00.btlb", song, song, song);
     std::vector<uint8_t> file;
-    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus, gaze);
+    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus, gaze, gaze_scale, blinks_off);
 }
 
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error) {
@@ -239,22 +287,53 @@ bool LoadFacePresets(const Vfs& vfs, FacePresets& out, std::string* error) {
 }
 
 std::vector<FaceClip> FaceClipsAt(const std::vector<FaceKey>& keys, const FacePresets& presets, float frame) {
-    std::vector<FaceClip> clips;
-    for (size_t i = 0; i < keys.size(); ++i) {
-        const FaceKey& k = keys[i];
-        const int end = k.frame + k.length;
-        // a key at the song's start is in full from the live's start (the user's PS4 check: lives open on it)
-        const float f = k.frame <= 0 ? std::max(frame, float(k.frame)) : frame;
-        if (f < float(k.frame) || f >= float(end)) continue;
-        const auto it = presets.find(k.preset);
-        if (it == presets.end()) continue;
-        const float start = k.frame <= 0 ? -1e6f : float(k.frame);
-        // shortcut: the key fades out over its blend frames up to its end, eased out (curve 5, as the game's other
-        // fades); the user's PS4 pictures show the eyes opening before the port's key ended, the game's code is not traced
-        const float q = k.blend > 0 ? std::clamp((f - float(end - k.blend)) / float(k.blend), 0.0f, 1.0f) : 0.0f;
-        const float out = (1 - q) * (1 - q);
-        for (FaceClip c : it->second) clips.push_back({c.clip, c.weight * out, start, k.speed});
+    struct Entry {  // one per clip, as the face's (FUN_0002C660 reuses a clip's entry)
+        float from = 0, to = 0, at = 0, frames = 0, start = 0, speed = 1, order = 0;
+        float Weight(float f) const {
+            const float p = frames <= 0 ? 1.0f : std::clamp((f - at) / frames, 0.0f, 1.0f);
+            return from + (to - from) * (1 - (1 - p) * (1 - p));
+        }
+    };
+    struct Event {
+        float at;
+        bool end;
+        const FaceKey* key;
+    };
+    std::vector<Event> events;
+    for (const FaceKey& k : keys) {
+        const float start = k.frame <= 0 ? -1e6f : float(k.frame), end = float(k.frame + k.length) - kKeyEndLead;
+        if (start <= frame) events.push_back({start, false, &k});
+        if (end <= frame) events.push_back({end, true, &k});
     }
+    // in time order; at the same time an end comes first, then the starts in the timeline's order
+    std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) {
+        return a.at != b.at ? a.at < b.at : a.end > b.end;
+    });
+    std::map<int, Entry> entries;
+    float order = 0;
+    for (const Event& e : events) {
+        const auto it = presets.find(e.key->preset);
+        if (it == presets.end()) continue;
+        for (const FaceClip& c : it->second) {
+            Entry& x = entries[c.clip];
+            const float now = x.Weight(e.at);
+            if (e.end) {
+                x = {now, 0, e.at, float(e.key->blend), x.start, x.speed, x.order};
+            } else {
+                const bool at_once = e.key->hold || e.key->fade <= 0 || e.key->frame <= 0;
+                const float start = e.key->hold || e.key->frame <= 0 ? -1e6f : float(e.key->frame);
+                x = {now, c.weight, e.at, at_once ? 0.0f : float(e.key->fade), start, e.key->speed, ++order};
+            }
+        }
+    }
+    std::vector<std::pair<float, FaceClip>> live;
+    for (const auto& [clip, x] : entries) {
+        const float w = x.Weight(frame);
+        if (w > 0) live.push_back({x.order, {clip, w, x.start, x.speed}});
+    }
+    std::sort(live.begin(), live.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<FaceClip> clips;
+    for (const auto& l : live) clips.push_back(l.second);
     return clips;
 }
 

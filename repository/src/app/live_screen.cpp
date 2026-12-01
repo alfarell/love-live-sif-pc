@@ -562,6 +562,9 @@ struct LiveScene {
         std::vector<live::Syllable> lips;  // the syllables she sings (M21 W2), sorted by frame
         int lip_part = 0;                  // her own lip-sync part (live::LipPart), for the lyrics overlay
         std::vector<live::GazeKey> gaze;   // her gaze keys (tag 0x15, M22 T5)
+        std::vector<live::SpanKey> gaze_scale, blinks_off;  // tags 0x16 and 0x14 (M22 T8)
+        live::Blinker blinker;             // her timed blink, on outside the 0x14 keys
+        float blink_face = 0;              // the face frame of the blinker's last step
         live::EyeControl eye_control;      // her eye limits (facial_data.bin); scale 0 = no gaze
         float eye_angles[2][2] = {};       // each eye's smoothed (vertical, horizontal) angle in radians
         const bmar::Motion* FacialClip(int number) const {
@@ -625,6 +628,7 @@ struct LiveScene {
     float facing = 0;        // the Member camera's eased yaw of the followed member
     int facing_member = -1;
     float frame_dt = 0;      // seconds since the last Draw (the easing)
+    live::Xorshift128 blink_random;  // one generator for the live's blinks, as the game's global one
     float lip_shift = 0;     // frames added to the lip clock (--lyrics-debug's [ and ] keys)
     double lead_in_ms = 0;   // the chart's lead-in: the lip clock is the chart's (live::LipFrame)
     double last_draw_ms = -1;
@@ -701,15 +705,18 @@ struct LiveScene {
         // Keys blend in at their weights (M20 F5); tag 0x15 is her gaze (M22 T5)
         live::FaceTracks tracks;
         live::GazeTracks gaze_tracks;
+        live::SpanTracks gaze_scales, blinks_off;
         live::LipTracks lip_parts;
         if (!live::LoadLipSync(vfs, opt.song, lip_parts, &error)) LogWarn("live: lip sync: {}", error);
-        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames, &gaze_tracks) ||
+        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames, &gaze_tracks, &gaze_scales, &blinks_off) ||
             !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
             for (auto& d : dancers) {
                 d->face_keys = tracks[size_t(live::FaceSlot(d->member))];
                 d->gaze = gaze_tracks[size_t(live::FaceSlot(d->member))];
+                d->gaze_scale = gaze_scales[size_t(live::FaceSlot(d->member))];
+                d->blinks_off = blinks_off[size_t(live::FaceSlot(d->member))];
                 if (!live::LoadEyeControl(vfs, d->member, d->eye_control, &error)) LogWarn("live: member {} eyes: {}", d->member, error);
                 // her lip-sync part (live::LipPart; each solo song has only its singer's: Chika's 1470 part 2
                 // ... Ruby's 1550 part 10, Hanayo's 0480 part 9; the subunits' trios match too), plus part 1, which
@@ -721,7 +728,7 @@ struct LiveScene {
                     }
                 }
                 std::sort(d->lips.begin(), d->lips.end(), [](const live::Syllable& a, const live::Syllable& b) { return a.frame < b.frame; });
-                std::set<int> numbers{0};
+                std::set<int> numbers{0, live::kBlinkClip};
                 if (!d->lips.empty()) numbers.insert({1, 2, 3, 4, 5, 6, 7});  // the mouths a i i_small u e o n
                 for (const live::FaceKey& k : d->face_keys) {
                     const auto it = face_presets.find(k.preset);
@@ -789,6 +796,44 @@ struct LiveScene {
     // ('e' 1.0, 'c' 0.08, else 0.34 per frame); between keys the gaze is off and they ease back to rest by 0.34
     // (the live listener FUN_000B8C00 -> FUN_000B9BD0 / FUN_000B9C40 -> FUN_00029C80, M22 T6 part 7). A target member
     // who isn't there leaves the game's target at the stage origin
+    // The solver's two angles for one eye (FUN_0002A330, M22 T8), in the game's Y-up world (port (x, y, z) -> (x, z, -y)):
+    // `ahead` (the bone's -Y) and the way to the target, both turned by -atan2(ahead.x, ahead.z) about up; the
+    // shortest-arc rotation between them (FUN_0049C6E0) as XYZ Euler angles (FUN_0049C580); the pair turned by the
+    // eye's roll (the third Euler angle of the arc from its +Z, turned the same way, to world up); then the first
+    // clamped to [min_a, max_a] and the second to [-b, b], both x scale. `v` pitches the bone, `h` yaws it.
+    static void EyeAngles(Vec3 y, Vec3 z, Vec3 to, const live::EyeControl& lim, float& v, float& h) {
+        const auto game = [](Vec3 p) { return Normalize(Vec3{p.x, p.z, -p.y}); };
+        const auto arc = [](Vec3 a, Vec3 b) {  // FUN_0049C6E0: (x, y, z, w)
+            const float d = Dot(a, b);
+            if (std::abs(d) <= 0.99999f) {
+                const float s = 1 / std::sqrt(2 * d + 2);
+                const Vec3 c = Cross(a, b);
+                return std::array<float, 4>{c.x * s, c.y * s, c.z * s, (2 * d + 2) * 0.5f * s};
+            }
+            if (d > 0) return std::array<float, 4>{0, 0, 0, 1};
+            Vec3 c = Cross(a, {0, 0, 1});  // opposite: a half turn about any axis across a
+            if (Dot(c, c) <= 1e-7f) c = Cross(a, {1, 0, 0});
+            c = Normalize(c);
+            return std::array<float, 4>{c.x, c.y, c.z, 0};
+        };
+        const auto euler = [](const std::array<float, 4>& q) {  // FUN_0049C580
+            const float qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+            const float s = std::clamp(2 * (qx * qz + qy * qw), -1.0f, 1.0f);
+            if (s > 0.99995f || s < -0.99995f) {
+                return Vec3{std::atan2(2 * qy * qz + 2 * qx * qw, 1 - 2 * qx * qx - 2 * qz * qz), std::asin(s), 0};
+            }
+            return Vec3{std::atan2(2 * qx * qw - 2 * qy * qz, 1 - 2 * qx * qx - 2 * qy * qy), std::asin(s),
+                        std::atan2(2 * qz * qw - 2 * qx * qy, 1 - 2 * qy * qy - 2 * qz * qz)};
+        };
+        const Vec3 ahead = game(Vec3{-y.x, -y.y, -y.z});
+        const float yaw = std::atan2(ahead.x, ahead.z), s = std::sin(yaw), c = std::cos(yaw);
+        const auto turn = [&](Vec3 p) { return Vec3{p.x * c - p.z * s, p.y, p.x * s + p.z * c}; };
+        const Vec3 e = euler(arc(turn(ahead), turn(game(to))));
+        const float roll = euler(arc(turn(game(z)), {0, 1, 0})).z, rs = std::sin(roll), rc = std::cos(roll);
+        v = std::clamp(rc * e.x - rs * e.y, lim.min_a, lim.max_a) * lim.scale;
+        h = std::clamp(rs * e.x + rc * e.y, -lim.b, lim.b) * lim.scale;
+    }
+
     void Gaze(Dancer& d, Vec3 camera, float face_frame) {
         static constexpr float kDirections[8][3] = {{0, -0.1f, 1}, {1, -0.1f, 1}, {1, -0.1f, 0}, {1, -0.1f, -1},
                                                     {0, -0.1f, -1}, {-1, -0.1f, -1}, {-1, -0.1f, 0}, {-1, -0.1f, 1}};
@@ -799,7 +844,6 @@ struct LiveScene {
         Mat4 w[2];
         if (!d.model.NodeMatrix(kEyes[0], w[0]) || !d.model.NodeMatrix(kEyes[1], w[1])) return;
         const Vec3 pos[2] = {TransformPoint(w[0], {0, 0, 0}), TransformPoint(w[1], {0, 0, 0})};
-        const Vec3 mid{(pos[0].x + pos[1].x) / 2, (pos[0].y + pos[1].y) / 2, (pos[0].z + pos[1].z) / 2};
         const bool active = key != nullptr;
         Vec3 target = camera;
         if (key && key->kind == 1) {
@@ -814,26 +858,45 @@ struct LiveScene {
                 }
             }
         } else if (key && key->kind == 2) {
-            const float* t = kDirections[key->direction & 7];  // game (x, y up, z to the audience) -> port (x, -z, y)
-            target = {mid.x + t[0], mid.y - t[2], mid.z + t[1]};
+            // the table vector in each eye bone's own frame (FUN_00031550: position + x row0 + y row1 + z row2 of the
+            // bone's world matrix), the two points averaged (FUN_00029F80 mode 3). The eye's -Y is ahead and +Z up, so
+            // the 8 entries ring the line of sight: 0 up, 2 and 6 the sides, 4 down (M22 T8)
+            const float* t = kDirections[key->direction & 7];
+            target = {0, 0, 0};
+            for (int e = 0; e < 2; ++e) {
+                const Vec3 p = TransformPoint(w[e], {t[0], t[1], t[2]});
+                target = {target.x + p.x / 2, target.y + p.y / 2, target.z + p.z / 2};
+            }
         }
-        const float rate = !key ? 0.34f : key->flag == 'e' ? 1.0f : key->flag == 'c' ? 0.08f : 0.34f;
+        // the ease is set by the latest of: a 0x15 or 0x16 key's start (its letter: 'e' 1.0, 'c' 0.08, else 0.34) or end
+        // (0.34); 0x16's percent scales the solved angles (gaze +0x60). shortcut: the game skips the percent during
+        // Member and Finale Focus shots (FUN_0001E390: camera mode 6 or 7); the port always applies it
+        const auto letter_rate = [](char c) { return c == 'e' ? 1.0f : c == 'c' ? 0.08f : 0.34f; };
+        float rate = 0.34f, latest = -1e9f;
+        const auto consider = [&](float at, float r) {
+            if (at <= face_frame && at >= latest) latest = at, rate = r;
+        };
+        for (const live::GazeKey& g : d.gaze) {
+            consider(float(g.frame + g.length) - live::kKeyEndLead, 0.34f), consider(float(g.frame), letter_rate(g.flag));
+        }
+        for (const live::SpanKey& g : d.gaze_scale) {
+            consider(float(g.frame + g.length) - live::kKeyEndLead, 0.34f), consider(float(g.frame), letter_rate(g.flag));
+        }
+        const live::SpanKey* strength = live::SpanAt(d.gaze_scale, face_frame);
+        const float scale = strength ? float(strength->value) / 100.0f : 1.0f;
         const float ease = 1 - std::pow(1 - rate, std::max(0.0f, frame_dt) * 60);
         for (int e = 0; e < 2; ++e) {
             const Vec3 x = Normalize({w[e](0, 0), w[e](1, 0), w[e](2, 0)}), y = Normalize({w[e](0, 1), w[e](1, 1), w[e](2, 1)}),
                        z = Normalize({w[e](0, 2), w[e](1, 2), w[e](2, 2)});
             float want_v = 0, want_h = 0;
-            if (active) {
-                const Vec3 to = Normalize(target - pos[e]);
-                const float lx = Dot(to, x), ly = Dot(to, y), lz = Dot(to, z);
-                want_v = std::clamp(std::atan2(lz, std::sqrt(lx * lx + ly * ly)), lim.min_a, lim.max_a) * lim.scale;
-                want_h = std::clamp(std::atan2(lx, -ly), -lim.b, lim.b) * lim.scale;
-            }
+            if (active) EyeAngles(y, z, target - pos[e], lim, want_v, want_h);
+            want_v *= scale, want_h *= scale;
             float& v = d.eye_angles[e][0];
             float& h = d.eye_angles[e][1];
             v += (want_v - v) * ease, h += (want_h - h) * ease;
-            // in the bone frame: yaw h about +Z, then pitch v about +X (so that -Y turns up for v > 0)
-            const float ch = std::cos(h), sh = std::sin(h), cv = std::cos(-v), sv = std::sin(-v);
+            // the solver's turn of the bone (FUN_0002A330's end): X' = cos h X + sin h Y, Y' = cos v (cos h Y - sin h X)
+            // + sin v Z, Z' = sin v (sin h X - cos h Y) + cos v Z: yaw h about +Z, then pitch v about the new X
+            const float ch = std::cos(h), sh = std::sin(h), cv = std::cos(v), sv = std::sin(v);
             const float local[3][3] = {{ch, -sh * cv, sh * sv}, {sh, ch * cv, -ch * sv}, {0, sv, cv}};
             const Vec3 basis[3] = {x, y, z};
             Mat4 rot;  // basis * local * basis^T
@@ -875,12 +938,21 @@ struct LiveScene {
             }
             if (const bmar::Motion* m = d->FacialClip(0)) layers.push_back({m, m->frames, mouth[0] * (1 - keyed_mouth)});
             // the keys' clips play from the key's start at its speed and hold their last frame (a blink 0 -> 1 -> 0 over 10 frames,
-            // the eyes closing over 6). No timed blinks: in lives the blinks are the face keys' (M22 T6 part 4)
+            // the eyes closing over 6)
             const float face_now = live::FaceFrame(std::max(0.0, now_ms), lead_in_ms);
+            bool wink = false;
             for (const live::FaceClip& c : keyed) {
+                wink |= c.clip >= 102 && c.clip <= 105;
                 if (const bmar::Motion* m = d->FacialClip(c.clip)) {
                     layers.push_back({m, std::clamp((face_now - c.start) * c.speed, 0.0f, m->frames), c.weight});
                 }
+            }
+            // her timed blink, on outside her 0x14 keys (M22 T8; most songs hold them off for the whole song). While a
+            // wink shows the game asks for clip 304 / 305, which no member has, so nothing blinks then
+            d->blinker.Step(std::clamp(face_now - d->blink_face, 0.0f, 6.0f), !live::SpanAt(d->blinks_off, face_now), blink_random);
+            d->blink_face = face_now;
+            if (const bmar::Motion* m = d->FacialClip(live::kBlinkClip); m && !wink && d->blinker.ClipFrame() >= 0) {
+                layers.push_back({m, std::min(d->blinker.ClipFrame(), m->frames), 1.0f});
             }
             // shortcut: each mouth clip at its last frame (the full shape); the game plays it from frame 0 (FUN_000246B0;
             // "a" opens over frames 0-6), which would make the port's mouths slower, so only if they look too quick

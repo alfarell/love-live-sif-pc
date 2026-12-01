@@ -41,7 +41,12 @@ bool SceneModel::LoadShapes(Part& part, const bmar::Mesh& mesh, const bmar::Mode
     const bmar::VertexLayout& l = mesh.layout;
     const auto same = std::find_if(source.meshes.begin(), source.meshes.end(),
                                    [&](const bmar::Mesh& m) { return m.name == mesh.name && !m.shapes.empty(); });
-    if (same == source.meshes.end() || same->vertex_count != mesh.vertex_count) return false;
+    // each vertex finds its texels through its own shape_uv, so the vertex counts may differ (Rin's d031 face: 2521
+    // vertices, her base face 2711; M22 T8)
+    if (same == source.meshes.end()) {
+        LogWarn("model {}: no face shapes for {}", path, mesh.name);
+        return false;
+    }
     for (const std::string& name : same->shapes) {
         const auto e = std::find_if(source.textures.begin(), source.textures.end(),
                                     [&](const pac::ArcEntry& a) { return TextureKey(a.name) == TextureKey(name); });
