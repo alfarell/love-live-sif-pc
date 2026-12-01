@@ -1,0 +1,59 @@
+# M23 T2: View Live Show with member 1 in costume 3's special colour (her HR card, --finale-focus): L1 (Page Up) in the MV
+# camera switches on "Launch Finale Focus" (the live's +0x95, eboot 0x9DEBB), so the finale opens without the icons and
+# her tag 0x31 key (frame 7095) launches Finale Focus: its sound and the key's camera
+#! seed special_colour
+#! args --finale-focus
+timeout 200s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key down
+wait 400ms
+key down
+wait 400ms
+key enter
+expect screen select 20s
+expect log top menu: entry 2
+expect log stages, View Live Show
+wait 1500ms
+key enter
+wait 1000ms
+key enter
+wait 1000ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+expect log song select: costume 3 'School Unity'
+key enter
+expect screen prepare 20s
+wait 800ms
+key enter
+expect log song select: song 0010, variant 11
+expect screen live 30s
+expect log live 0010/11
+wait 2s
+key pageup
+expect log live view: finale focus on
+wait 125s
+expect log live: finale focus: member 1
+wait 1s
+expect nolog error

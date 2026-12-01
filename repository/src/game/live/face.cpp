@@ -55,8 +55,9 @@ template <class F> bool ForEachKey(std::span<const uint8_t> f, int max_slot, std
 }
 
 bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string* error, FocusFrames* focus,
-                       GazeTracks* gaze, SpanTracks* gaze_scale, SpanTracks* blinks_off) {
+                       GazeTracks* gaze, SpanTracks* gaze_scale, SpanTracks* blinks_off, FocusKeys* focus_keys) {
     out = {};
+    if (focus_keys) *focus_keys = {};
     if (focus) focus->fill(-1);
     if (gaze) *gaze = {};
     if (gaze_scale) *gaze_scale = {};
@@ -67,6 +68,17 @@ bool ParseFaceTimeline(std::span<const uint8_t> f, FaceTracks& out, std::string*
         float speed = 1;
         if (!Get(f, k, frame) || !Get(f, k + 4, length) || !Get(f, k + 8, tag)) return false;
         if (tag == 0x31 && focus) (*focus)[size_t(slot)] = int(frame);
+        if (tag == 0x31 && focus_keys) {
+            FocusKey& fk = (*focus_keys)[size_t(slot)];
+            fk.frame = int(frame);
+            for (int i = 0; i < 3; ++i) {
+                if (!Get(f, k + 16 + 4 * size_t(i), fk.offset[size_t(i)]) || !Get(f, k + 28 + 4 * size_t(i), fk.eye[size_t(i)])) return false;
+            }
+            if (!Get(f, k + 40, fk.fov) || !Get(f, k + 44, fk.roll)) return false;
+            for (size_t i = 0; i < fk.also.size(); ++i) {
+                if (!Get(f, k + 72 + i, fk.also[i])) return false;
+            }
+        }
         if (tag == 0x15 && gaze) {  // (u8 kind, u8 flag, u8 direction, u8 bone, u32 target slot)
             uint8_t kind = 0, flag = 0, direction = 0, bone = 0;
             uint32_t target = 0;
@@ -177,11 +189,11 @@ bool ParseLipSync(std::span<const uint8_t> f, LipTracks& out, std::string* error
 }
 
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error, FocusFrames* focus, GazeTracks* gaze,
-                      SpanTracks* gaze_scale, SpanTracks* blinks_off) {
+                      SpanTracks* gaze_scale, SpanTracks* blinks_off, FocusKeys* focus_keys) {
     char path[96];
     std::snprintf(path, sizeof(path), "live/%04d/%04d.pac/timeline.pac/scene_chara_%04d_00.btlb", song, song, song);
     std::vector<uint8_t> file;
-    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus, gaze, gaze_scale, blinks_off);
+    return vfs.Read(path, file, error) && ParseFaceTimeline(file, out, error, focus, gaze, gaze_scale, blinks_off, focus_keys);
 }
 
 bool LoadLipSync(const Vfs& vfs, int song, LipTracks& out, std::string* error) {

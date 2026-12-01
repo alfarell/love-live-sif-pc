@@ -35,6 +35,16 @@ constexpr int FaceSlot(int member) { return member > 20 ? member - 11 : member %
 // Tag 0x31 (M20 F7): a slot's Finale Focus key (eboot 0xC2F60 takes it; 68 bytes: a small offset, the point at her,
 // camera floats). `focus`, if given, gets each slot's key frame, -1 for none.
 using FocusFrames = std::array<int, 12>;
+// The whole 0x31 key (M23 T1): the Finale Focus camera's values, in the game's Y-up space. +0x00 an offset added to
+// the look-at, +0x0C the eye, +0x18 the field of view (degrees), +0x1C the roll (degrees), +0x38 eleven bytes: the
+// members (by slot) who also look into the camera (FUN_000C2F60 -> FUN_000B6D30 / FUN_000B8930)
+struct FocusKey {
+    int frame = -1;
+    std::array<float, 3> offset{}, eye{};
+    float fov = 30, roll = 0;
+    std::array<uint8_t, 11> also{};
+};
+using FocusKeys = std::array<FocusKey, 12>;
 // Tag 0x15 (M22 T5): her gaze, keys back to back through the song (eboot FUN_0009C050 case 0x15, the gaze component
 // FUN_00029F80): kind 0 the camera, 1 the member in slot `target` (at `bone`: 0 her eyes' midpoint), 2 the direction
 // `direction` 0-7 of a table in each eye bone's own frame (0 up, 2 and 6 the sides, 4 down; M22 T8). `flag` (+0x11) only
@@ -58,9 +68,10 @@ struct SpanKey {
 using SpanTracks = std::array<std::vector<SpanKey>, 12>;  // [slot 1-11], sorted by frame
 bool ParseFaceTimeline(std::span<const uint8_t> file, FaceTracks& out, std::string* error = nullptr,
                        FocusFrames* focus = nullptr, GazeTracks* gaze = nullptr, SpanTracks* gaze_scale = nullptr,
-                       SpanTracks* blinks_off = nullptr);
+                       SpanTracks* blinks_off = nullptr, FocusKeys* focus_keys = nullptr);
 bool LoadFaceTimeline(const Vfs& vfs, int song, FaceTracks& out, std::string* error = nullptr, FocusFrames* focus = nullptr,
-                      GazeTracks* gaze = nullptr, SpanTracks* gaze_scale = nullptr, SpanTracks* blinks_off = nullptr);
+                      GazeTracks* gaze = nullptr, SpanTracks* gaze_scale = nullptr, SpanTracks* blinks_off = nullptr,
+                      FocusKeys* focus_keys = nullptr);
 // A key's end is checked 180 ms ahead of the face clock (FUN_0009A4E0 and FUN_0009B7C0 add owner +0x8C, 180 ms, to
 // the time; M22 T8): every face, gaze, 0x14 and 0x16 key ends 10.8 frames before its frame + length.
 constexpr float kKeyEndLead = 10.8f;

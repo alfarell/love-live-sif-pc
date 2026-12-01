@@ -401,6 +401,12 @@ static void Real(const char* root) {
     FocusFrames focus;
     Check(LoadFaceTimeline(vfs, 340, f340, &error, &focus) && focus[1] == 6895 && focus[3] == 6895 && focus[4] == 6895 &&
               focus[2] == -1, "song 0340: Finale Focus keys at 6895 for slots 1, 3, 4");
+    // M23 T2: the whole 0x31 key: 0340 slot 1's eye (0.02, 1.15, 1.45), offset (0.02, 0.07, 0), a 16 degree lens
+    FocusKeys fkeys;
+    Check(LoadFaceTimeline(vfs, 340, f340, &error, nullptr, nullptr, nullptr, nullptr, &fkeys) && fkeys[1].frame == 6895 &&
+              std::abs(fkeys[1].eye[1] - 1.15f) < 0.01f && std::abs(fkeys[1].eye[2] - 1.45f) < 0.01f &&
+              std::abs(fkeys[1].offset[1] - 0.07f) < 0.01f && fkeys[1].fov == 16.0f && fkeys[2].frame == -1,
+          "song 0340 slot 1: the Finale Focus key's eye, offset and lens");
     // M22: the face timeline runs on the chart's clock: 0340's Finale Focus key (6895) falls at its last note
     {
         const double key_ms = 6895 / 0.06 + easy.chart.lead_in_ms, last_ms = easy.chart.notes.back().time_ms;

@@ -564,6 +564,8 @@ struct LiveScene {
         std::vector<live::GazeKey> gaze;   // her gaze keys (tag 0x15, M22 T5)
         std::vector<live::SpanKey> gaze_scale, blinks_off;  // tags 0x16 and 0x14 (M22 T8)
         live::Blinker blinker;             // her timed blink, on outside the 0x14 keys
+        bscm::Camera focus_in, focus_loop;  // Member Focus: her camera clips (live_common.pac/cNN.pac, M23 T1)
+        bool has_focus_clips = false;
         float blink_face = 0;              // the face frame of the blinker's last step
         live::EyeControl eye_control;      // her eye limits (facial_data.bin); scale 0 = no gaze
         float eye_angles[2][2] = {};       // each eye's smoothed (vertical, horizontal) angle in radians
@@ -576,6 +578,19 @@ struct LiveScene {
     };
     live::FacePresets face_presets;
     live::FocusFrames focus_frames = [] { live::FocusFrames f; f.fill(-1); return f; }();  // tag 0x31 key frame per slot
+    live::FocusKeys focus_keys;  // the whole 0x31 keys (M23 T2)
+    // The game's focus cameras (M23 T1/T2), set by the live loop each frame: 1 Member Focus (camera mode 3), 2 Finale
+    // Focus (mode 5). `start_ms`: when it began; `dancer`: index into dancers
+    struct Focus {
+        int mode = 0;
+        size_t dancer = 0;
+        double start_ms = 0;
+        int slot = 0;
+    } focus;
+    Vec3 finale_look{};          // Finale Focus: the smoothed look-at
+    bool finale_look_set = false;
+    int view_camera = 0;         // View Live Show's camera: 0 MV, 1 Member (game mode 6), 2 View (mode 7)
+    float glance_on = 0, glance_off = 0;  // the Member camera's random glances (FUN_000B3AC0), frames left
     SceneModel stage;
     bool has_stage = false;
     struct Loop {
@@ -701,6 +716,24 @@ struct LiveScene {
             if (!d->has_dance) LogWarn("live: dance {}: {}", motion_path, error);
             dancers.push_back(std::move(d));
         }
+        // Member Focus clips (M23 T1, FUN_000B4C20): live/common/live_common.pac/cNN.pac, set 1 (clip 11 in, 12 loop).
+        // shortcut: set 1 always; the game takes set 3 when the live's +0xD4 is 0 (not traced; the sets' first and
+        // last poses are the same)
+        for (auto& d : dancers) {
+            char folder[64];
+            std::snprintf(folder, sizeof(folder), "live/common/live_common.pac/c%02d.pac", d->member);
+            std::vector<pac::ArcEntry> entries;
+            if (!vfs.List(folder, entries)) continue;
+            std::vector<uint8_t> file;
+            bool in = false, loop = false;
+            for (const pac::ArcEntry& e : entries) {
+                const bool is_in = e.name.find("_00011_in") != std::string::npos, is_loop = e.name.find("_00012_loop") != std::string::npos;
+                if (!is_in && !is_loop) continue;
+                if (!vfs.Read(std::string(folder) + "/" + e.name, file, &error)) continue;
+                (is_in ? in : loop) = bscm::Parse(file, is_in ? d->focus_in : d->focus_loop, &error);
+            }
+            d->has_focus_clips = in && loop;
+        }
         // faces: each dancer's track of the song's face timeline (slot live::FaceSlot) and the clips its presets name.
         // Keys blend in at their weights (M20 F5); tag 0x15 is her gaze (M22 T5)
         live::FaceTracks tracks;
@@ -708,7 +741,7 @@ struct LiveScene {
         live::SpanTracks gaze_scales, blinks_off;
         live::LipTracks lip_parts;
         if (!live::LoadLipSync(vfs, opt.song, lip_parts, &error)) LogWarn("live: lip sync: {}", error);
-        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames, &gaze_tracks, &gaze_scales, &blinks_off) ||
+        if (!live::LoadFaceTimeline(vfs, opt.song, tracks, &error, &focus_frames, &gaze_tracks, &gaze_scales, &blinks_off, &focus_keys) ||
             !live::LoadFacePresets(vfs, face_presets, &error)) {
             LogWarn("live: faces: {}", error);
         } else {
@@ -841,10 +874,23 @@ struct LiveScene {
         const live::EyeControl& lim = d.eye_control;
         if (lim.scale <= 0) return;
         const live::GazeKey* key = live::GazeAt(d.gaze, face_frame);
+        // M23 T1/T2: Finale Focus (FUN_000B8930): she and the key's flagged members look into the camera at once (an
+        // override gaze, mode 1, ease 1.0); the others' gaze is off. View Live Show's Member camera (mode 6,
+        // FUN_000B3AC0): every member's timeline gaze gives way to random glances at the camera
+        bool at_camera = false, gaze_off = false;
+        if (focus.mode == 2 && focus.dancer < dancers.size()) {
+            const live::FocusKey& k = focus_keys[size_t(focus.slot)];
+            const int slot = live::FaceSlot(d.member);
+            at_camera = dancers[focus.dancer].get() == &d || (slot >= 1 && slot <= 11 && k.also[size_t(slot - 1)]);
+            gaze_off = !at_camera;
+        } else if (view_camera == 1) {
+            at_camera = glance_on > 0, gaze_off = !at_camera;
+        }
+        if (at_camera || gaze_off) key = nullptr;
         Mat4 w[2];
         if (!d.model.NodeMatrix(kEyes[0], w[0]) || !d.model.NodeMatrix(kEyes[1], w[1])) return;
         const Vec3 pos[2] = {TransformPoint(w[0], {0, 0, 0}), TransformPoint(w[1], {0, 0, 0})};
-        const bool active = key != nullptr;
+        const bool active = key != nullptr || at_camera;
         Vec3 target = camera;
         if (key && key->kind == 1) {
             target = {0, 0, 0};
@@ -882,7 +928,9 @@ struct LiveScene {
         for (const live::SpanKey& g : d.gaze_scale) {
             consider(float(g.frame + g.length) - live::kKeyEndLead, 0.34f), consider(float(g.frame), letter_rate(g.flag));
         }
-        const live::SpanKey* strength = live::SpanAt(d.gaze_scale, face_frame);
+        if (at_camera && focus.mode == 2) rate = 1.0f;
+        // FUN_0001E390: no 0x16 strength in View Live Show's Member and View cameras (game modes 6 and 7)
+        const live::SpanKey* strength = view_camera ? nullptr : live::SpanAt(d.gaze_scale, face_frame);
         const float scale = strength ? float(strength->value) / 100.0f : 1.0f;
         const float ease = 1 - std::pow(1 - rate, std::max(0.0f, frame_dt) * 60);
         for (int e = 0; e < 2; ++e) {
@@ -971,7 +1019,38 @@ struct LiveScene {
         Vec3 head{}, eye_l{}, eye_r{};
         Mat4 view_proj;
         const auto set_camera = [&](const Mat4& m) { view_proj = m, renderer.SetCamera(m); };
-        if (rig && rig->mode == 1 && size_t(rig->member) < dancers.size() &&
+        const Dancer* focused = focus.mode && focus.dancer < dancers.size() ? dancers[focus.dancer].get() : nullptr;
+        Vec3 root{};
+        if (focused) focused->model.NodePosition("Bip001", root);
+        if (focus.mode != 2) finale_look_set = false;
+        if (focused && focus.mode == 1 && focused->has_focus_clips) {
+            // Member Focus (camera mode 3, FUN_000B6490 / FUN_000B5590): her clip, in then loop, placed at her anchor
+            // (the clips are authored around her: the eye ends 2.22 m in front of her, 1.59 m up, an 11.4 deg lens).
+            // shortcuts: the anchor is her root now (the game samples her position 8 frames ahead) on the floor (z 0);
+            // the yaw index p (0 / -27 / +27 deg, the hit event's field [7]) is not known, so 0; the lift when another
+            // member blocks her is not done
+            const float t = float((now_ms - focus.start_ms) * 0.06);
+            bscm::Pose pose = t < focused->focus_in.frames
+                                  ? bscm::Sample(focused->focus_in, t)
+                                  : bscm::Sample(focused->focus_loop, std::fmod(t - focused->focus_in.frames, std::max(1.0f, focused->focus_loop.frames)));
+            pose.position = {pose.position.x + root.x, pose.position.y, pose.position.z - root.y};  // + her anchor in Y-up
+            set_camera(Perspective(pose.fov_deg * 3.14159265f / 180.0f, aspect, 0.1f, 500.0f) * bscm::ViewMatrix(pose));
+        } else if (focused && focus.mode == 2 && focus_keys[size_t(focus.slot)].frame >= 0) {
+            // Finale Focus (camera mode 5, FUN_000B4020): the eye fixed at the key's point, the key's lens; the look-at on
+            // her (root x / y, head height) eased by 0.1 per frame (s_CameraLastCutParam[0]), plus the key's offset.
+            // shortcuts: her root now, not 8 frames ahead; the ±3 mm sway and the key's roll (0 in the songs read) left out
+            const live::FocusKey& k = focus_keys[size_t(focus.slot)];
+            Vec3 head{};
+            focused->model.NodePosition("Bip001_Head", head);
+            const Vec3 base{root.x, root.y, head.z};
+            if (!finale_look_set) finale_look = base, finale_look_set = true;
+            const float ease = 1 - std::pow(0.9f, std::max(0.0f, frame_dt) * 60);
+            finale_look = {finale_look.x + (base.x - finale_look.x) * ease, finale_look.y + (base.y - finale_look.y) * ease,
+                           finale_look.z + (base.z - finale_look.z) * ease};
+            const Vec3 look{finale_look.x + k.offset[0], finale_look.y - k.offset[2], finale_look.z + k.offset[1]};
+            const Vec3 at{k.eye[0], -k.eye[2], k.eye[1]};  // game (x, y up, z to the audience) -> port (x, -z, y)
+            set_camera(Perspective(k.fov * 3.14159265f / 180.0f, aspect, 0.05f, 500.0f) * LookAt(at, look, {0, 0, 1}));
+        } else if (rig && rig->mode == 1 && size_t(rig->member) < dancers.size() &&
             dancers[size_t(rig->member)]->model.NodePosition("Bip001_Head", head)) {
             // her facing from the line between her eyes (left minus right points to her left; the front is that
             // crossed with up), turned into a yaw and eased so the camera follows her turns without snapping
@@ -1003,6 +1082,17 @@ struct LiveScene {
         }
         const Vec3 eye = CameraCentre(view_proj);
         const float face_frame = live::FaceFrame(std::max(0.0, now_ms), lead_in_ms);
+        view_camera = focus.mode ? 0 : rig && (rig->mode == 1 || rig->mode == 2) ? rig->mode : 0;
+        if (view_camera == 1) {  // FUN_000B3AC0: look 60-120 frames, then 120-420 frames not (the game's generator)
+            const float frames = std::max(0.0f, frame_dt) * 60;
+            if (glance_on > 0) {
+                glance_on -= frames;
+            } else if (glance_off > 0) {
+                glance_off -= frames;
+            } else {
+                glance_on = 60 + blink_random.Next() * 60, glance_off = 120 + blink_random.Next() * 300;
+            }
+        }
         for (auto& d : dancers) Gaze(*d, eye, face_frame);
         if (has_stage) stage.Draw(renderer, Mat4{}, screens.empty() ? nullptr : &screens);
         for (auto& d : dancers) d->model.Draw(renderer, Mat4{});
@@ -1325,6 +1415,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     double combo_grew_ms = -1e9;
     std::vector<live::SkillEvent> banners;  // skills in effect, shown by the HUD
     bool finale_focus = false;              // Finale Focus launched (M20 F7)
+    bool view_finale = false;               // View Live Show: L1's "Launch Finale Focus" (the live's +0x95, M23 T1)
     int focus_logged = 0;                   // the member Member Focus last followed (0: none), for the log
     std::vector<std::pair<double, int>> auto_releases;  // autoplay: (time, lane)
     uint64_t end_ticks = 0;  // when every note was judged (0: not yet)
@@ -1402,6 +1493,11 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 if (e.key.scancode == SDL_SCANCODE_PAGEDOWN) {
                     rig.mode = (rig.mode + 1) % 3;
                     LogInfo("live view: camera mode {}", kCameraModeNames[rig.mode]);
+                } else if (e.key.scancode == SDL_SCANCODE_PAGEUP && rig.mode == 0 && opt.focus_member) {
+                    // L1 in the MV camera, only with the member's HR card (0x9DEBB): toggles Finale Focus's launch.
+                    // shortcut: the HUD's mvc_finale_on / mvc_finale_off label is not switched
+                    view_finale = !view_finale;
+                    LogInfo("live view: finale focus {}", view_finale ? "on" : "off");
                 } else if (e.key.scancode == SDL_SCANCODE_P && !take_photo && photos.size() < 5) {
                     take_photo = true;
                 } else if (e.key.scancode == SDL_SCANCODE_Q) {
@@ -1559,25 +1655,23 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             field.SetBands(renderer, chart, judge, now, approach_ms);
         }
         scene.UpdateScreens(renderer, now);
-        // Member Focus (kind 6, eboot 0xB6730): while it lasts the camera follows the card's member (camera mode 3, her
-        // node via 0xB8A90). shortcut: the port's Member camera stands in for the game's framing (the DAT_00E10F44
-        // camera parameters and their three distance/height pairs are not decoded)
+        // Member Focus (kind 6, eboot 0xB6730; M23 T1/T2): while it lasts, her own camera clips (camera mode 3, LiveScene::Draw)
         const CameraRig* cam = opt.view ? &rig : nullptr;
-        CameraRig focus_rig;
         int focus_member = 0;
+        LiveScene::Focus focus;
         for (const live::SkillEvent& b : opt.view ? std::vector<live::SkillEvent>{} : banners) {
             const live::Skill& s = judge.Skills()[size_t(b.skill)];
             if (s.kind != 6) continue;
             for (size_t d = 0; d < scene.dancers.size(); ++d) {
                 if (scene.dancers[d]->member != s.card / 10000) continue;
-                focus_rig.mode = 1, focus_rig.member = int(d), cam = &focus_rig, focus_member = s.card / 10000;
+                focus = {1, d, b.t_ms, 0}, focus_member = s.card / 10000;
             }
         }
         // Finale Focus (M20 F7, eboot 0xC2F60): with the finale on (all nine icons) and an HR card, the played member's
-        // tag 0x31 key launches it: its sound, and the camera on her. shortcut: the port's Member camera to the song's end
-        // stands in for the key's framing (its point at her and camera floats, eboot 0xB6D30/0xC4730, not decoded); the
+        // tag 0x31 key launches it: its sound, then the key's camera (mode 5) to the song's end. In View Live Show L1
+        // (Page Up, MV camera, HR card only) opens the finale instead of the icons (the live's +0x95, M23 T1). The
         // save's FinaleFocusCnt (member record +0xAC, a debug-menu value) is not kept
-        if (!opt.view && opt.focus_member && judge.finale && !finale_focus) {
+        if (opt.focus_member && (opt.view ? view_finale : judge.finale) && !finale_focus) {
             const int key = scene.focus_frames[size_t(live::FaceSlot(opt.focus_member))];
             if (key >= 0 && live::FaceFrame(now, song.chart.lead_in_ms) >= key) {  // the face timeline's clock (M22)
                 finale_focus = true;
@@ -1587,8 +1681,9 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         }
         for (size_t d = 0; finale_focus && d < scene.dancers.size(); ++d) {
             if (scene.dancers[d]->member != opt.focus_member) continue;
-            focus_rig.mode = 1, focus_rig.member = int(d), cam = &focus_rig, focus_member = opt.focus_member;
+            focus = {2, d, now, live::FaceSlot(opt.focus_member)}, focus_member = opt.focus_member;
         }
+        if (focus.mode != scene.focus.mode || focus.dancer != scene.focus.dancer) scene.focus = focus;  // keeps its start
         if (focus_member != focus_logged) {
             LogInfo("live: member focus {}", focus_member ? "on member " + std::to_string(focus_member) : std::string("off"));
             focus_logged = focus_member;
