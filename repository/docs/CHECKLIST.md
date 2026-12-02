@@ -91,6 +91,17 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 - [x] **Faces:** in a live, the members' brows, eyes and mouths change through the song (for example a happy smile, raised brows), not one fixed open mouth.
 - [x] **Icons:** each phase still shows its three Rhythm Icons (the finale needs all nine).
 
+## Live camera and effects (M23; routes `member_focus`, `live_finale_focus`, `live_view_finale`, `live_skill_effect`, `live_shoutout`)
+
+Set the cards from Prepare for the Live Show → Skill Card Selection (cards you own). Honoka's are used here: Member Focus 13008, Special Effect Shower 13020 with Judge Support 11000, Shoutout 13005. Finale Focus needs `--finale-focus` (costume 3's special colour, as in the route).
+
+- [ ] **Member Focus:** when it fires, the camera swings in to a close-up of your member and holds on her for the skill's seconds, then the song's camera returns. It does not snap to a fixed View Live Show camera.
+- [ ] **Finale Focus:** with all nine icons and `--finale-focus`, near the song's end a sound plays. The camera then holds a fixed shot on your member, and she looks into it. The other members keep dancing.
+- [ ] **Launch Finale Focus in View Live Show:** with `--finale-focus`, L1 (Page Up) in View Live Show logs "finale focus on", and the same shot comes at the song's end without the icons.
+- [ ] **Special Effect Shower:** with Judge Support and Special Effect Shower set, the Judge Support plate appears, and blossoms (or the effect the game picks) drift around the members while it lasts. They fade out as it ends.
+- [ ] **Shoutout:** the screen before the song plays one of your member's calls. It waits for the call to end before the live starts.
+- [ ] **Combo:** each new count starts larger (1.5×) and settles in about 0.2 s. "COMBO" stays in place while the digits grow leftward (compare 99 and 100).
+
 ## Faces from the game's code (M22; routes `live_finale_focus`, `live_mus`, `live_saintsnow`, `live_view`)
 
 Compare with the PS4 if you can (View Live Show, the same song and stage).
