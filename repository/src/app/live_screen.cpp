@@ -24,6 +24,7 @@
 #include "engine/platform/settings.h"
 #include "engine/formats/bscm.h"
 #include "engine/formats/btx.h"
+#include "engine/formats/efx.h"
 #include "engine/formats/blbn.h"
 #include "engine/formats/fad.h"
 #include "engine/fs/vfs.h"
@@ -31,6 +32,7 @@
 #include "engine/render/renderer.h"
 #include "engine/render/scene_model.h"
 #include "engine/video/movie.h"
+#include "game/live/effect.h"
 #include "game/live/face.h"
 #include "game/live/song.h"
 #include "game/member/member.h"
@@ -965,6 +967,15 @@ struct LiveScene {
         }
     }
 
+    Mat4 last_view_proj;  // the camera of the last Draw (the skill effects are projected with it)
+    // A member's root (Bip001_Hips) in the port's stage space, as last posed
+    bool Root(int member, Vec3& out) const {
+        for (const auto& d : dancers) {
+            if (d->member == member) return d->model.NodePosition("Bip001_Hips", out);
+        }
+        return false;
+    }
+
     void Draw(Renderer& renderer, double now_ms, float start_frame, const CameraRig* rig = nullptr) {
         frame_dt = last_draw_ms < 0 ? 0 : float(std::clamp((now_ms - last_draw_ms) / 1000.0, 0.0, 0.1));
         last_draw_ms = now_ms;
@@ -1021,7 +1032,7 @@ struct LiveScene {
         const auto set_camera = [&](const Mat4& m) { view_proj = m, renderer.SetCamera(m); };
         const Dancer* focused = focus.mode && focus.dancer < dancers.size() ? dancers[focus.dancer].get() : nullptr;
         Vec3 root{};
-        if (focused) focused->model.NodePosition("Bip001", root);
+        if (focused) focused->model.NodePosition("Bip001_Hips", root);
         if (focus.mode != 2) finale_look_set = false;
         if (focused && focus.mode == 1 && focused->has_focus_clips) {
             // Member Focus (camera mode 3, FUN_000B6490 / FUN_000B5590): her clip, in then loop, placed at her anchor
@@ -1080,6 +1091,7 @@ struct LiveScene {
         } else {  // fixed front view; Z-up world, models face -Y
             set_camera(Perspective(0.70f, aspect, 0.1f, 500.0f) * LookAt({0, -6.0f, 1.4f}, {0, 0, 1.0f}, {0, 0, 1}));
         }
+        last_view_proj = view_proj;
         const Vec3 eye = CameraCentre(view_proj);
         const float face_frame = live::FaceFrame(std::max(0.0, now_ms), lead_in_ms);
         view_camera = focus.mode ? 0 : rig && (rig->mode == 1 || rig->mode == 2) ? rig->mode : 0;
@@ -1176,6 +1188,170 @@ constexpr const char* kCameraModeNames[3] = {"MV", "Member", "View"};
 const std::string kMedleyHud = "uil0004_MedleyMode00";
 const std::string kMedleyTitle = "uil0003_LiveTitle00/uip0030_LiveTitle00";
 constexpr double kMedleyTitleS = 5.0;  // the eboot's 300 frames (FUN_000bab10, analysis 202611231426)
+// Special Effect Shower / Frame (M23 T4; analysis/202612011637-m23-live-camera-and-effects/). At the live's start each
+// Shower (36) or Frame (37) card collects rows of live_params.bin s_skillEffectShower / s_skillEffectFrame (effect id,
+// 9 / 12, member, group mask) whose group mask has the card member's group and whose member is 0 or hers; one row of
+// each pool goes to a random timed skill, the rest of the timed skills get random rows (FUN_000AE3F0). When the skill
+// fires its effect plays for the skill's length (FUN_000BBE40 -> FUN_0023A370) at a member's position, unrotated
+// (T3 part 7). The particles are drawn over the 3D scene, projected with its camera.
+struct SkillEffects {
+    struct Asset {
+        efx::Effect fx;
+        std::vector<Texture> textures;  // by the effect's texture references; gpu null = missing
+        bool frame = false;             // a Frame effect
+    };
+    struct Playing {
+        int effect = 0, member = 0;
+        double start_ms = 0, until_ms = 0;
+        live::EffectPlayer player;
+    };
+    std::map<int, Asset> assets;   // effect id ->
+    std::map<int, int> picks;      // skill index -> effect id
+    std::vector<Playing> playing;
+    std::map<std::array<int, 5>, GpuMesh> cells;  // (columns, rows, cell, flip u, flip v) -> a unit quad on that cell
+
+    // shortcut: the group bit by the member's number (µ's 1, Aqours 2, Saint Snow 4; FUN_0001E460 not read)
+    static uint32_t GroupBit(int member) { return member > 20 ? 4u : member > 10 ? 2u : 1u; }
+
+    void Setup(Renderer& r, const Vfs& vfs, const std::vector<live::Skill>& skills) {
+        std::vector<uint8_t> file;
+        std::vector<blbn::Symbol> symbols;
+        if (!vfs.Read("common/common.pac/live_common.pac/live_params.bin", file) || !blbn::Parse(file, symbols)) return;
+        std::vector<int> pools[2];  // 0 Shower, 1 Frame
+        for (const live::Skill& s : skills) {
+            if (s.kind != 36 && s.kind != 37) continue;
+            const blbn::Symbol* t = blbn::Find(symbols, s.kind == 36 ? "s_skillEffectShower" : "s_skillEffectFrame");
+            const int member = s.card / 10000;
+            for (size_t o = 0; t && o + 16 <= t->data.size(); o += 16) {
+                int32_t row[4];
+                std::memcpy(row, t->data.data() + o, 16);
+                std::vector<int>& pool = pools[s.kind == 37];
+                if ((uint32_t(row[3]) & GroupBit(member)) && (row[2] == 0 || row[2] == member) &&
+                    std::find(pool.begin(), pool.end(), row[0]) == pool.end()) {
+                    pool.push_back(row[0]);
+                }
+            }
+        }
+        std::vector<int> timed;
+        for (size_t i = 0; i < skills.size(); ++i) {
+            if (skills[i].duration_ms > 0) timed.push_back(int(i));
+        }
+        live::Xorshift128 random;
+        // one row of each pool to a random timed skill (Shower first; shortcut: the game's coin flip when there are
+        // fewer timed skills than pools is not kept), then the rest from both pools (its exact draw not read)
+        for (int pool = 0; pool < 2; ++pool) {
+            if (pools[pool].empty() || timed.empty()) continue;
+            const size_t k = size_t(random.Next() * float(timed.size())) % timed.size();
+            picks[timed[k]] = pools[pool][size_t(random.Next() * float(pools[pool].size())) % pools[pool].size()];
+            timed.erase(timed.begin() + std::ptrdiff_t(k));
+        }
+        std::vector<int> all = pools[0];
+        all.insert(all.end(), pools[1].begin(), pools[1].end());
+        for (int skill : all.empty() ? std::vector<int>{} : timed) picks[skill] = all[size_t(random.Next() * float(all.size())) % all.size()];
+        for (const auto& [skill, id] : picks) {
+            if (assets.contains(id)) continue;
+            Asset& a = assets[id];
+            a.frame = std::find(pools[1].begin(), pools[1].end(), id) != pools[1].end();
+            char prefix[16];
+            std::snprintf(prefix, sizeof(prefix), "ef_%03d_", id);
+            const std::string archive = FindEntry(vfs, "effect/ef.pac", prefix);
+            const std::string name = archive.substr(archive.rfind('/') + 1, archive.rfind(".efxa") - archive.rfind('/') - 1);
+            std::string error;
+            if (archive.empty() || !vfs.Read(archive + "/" + name, file, &error) || !efx::Parse(file, a.fx, &error)) {
+                LogWarn("live: skill effect {}: {}", id, archive.empty() ? "not found" : error);
+                continue;
+            }
+            for (const std::string& t : a.fx.textures) {
+                Texture tex;
+                btx::Image image;
+                if ((vfs.Read(archive + "/" + t, file) || vfs.Read("effect/ef_common.pac/" + t + ".btx", file)) &&
+                    btx::Parse(file, image) && r.Upload(image, tex, nullptr)) {
+                    a.textures.push_back(tex);
+                } else {
+                    LogWarn("live: skill effect {}: texture {} not found", name, t);
+                    a.textures.push_back({});
+                }
+            }
+            LogInfo("live: skill effect {} ({}): {} emitters, {} textures, for skill {}", id, name, a.fx.emitters.size(),
+                    a.fx.textures.size(), skill + 1);
+        }
+    }
+
+    void Fire(int skill, int member, double start_ms, double until_ms) {
+        const auto pick = picks.find(skill);
+        if (pick == picks.end()) return;
+        const auto asset = assets.find(pick->second);
+        if (asset == assets.end() || asset->second.fx.emitters.empty()) return;
+        // shortcut: a Frame effect's 200 x 100 boxes suggest screen space (T3 part 6), not traced; not drawn yet
+        if (asset->second.frame) {
+            LogInfo("live: skill effect {} (Frame) not drawn", pick->second);
+            return;
+        }
+        Playing p{pick->second, member, start_ms, until_ms, {}};
+        p.player.Start(&asset->second.fx, uint32_t(start_ms));
+        playing.push_back(std::move(p));
+        LogInfo("live: skill effect {} on member {} until {:.0f} ms", pick->second, member, until_ms);
+    }
+
+    const GpuMesh& Cell(Renderer& r, int columns, int rows, int cell, bool flip_u, bool flip_v) {
+        GpuMesh& m = cells[{columns, rows, cell, flip_u, flip_v}];
+        if (!m.vertices) {
+            const float c = float(cell % columns), w = 1.0f / float(columns), h = 1.0f / float(rows), rw = float(cell / columns);
+            float u0 = c * w, u1 = u0 + w, v0 = rw * h, v1 = v0 + h;
+            if (flip_u) std::swap(u0, u1);
+            if (flip_v) std::swap(v0, v1);
+            const MeshVertex quad[4] = {{{-0.5f, 0.5f, 0}, {0, 0, 1}, {u0, v0}}, {{0.5f, 0.5f, 0}, {0, 0, 1}, {u1, v0}},
+                                        {{0.5f, -0.5f, 0}, {0, 0, 1}, {u1, v1}}, {{-0.5f, -0.5f, 0}, {0, 0, 1}, {u0, v1}}};
+            const uint16_t indices[6] = {0, 1, 2, 0, 2, 3};
+            r.CreateMesh(quad, indices, false, m, nullptr);
+        }
+        return m;
+    }
+
+    // Steps every playing effect and draws its particles over the 3D scene (before the HUD).
+    // shortcuts: the particle size is block +0x128C x the scale curve (0x100), in metres (not traced in the spawn);
+    // drawn alpha-blended (draw mode 2's blend function is not traced, T3 part 6); no depth test against the scene
+    template <class Scene> void Draw(Renderer& r, const Scene& scene, double now_ms, float frames) {
+        const Mat4& vp = scene.last_view_proj;
+        const float aspect = float(r.Height()) / float(std::max(1, r.Width()));
+        for (Playing& p : playing) {
+            const double length = std::max(1.0, p.until_ms - p.start_ms);
+            p.player.Step(frames, float(std::clamp((now_ms - p.start_ms) / length, 0.0, 1.0)), now_ms < p.until_ms);
+            Vec3 root{};
+            if (!scene.Root(p.member, root)) continue;
+            const Asset& a = assets.at(p.effect);
+            for (const live::Particle& q : p.player.Particles()) {
+                const efx::Emitter& e = a.fx.emitters[size_t(q.emitter)];
+                if (e.texture < 0 || size_t(e.texture) >= a.textures.size() || !a.textures[size_t(e.texture)].gpu) continue;
+                const float t = q.age / q.life;
+                const auto curve = [&](uint32_t target, float fallback) {
+                    const efx::Curve* c = e.Find(target);
+                    return c ? c->At(t) : fallback;
+                };
+                // effect space (Y up) -> the port's stage (x, -z, y), at her root
+                const float wx = root.x + q.pos[0], wy = root.y - q.pos[2], wz = root.z + q.pos[1];
+                const float cx = vp(0, 0) * wx + vp(0, 1) * wy + vp(0, 2) * wz + vp(0, 3);
+                const float cy = vp(1, 0) * wx + vp(1, 1) * wy + vp(1, 2) * wz + vp(1, 3);
+                const float cw = vp(3, 0) * wx + vp(3, 1) * wy + vp(3, 2) * wz + vp(3, 3);
+                if (cw <= 0.05f) continue;
+                const float size = e.size.value * curve(0x100, 1.0f);
+                const float half = size * vp(1, 1) / cw;  // the vertical clip-space size of `size` metres at this depth
+                if (half <= 0) continue;
+                const float rad = q.rotation * 3.14159265f / 180, cs = std::cos(rad), sn = std::sin(rad);
+                Mat4 m;  // unit quad -> clip: scale, rotate about z, place (x scaled back by the aspect)
+                m(0, 0) = half * cs * aspect, m(0, 1) = -half * sn * aspect, m(0, 3) = cx / cw;
+                m(1, 0) = half * sn, m(1, 1) = half * cs, m(1, 3) = cy / cw;
+                m(2, 2) = 1, m(3, 3) = 1;
+                const int cell = live::EffectPlayer::Cell(e, q);
+                r.DrawUiMesh(Cell(r, std::max(1, e.columns), std::max(1, e.rows), cell, q.flip_u, q.flip_v),
+                             &a.textures[size_t(e.texture)], m,
+                             {curve(0x302, 1.0f), curve(0x303, 1.0f), curve(0x304, 1.0f), curve(0x300, 1.0f)});
+            }
+        }
+        std::erase_if(playing, [](const Playing& p) { return p.player.Done(); });
+    }
+};
+
 void ApplyLiveViewHud(UiScreen& hud, int mode, int photos, const std::vector<int>& members = {}, int focus = 0) {
     const std::string bar = kLiveViewHud + "/uip0010_CameraModeInfo00";
     static constexpr const char* kNodes[3] = {"cam_mv", "cam_member", "cam_view"};
@@ -1264,6 +1440,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     }
     live::Judge judge;
     judge.Reset(chart, song.windows, song.rules, opt.skills);
+    SkillEffects skill_effects;
+    if (!opt.view) skill_effects.Setup(renderer, vfs, judge.Skills());
     const double offset = settings.timing.audio_offset_ms;
     LiveScene scene;
     LyricsOverlay lyrics;
@@ -1585,6 +1763,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 audio.PlayEffect(&skill_voice[size_t(e.skill)]);
             }
             if (e.until_ms <= e.t_ms) e.until_ms = e.t_ms + kUseBannerMs;
+            skill_effects.Fire(e.skill, s.card / 10000, e.t_ms, e.until_ms);
             banners.push_back(e);
         }
         std::erase_if(banners, [&](const live::SkillEvent& b) { return now >= b.until_ms; });
@@ -1691,6 +1870,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         if (renderer.BeginFrame()) {
             const uint64_t draw_start = SDL_GetTicksNS();
             scene.Draw(renderer, now, song.dance_start_frame, cam);
+            skill_effects.Draw(renderer, scene, now, float(frame_s * 60));
             if (take_photo) renderer.CaptureFrame();  // the 3D view only: the HUD is drawn after the copy
             if (opt.view && opt.medley) {
                 if (has_hud && title_left > 0) hud.DrawLayout(renderer, "uil0003_LiveTitle00", 1.0f);

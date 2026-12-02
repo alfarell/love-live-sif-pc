@@ -77,6 +77,7 @@ add_library(sif_engine STATIC
   src/engine/formats/blbn.cpp
   src/engine/formats/bmar.cpp
   src/engine/formats/bscm.cpp
+  src/engine/formats/efx.cpp
   src/engine/formats/btx.cpp
   src/engine/formats/jpeg.cpp
   src/engine/formats/png.cpp
@@ -109,6 +110,7 @@ add_library(sif_game STATIC
   src/game/event/event.cpp
   src/game/friendship/friendship.cpp
   src/game/live/chart.cpp
+  src/game/live/effect.cpp
   src/game/live/face.cpp
   src/game/live/judge.cpp
   src/game/live/song.cpp

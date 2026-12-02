@@ -7,9 +7,11 @@
 #include <string>
 
 #include "game/live/chart.h"
+#include "game/live/effect.h"
 #include "game/live/face.h"
 #include "game/live/judge.h"
 #include "game/live/song.h"
+#include "engine/formats/efx.h"
 #include "engine/fs/vfs.h"
 #include "engine/platform/os.h"
 
@@ -401,6 +403,32 @@ static void Real(const char* root) {
     FocusFrames focus;
     Check(LoadFaceTimeline(vfs, 340, f340, &error, &focus) && focus[1] == 6895 && focus[3] == 6895 && focus[4] == 6895 &&
               focus[2] == -1, "song 0340: Finale Focus keys at 6895 for slots 1, 3, 4");
+    // M23 T4: the effect reader: every effect in effect/ef.pac parses to its size; ef_032_flowershower (T3): one
+    // emitter "FlowerShower", a 15 x 4 x 2 box, 10 per 1 + 1 frames, life 200 +-30 %, speed 0.5, texture
+    // ef_00_sakura_mono on an 8 x 8 sheet at 30 fps with random flips, and the ejection curve 3.5 -> 0
+    {
+        std::vector<sif::pac::ArcEntry> entries;
+        int effects = 0, parsed = 0;
+        sif::efx::Effect shower;
+        Check(vfs.List("effect/ef.pac", entries), "effect/ef.pac lists");
+        for (const sif::pac::ArcEntry& e : entries) {
+            const std::string name = e.name.substr(0, e.name.find(".efxa"));
+            std::vector<uint8_t> file;
+            sif::efx::Effect fx;
+            if (!vfs.Read("effect/ef.pac/" + e.name + "/" + name, file)) continue;
+            ++effects;
+            if (sif::efx::Parse(file, fx, &error)) ++parsed;
+            if (name == "ef_032_flowershower") shower = fx;
+        }
+        Check(effects > 300 && parsed == effects, "efx: " + std::to_string(parsed) + " of " + std::to_string(effects) + " parse");
+        const sif::efx::Emitter* fs = shower.emitters.empty() ? nullptr : &shower.emitters[0];
+        Check(fs && fs->name == "FlowerShower" && fs->shape == 3 && fs->box[0] == 15 && fs->count.value == 10 &&
+                  fs->interval.value == 1 && fs->life.value == 200 && fs->life.percent && fs->speed.value == 0.5f &&
+                  shower.textures.size() == 1 && shower.textures[0] == "ef_00_sakura_mono" && fs->columns == 8 &&
+                  fs->sheet_mode == 2 && fs->sheet_fps == 30 && fs->flip[0] == 2 && fs->Find(0x000) &&
+                  std::abs(fs->Find(0x000)->At(0) - 3.5f) < 1e-4f && std::abs(fs->Find(0x000)->At(0.5f) - 1.75f) < 1e-4f,
+              "efx: ef_032_flowershower's emitter");
+    }
     // M23 T2: the whole 0x31 key: 0340 slot 1's eye (0.02, 1.15, 1.45), offset (0.02, 0.07, 0), a 16 degree lens
     FocusKeys fkeys;
     Check(LoadFaceTimeline(vfs, 340, f340, &error, nullptr, nullptr, nullptr, nullptr, &fkeys) && fkeys[1].frame == 6895 &&
@@ -525,7 +553,31 @@ static void Real(const char* root) {
     Check(blink.ClipFrame() < 0 && blink.timer == 0, "off removes the blink and resets the timer");
 }
 
+// M23 T4: the effect player: 10 per 1 + 1 frames = 5 a frame; life 30 frames; a 2 x 2 sheet looping at 60 fps
+static void Effects() {
+    using namespace sif;
+    efx::Effect fx;
+    efx::Emitter e;
+    e.shape = 3, e.box = {2, 2, 2};
+    e.count.value = 10, e.interval.value = 1, e.life.value = 30, e.speed.value = 60;  // 1 metre per frame
+    e.columns = 2, e.rows = 2, e.sheet_mode = 2, e.sheet_fps = 60;
+    fx.emitters.push_back(e);
+    live::EffectPlayer player;
+    player.Start(&fx, 1);
+    for (int f = 0; f < 10; ++f) player.Step(1, 0.5f, true);
+    const size_t at10 = player.Particles().size();
+    bool inside = true;
+    for (const live::Particle& p : player.Particles()) inside &= std::abs(p.pos[0]) <= 1 && std::abs(p.pos[2]) <= 1;
+    Check(at10 == 50 && inside, "effect: 5 a frame for 10 frames, inside the box (" + std::to_string(at10) + ")");
+    for (int f = 0; f < 40; ++f) player.Step(1, 0.5f, f < 5);
+    Check(player.Particles().empty() && player.Done(), "effect: particles die at 30 frames once emitting stops");
+    live::Particle p;
+    p.age = 3;
+    Check(live::EffectPlayer::Cell(e, p) == 3 && (p.age = 5, live::EffectPlayer::Cell(e, p)) == 1, "effect: sheet loop at 60 fps");
+}
+
 int main(int argc, char** argv) {
+    Effects();
     Synthetic();
     Groups();
     Skills();

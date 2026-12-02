@@ -1,0 +1,30 @@
+# M23 T4: Honoka's Judge Support (11000, timed) with her Special Effect Shower (13020) set: at the live's start the
+# Shower's pool (s_skillEffectShower rows for her group and her) gives the timed skill effect 121 (ef_121_mikoflower_down),
+# which plays at her position while the skill lasts
+#! seed skill_effect
+#! args --autoplay
+timeout 200s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live 30s
+wait 25s
+expect log live: skill effect 121 on member 1 until
+wait 2s
+shot skill_effect
+key esc
+expect screen select 30s
+expect nolog error
