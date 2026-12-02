@@ -294,10 +294,10 @@ struct Playfield {
         Draw(r, blue ? note_ring_blue : note_ring, atlas, x, y, size, {1, 1, 1, alpha});
         DrawIcons(r, lane, x, y, size / kCell, true);
     }
-    // ui_ingame_combo_num (840 x 200): digits 0-9 in 84 x 100 cells on the top row, the "COMBO" label below
-    // (measured from the alpha: about (0, 136)-(184, 196))
+    // ui_ingame_combo_num (840 x 200): digits 0-9 in 84 x 100 cells on the top row; the "COMBO" label is the 256 x 100
+    // cell at (0, 100) (FUN_0026BA50's sprites, 0x5FBC90 / 0x5FBCC0)
     static constexpr float kComboW = 840, kComboH = 200, kDigitW = 84, kDigitH = 100;
-    static constexpr float kLabelW = 184, kLabelY0 = 136, kLabelY1 = 196;
+    static constexpr float kLabelW = 256, kLabelY0 = 100, kLabelY1 = 200;
     bool LoadCombo(Renderer& r, const Vfs& vfs) {
         if (!LoadTexture(r, vfs, "ui/ui_ingame.pac/texture.pac/ui_ingame_combo_num", combo_tex)) return false;
         for (int d = 0; d < 10; ++d) {
@@ -460,22 +460,18 @@ struct Playfield {
             r.DrawUiMesh(swap ? completion_half[size_t(text_half)] : corner, swap ? &completion : &t->second, to_clip * place, {c.mul[0], c.mul[1], c.mul[2], c.mul[3]}, {0, 0}, 1e9f, c.add);
         }
     }
-    // The combo as the game lays it out (shadPS4 frames, analysis/202611072212-gameplay-feedback/): digits at 1:1, 80 px
-    // apart, centred on `y`; the "COMBO" label to their right, 13 px after them, 13 px lower; the whole line centred on
-    // `x`; shown from the first note. `alpha`: the user's 40% (the game looks about 50%)
-    static constexpr float kDigitAdvance = 80, kLabelGap = 13, kLabelDrop = 13;
-    // `scale`: the pop on a new count (ComboPop), the whole line scaled about (x, y)
+    // The combo as the game lays it out (ComponentCombo's node, FUN_0026BA50 / FUN_0026B800; shadPS4 M20 run B3): the
+    // node's origin at (x, y) = (960, 720); up to 4 digits (9999 at most, no leading zeros) right-aligned to the origin,
+    // cell centres at -42, -126 …; the label's cell from the origin rightwards; all centred on y. `scale`: the pop
+    // (ComboPop), about the origin. `alpha`: the user's 40% (the game looks about 50%)
     void DrawCombo(Renderer& r, int combo, float x, float y, float alpha, float scale = 1) const {
         if (!combo_tex.width || combo < 1) return;
-        const std::string text = std::to_string(combo);
-        const float digits_w = kDigitAdvance * float(text.size());
-        float left = x - (digits_w + kLabelGap + kLabelW) / 2 * scale;
+        const std::string text = std::to_string(std::min(combo, 9999));
         for (size_t i = 0; i < text.size(); ++i) {
-            Draw(r, digits[size_t(text[i] - '0')], combo_tex, left + kDigitAdvance * (float(i) + 0.5f) * scale, y,
-                 kDigitW * scale, kDigitH * scale, {1, 1, 1, alpha});
+            const float cx = -kDigitW / 2 - kDigitW * float(text.size() - 1 - i);
+            Draw(r, digits[size_t(text[i] - '0')], combo_tex, x + cx * scale, y, kDigitW * scale, kDigitH * scale, {1, 1, 1, alpha});
         }
-        Draw(r, combo_label, combo_tex, left + (digits_w + kLabelGap + kLabelW / 2) * scale, y + kLabelDrop * scale,
-             kLabelW * scale, (kLabelY1 - kLabelY0) * scale, {1, 1, 1, alpha});
+        Draw(r, combo_label, combo_tex, x + kLabelW / 2 * scale, y, kLabelW * scale, (kLabelY1 - kLabelY0) * scale, {1, 1, 1, alpha});
     }
     // ComponentCombo (vtable 0xC0CE48; FUN_0026B760 on a count change, FUN_0026B600 each frame): the combo node's scale
     // tweens 1.5 -> 1 over 12 frames, eased by FUN_00023AE0 type 6 (in-out quad)
@@ -1929,7 +1925,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 field.Draw(renderer, unit_quad, field.center_mic, field.center[0], field.center[1], field.center_size * 0.55f, {1, 1, 1, 1});
                 if (judge.combo > combo_seen) combo_grew_ms = now;
                 combo_seen = judge.combo;
-                field.DrawCombo(renderer, judge.combo, 960, 722, 0.4f, Playfield::ComboPop(now - combo_grew_ms));
+                field.DrawCombo(renderer, judge.combo, 960, 720, 0.4f, Playfield::ComboPop(now - combo_grew_ms));
                 // each lane's latest judgement at its own ring: the animation's canvas centre (its ring bursts' centre)
                 // on the ring centre, so the text arches over the ring as in the game
                 for (int l = 0; l < kLanes; ++l) {
