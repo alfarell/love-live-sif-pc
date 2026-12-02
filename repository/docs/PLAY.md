@@ -73,7 +73,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
   - tasks give skill cards too;
   - Prepare for the Live Show → Skill Card Selection sets up to three of the played member's cards (Space sets a card, Page Down removes one);
   - Collection → Skill Card shows every member's cards (L1/R1 change the member, Tab the group);
-  - in a live, a set card fires on its phase's skill note (the first Rhythm Icon of the phase): its name shows beside the microphone at the top for the skill's time and your member calls out. Judge Support and Judge Plus help the timing, Combo Support keeps the combo on a Good, Long Notes Support finishes holds, Finale Support collects missed icons, Member Focus turns the camera to your member; material and drop skills act after the live.
+  - in a live, a set card fires on its phase's skill note (the first Rhythm Icon of the phase): its name shows beside the microphone at the top for the skill's time and your member calls out. Judge Support and Judge Plus help the timing, Combo Support keeps the combo on a Good, Long Notes Support finishes holds, Finale Support collects missed icons, Member Focus turns the camera to your member, Shoutout has her call out one of her lines on the screen before the song; material and drop skills act after the live.
 - **Costumes:**
   - every finished live gives materials (more at higher ranks; a costume made for the song's materials helps);
   - Costumes → Costume Materials lists them;
@@ -109,7 +109,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
 - **Online features:** rankings, the add-on store and its trial movies, network events. There will be no purchasing.
 - **Not built yet:**
   - received profile cards (online), the enlarged member card;
-  - the 3D skill effects (and Special Effect Shower / Frame), Shoutout's calls; Member Focus and Finale Focus use the View Live Show Member camera, not the game's own framing; Finale Focus by L1 in View Live Show and from an HR card;
+  - the 3D skill effects (and Special Effect Shower / Frame); Member Focus and Finale Focus use the View Live Show Member camera, not the game's own framing; Finale Focus by L1 in View Live Show and from an HR card;
   - online events and rankings; the Friendship emblems on other players' cards;
   - the members' talking face (smiling closed eyes; the mouth moves); in lives, the mouth's exact size and whether part 1 is the whole group (blinks come at a fixed pace); the loading splash's "Loading" text, and the splash after the first start's member choice;
   - the costume curtain; the live screen's tutorial picture;

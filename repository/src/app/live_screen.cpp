@@ -477,9 +477,14 @@ struct Playfield {
         Draw(r, combo_label, combo_tex, left + (digits_w + kLabelGap + kLabelW / 2) * scale, y + kLabelDrop * scale,
              kLabelW * scale, (kLabelY1 - kLabelY0) * scale, {1, 1, 1, alpha});
     }
-    // shortcut: read from shadPS4 pictures at 25 / s (analysis 202611282200): a new count starts about 1.3x and settles in
-    // about 170 ms; the curve is linear here, not traced in the eboot
-    static float ComboPop(double since_ms) { return since_ms < 0 || since_ms >= 170 ? 1.0f : float(1.3 - 0.3 * since_ms / 170); }
+    // ComponentCombo (vtable 0xC0CE48; FUN_0026B760 on a count change, FUN_0026B600 each frame): the combo node's scale
+    // tweens 1.5 -> 1 over 12 frames, eased by FUN_00023AE0 type 6 (in-out quad)
+    static float ComboPop(double since_ms) {
+        const double t = since_ms * 60 / 1000 / 12;
+        if (t < 0 || t >= 1) return 1.0f;
+        const double e = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) * (2 - 2 * t) / 2;
+        return float(1.5 - 0.5 * e);
+    }
     void Release(Renderer& r) {
         for (Texture* t : {&atlas, &mark, &center_gauge, &center_mic, &combo_tex, &connect, &connect_finale}) r.Release(*t);
         for (GpuMesh& m : band) r.Release(m);

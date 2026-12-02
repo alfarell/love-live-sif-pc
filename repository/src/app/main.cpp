@@ -728,6 +728,12 @@ int main(int argc, char** argv) {
                             intro.skills[size_t(k)] = slots[size_t(k)];
                             intro.levels[size_t(k)] = slots[size_t(k)] ? sif::card::Level(card_data, save, slots[size_t(k)]) : 0;
                         }
+                        // Shoutout's amount (FUN_000AF8A0): the slot values of kinds 16 and 19 (19's alternative amount)
+                        intro.shoutout = sif::card::SkillSum(card_data, save, member, sif::card::kShoutout);
+                        for (int id : slots) {
+                            const sif::card::SkillCard* c = id ? sif::card::FindSkill(card_data, id) : nullptr;
+                            if (c && c->kind == 19) intro.shoutout += c->At(sif::card::Level(card_data, save, id)).amount_alt;
+                        }
                     }
                     const sif::Nameplate intro_plate = MakeNameplate(missions, accolades, badges, save, save.mode);
                     intro.plate = &intro_plate;
@@ -743,8 +749,8 @@ int main(int argc, char** argv) {
                             if (picks[size_t(k)] >= 0) intro.support[size_t(k)] = &profile_data.presets[size_t(picks[size_t(k)])];
                         }
                     }
-                    intro.messages = &messages, intro.language = language, intro.lang = lang;
-                    open = sif::RunLiveIntro(window, renderer, vfs, intro, options.frames);
+                    intro.messages = &messages, intro.language = language, intro.lang = lang, intro.member = member;
+                    open = sif::RunLiveIntro(window, renderer, audio, vfs, intro, options.frames);
                     if (!open) break;
                     loading.Show(renderer);
                 }

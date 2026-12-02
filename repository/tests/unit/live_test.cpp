@@ -11,6 +11,7 @@
 #include "game/live/face.h"
 #include "game/live/judge.h"
 #include "game/live/song.h"
+#include "engine/formats/blbn.h"
 #include "engine/formats/efx.h"
 #include "engine/fs/vfs.h"
 #include "engine/platform/os.h"
@@ -576,12 +577,29 @@ static void Effects() {
     Check(live::EffectPlayer::Cell(e, p) == 3 && (p.age = 5, live::EffectPlayer::Cell(e, p)) == 1, "effect: sheet loop at 60 fps");
 }
 
+// Shoutout's call (M23 T5): only the first `amount` ids of the member's row can play
+static void Shoutout(const char* root) {
+    using namespace sif;
+    Vfs vfs;
+    std::vector<uint8_t> file;
+    std::vector<blbn::Symbol> symbols;
+    Check(vfs.Mount(os::PathFromUtf8(root)) && vfs.Read("common/common.pac/live_common.pac/live_params.bin", file) &&
+              blbn::Parse(file, symbols), "shoutout: live_params.bin");
+    const blbn::Symbol* t = blbn::Find(symbols, "s_skillVoiceCues");
+    Check(t && t->data.size() >= 20 * 30 * 4, "shoutout: s_skillVoiceCues has 20 rows of 30");
+    if (!t) return;
+    Check(live::ShoutoutCue(t->data, 1, 1, 0.99f) == 10020, "shoutout: Honoka, amount 1 -> her first line 10020");
+    Check(live::ShoutoutCue(t->data, 1, 2, 0.5f) == 10035, "shoutout: amount 2, r 0.5 -> her second line 10035");
+    Check(live::ShoutoutCue(t->data, 11, 1, 0) / 10000 == 4, "shoutout: Chika's row holds her lines (4xxxx)");
+    Check(live::ShoutoutCue(t->data, 1, 0, 0.5f) == 0 && live::ShoutoutCue(t->data, 10, 5, 0.5f) == 0, "shoutout: none without amount or row");
+}
+
 int main(int argc, char** argv) {
     Effects();
     Synthetic();
     Groups();
     Skills();
-    if (argc > 1) Real(argv[1]);
+    if (argc > 1) Real(argv[1]), Shoutout(argv[1]);
     std::printf("%s\n", failures ? "live_test FAILED" : "live_test ok");
     return failures ? 1 : 0;
 }

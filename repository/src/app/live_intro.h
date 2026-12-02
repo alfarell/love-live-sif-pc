@@ -12,6 +12,7 @@ struct SDL_Window;
 
 namespace sif {
 
+class AudioOutput;
 class Renderer;
 class Vfs;
 class Messages;
@@ -28,10 +29,14 @@ struct LiveIntro {
     const Messages* messages = nullptr;
     int language = 1;
     std::string lang;
+    int member = 0;    // the played member
+    int shoutout = 0;  // her Shoutout amount (live::ShoutoutCue); 0 = no call
 };
 
-// Shown for kLiveIntroMs, or until Enter or Space; false if the window was closed.
+// Shown for kLiveIntroMs, or until Enter or Space, and while Shoutout's call plays (the game waits for it, state 10);
+// false if the window was closed.
 constexpr double kLiveIntroMs = 4000;
-bool RunLiveIntro(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const LiveIntro& intro, long max_frames);
+bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vfs& vfs, const LiveIntro& intro,
+                  long max_frames);
 
 }

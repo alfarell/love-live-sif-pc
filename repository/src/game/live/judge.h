@@ -153,4 +153,11 @@ private:
     std::vector<SkillEvent> skill_log_;
 };
 
+// Shoutout's call (startVoiceCall, kind 16; eboot FUN_000B1840 from the live intro FUN_00271C30 state 9): one line from
+// the played member's row of live_params.bin s_skillVoiceCues (30 cue ids per row, rows by FUN_0001E5A0: µ's 1-9 ->
+// 0-8, Aqours 11-19 -> 9-17, Saint Snow 21-22 -> 18-19), at index r x min(amount, the row's ids > 0), so only the
+// first `amount` lines can play. `amount`: the set kind-16 and kind-19 skills' slot values summed (FUN_000AF8A0).
+// `r` in [0, 1). 0 = no call.
+int ShoutoutCue(std::span<const uint8_t> voice_cues, int member, int amount, float r);
+
 }

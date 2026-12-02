@@ -10,17 +10,52 @@
 #include "app/input.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
+#include "engine/audio/audio_output.h"
+#include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
+#include "engine/formats/blbn.h"
 #include "engine/formats/jpeg.h"
 #include "engine/fs/vfs.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
+#include "game/live/face.h"
+#include "game/live/judge.h"
 #include "game/profile/profile.h"
 #include "game/text/messages.h"
 
 namespace sif {
 
-bool RunLiveIntro(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const LiveIntro& in, long max_frames) {
+namespace {
+
+// Shoutout's call (live::ShoutoutCue), played as a voice. shortcut: the game draws from its one shared generator
+// (0xE03A68, also the blinks and more), the port from its own, so the line differs from the game's. shortcut: it plays as the intro opens; the game plays it once the skill panel's animation is done (state 9), and
+// only if node +0x158 is shown (not identified)
+bool PlayShoutout(AudioOutput& audio, const Vfs& vfs, const LiveIntro& in) {
+    static live::Xorshift128 random;
+    if (in.shoutout <= 0) return false;
+    std::vector<uint8_t> file;
+    std::vector<blbn::Symbol> symbols;
+    std::string error;
+    const blbn::Symbol* t = nullptr;
+    if (vfs.Read("common/common.pac/live_common.pac/live_params.bin", file, &error) && blbn::Parse(file, symbols, &error)) {
+        t = blbn::Find(symbols, "s_skillVoiceCues");
+    }
+    const int id = t ? live::ShoutoutCue(t->data, in.member, in.shoutout, random.Next()) : 0;
+    cri::CueSheet voice;
+    cri::Pcm pcm;
+    if (!id || !cri::LoadCueSheet(vfs, "voice", voice, &error) || !cri::LoadCue(vfs, voice, voice.CueNameById(id), pcm, &error)) {
+        LogWarn("live intro: shoutout {}: {}", id, error.empty() ? "no call" : error);
+        return false;
+    }
+    LogInfo("live intro: shoutout {} ({})", voice.CueNameById(id), id);
+    audio.Play(std::move(pcm));
+    return true;
+}
+
+}
+
+bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vfs& vfs, const LiveIntro& in,
+                  long max_frames) {
     route::SetScreen("live_intro");
     UiText text;
     std::string error;
@@ -100,6 +135,7 @@ bool RunLiveIntro(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
     LogInfo("live intro: '{}', member card {}, skills {} {} {}, support {} and {}", in.song, in.member_card, in.skills[0],
             in.skills[1], in.skills[2], in.support[0] ? in.support[0]->player[1] : "-",
             in.support[1] ? in.support[1]->player[1] : "-");
+    const bool calling = PlayShoutout(audio, vfs, in);
     bool open = true;
     ScreenFade fade;
     const uint64_t start = SDL_GetTicksNS();
@@ -114,7 +150,7 @@ bool RunLiveIntro(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
             }
         }
         const uint64_t now = SDL_GetTicksNS();
-        if (!fade.leaving && double(now - start) / 1e6 > kLiveIntroMs) fade.Leave(ui);
+        if (!fade.leaving && double(now - start) / 1e6 > kLiveIntroMs && !(calling && audio.Playing())) fade.Leave(ui);
         ui.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;

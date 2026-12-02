@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "game/card/card.h"
 
@@ -284,6 +285,24 @@ bool Judge::Finished() const {
         if (s != State::Done) return false;
     }
     return true;
+}
+
+int ShoutoutCue(std::span<const uint8_t> voice_cues, int member, int amount, float r) {
+    static constexpr int kRow[23] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, -1, 9, 10, 11, 12, 13, 14, 15, 16, 17, -1, 18, 19};
+    constexpr size_t kCalls = 30;
+    if (amount <= 0 || member < 0 || member >= 23 || kRow[member] < 0) return 0;
+    const size_t row = size_t(kRow[member]) * kCalls * 4;
+    if (row + kCalls * 4 > voice_cues.size()) return 0;
+    const auto cue = [&](size_t k) {
+        int32_t v;
+        std::memcpy(&v, voice_cues.data() + row + 4 * k, 4);
+        return v;
+    };
+    int valid = 0;
+    for (size_t k = 0; k < kCalls; ++k) valid += cue(k) > 0;
+    const int n = std::min(amount, valid);
+    const int id = cue(size_t(int(r * float(n))));
+    return id > 0 ? id : 0;
 }
 
 }

@@ -1,0 +1,27 @@
+# M23 T5: Honoka's Shoutout (13005, Lv 1, amount 2) set: the live intro plays one of the first 2 lines of her
+# s_skillVoiceCues row (10020, 10035) and stays up until the line ends (FUN_000B1840, FUN_00271C30 states 9-10).
+# The port's own generator starts at the game's seeds, so its first pick (r 0.44 x 2) is the first line
+#! seed shoutout
+timeout 90s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live_intro 30s
+expect log live intro: shoutout vo_ac_001_020 (10020)
+expect screen live 30s
+key esc
+expect screen select 30s
+expect nolog error
