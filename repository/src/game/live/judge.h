@@ -73,6 +73,7 @@ struct Skill {
     int kind = -1;           // card::Kind: 0 Judge Plus, 1 Combo Support, 13 Judge Support, 14 Finale Support, ...
     double duration_ms = 0;  // level row seconds x 1000; 0 = untimed
     int amount = 0;          // untimed: Finale Support icons, Starting Combo Support combo breaks
+    int icon = 0;            // card::SkillCard::icon, the skill note's icon
 };
 // A skill taking effect: a timed one fired by its note (until = hit + duration), or one use of an untimed one.
 struct SkillEvent {

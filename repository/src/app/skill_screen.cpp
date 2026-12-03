@@ -96,7 +96,8 @@ std::vector<live::Skill> LiveSkills(const SkillSetup& setup) {
         if (!c) continue;
         const card::LevelRow& row = c->At(card::Level(*setup.cards, *setup.save, c->id));
         // the level's seconds x 1000 (eboot 0x5E89EC); the played member's cards count in full (no support share)
-        out.push_back({k, c->id, c->kind, row.seconds > 0 ? double(row.seconds) * 1000.0 : 0.0, row.amount});
+        out.push_back({k, c->id, c->kind, row.seconds > 0 ? double(row.seconds) * 1000.0 : 0.0, row.amount,
+                       c->icon});
     }
     return out;
 }

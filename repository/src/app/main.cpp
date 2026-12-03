@@ -704,13 +704,12 @@ int main(int argc, char** argv) {
                     std::snprintf(folder, sizeof(folder), save.special.contains(member) ? "d%03d_v1" : "d%03d", dress);
                     options.live_options.wear[member] = folder;
                 }
-                const auto played = options.live_options.wear.find(sif::save::Current(save));
                 // Finale Focus needs the live's member card to be HR (eboot 0x8EB0E); a special colour still uses the R
                 // card (F3 part B), and how a live gets the HR card is unknown, so only the debug switch enables it, as
                 // the game's own debug flag does (0xE0E4F0 + 0x64)
                 options.live_options.played = view_mode ? 0 : sif::save::Current(save);
-                options.live_options.focus_member =
-                    options.finale_focus && played != options.live_options.wear.end() ? played->first : 0;
+                // (the played member whatever her costume; until M23's check it needed her saved costume to be the live's)
+                options.live_options.focus_member = options.finale_focus ? sif::save::Current(save) : 0;
                 options.live_options.skills = view_mode ? std::vector<sif::live::Skill>{} : sif::LiveSkills(skills);
                 options.live_options.view = view_mode;  // a viewed live is not judged: no records, drops or result
                 if (!view_mode) {  // the intro before a played live: the player's panel and the two NPC support cards

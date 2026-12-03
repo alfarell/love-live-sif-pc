@@ -53,6 +53,8 @@ expect log live 0010/11
 wait 2s
 key pageup
 expect log live view: finale focus on
+wait 500ms
+shot mv_finale_on
 wait 125s
 expect log live: finale focus: member 1
 wait 1s

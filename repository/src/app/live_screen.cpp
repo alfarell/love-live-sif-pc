@@ -94,6 +94,9 @@ struct Playfield {
     std::array<GpuMesh, 2> bracket;  // simultaneous-note brackets: orange (3, 3), blue (4, 3)
     GpuMesh finale_disc;  // the finale note's yellow disc: star (0, 1), anchor (1, 1) or snowman (2, 1) by group
     GpuMesh icon_mark;  // the Finale Rhythm Icon on a note: two stars (3, 2), anchors (4, 2) or snowmen (0, 3) by group
+    // a timed skill's note: its icon at the cell's top left with a glow arc, cells (0-2, 4) by card::SkillCard::icon
+    // (microphone, face, dress). shortcut: row 5 holds the same three, its use is not traced
+    std::array<GpuMesh, 3> skill_mark;
     // button icons per PadButton: rows 1-3 of the mark atlas, and the smaller shoulder icons of row 4 (used on notes;
     // Hypothesis: row 3 on indicators, row 4 on notes, from their sizes on screen)
     std::array<GpuMesh, size_t(PadButton::Count)> icon, note_icon;
@@ -376,7 +379,8 @@ struct Playfield {
                  Cell(r, 1, 0, note_ring) && Cell(r, 2, 0, note_fill) && LoadGauge(r) &&
                  LoadTexture(r, vfs, "ui/ui_ingame.pac/texture.pac/ui_ingame_longnote_circle_01", hold_glow) &&
                  Cell(r, 3, 3, bracket[0]) && Cell(r, 4, 3, bracket[1]) &&
-                 Cell(r, group == 2 ? 0 : 3 + group, group == 2 ? 3 : 2, icon_mark) && Cell(r, group, 1, finale_disc);
+                 Cell(r, group == 2 ? 0 : 3 + group, group == 2 ? 3 : 2, icon_mark) && Cell(r, group, 1, finale_disc) &&
+                 Cell(r, 0, 4, skill_mark[0]) && Cell(r, 1, 4, skill_mark[1]) && Cell(r, 2, 4, skill_mark[2]);
         if (!loaded) LogWarn("live: game play field not loaded; drawing the placeholder lanes");
         if (loaded && !LoadCombo(r, vfs)) LogWarn("live: combo digits not loaded");
         if (loaded && !LoadJudgeTexts(r, vfs)) LogWarn("live: judgement texts not loaded");
@@ -490,7 +494,7 @@ struct Playfield {
         for (GpuMesh* m : {&indicator_blue, &note_ring_blue, &note_fill_blue}) r.Release(*m);
         r.Release(completion);
         for (GpuMesh& m : completion_half) r.Release(m);
-        for (GpuMesh* m : {&indicator, &note_ring, &note_fill, &combo_label, &gauge_fan, &bracket[0], &bracket[1], &icon_mark, &finale_disc, &end_cap[0], &end_cap[1]}) r.Release(*m);
+        for (GpuMesh* m : {&indicator, &note_ring, &note_fill, &combo_label, &gauge_fan, &bracket[0], &bracket[1], &icon_mark, &finale_disc, &end_cap[0], &end_cap[1], &skill_mark[0], &skill_mark[1], &skill_mark[2]}) r.Release(*m);
         for (GpuMesh& m : icon) r.Release(m);
         for (GpuMesh& m : note_icon) r.Release(m);
         r.Release(hold_glow);
@@ -1353,15 +1357,21 @@ struct SkillEffects {
     }
 };
 
-void ApplyLiveViewHud(UiScreen& hud, int mode, int photos, const std::vector<int>& members = {}, int focus = 0) {
+// `finale`: the MV camera's "L1 Launch Finale Focus" box, -1 hidden (no HR card), 0 OFF, 1 ON
+void ApplyLiveViewHud(UiScreen& hud, int mode, int photos, const std::vector<int>& members = {}, int focus = 0,
+                      int finale = -1) {
     const std::string bar = kLiveViewHud + "/uip0010_CameraModeInfo00";
     static constexpr const char* kNodes[3] = {"cam_mv", "cam_member", "cam_view"};
     for (int m = 0; m < 3; ++m) {
         hud.HideNode(bar, std::string(kNodes[m]) + "_on", m != mode);
         hud.HideNode(bar, std::string(kNodes[m]) + "_off", m == mode);
     }
-    // the MV help (L1 "Launch Finale Focus") was not shown in the game's MV mode (shad2/v03); Finale Focus is not built
-    hud.HideInstance(kLiveViewHud + "/uip0011_MvCameraInfo00", true);
+    // the MV camera's box (uip0011: "L1 Launch Finale Focus ON / OFF", "MV Camera"), only with the member's HR card
+    // (shadPS4 shad2/v03 had none; the user's PS4 pictures of 2026-12-03 show it in MV mode only)
+    const std::string mv = kLiveViewHud + "/uip0011_MvCameraInfo00";
+    hud.HideInstance(mv, mode != 0 || finale < 0);
+    hud.HideNode(mv, "mvc_finale_on", finale != 1);
+    hud.HideNode(mv, "mvc_finale_off", finale == 1);
     hud.HideInstance(kLiveViewHud + "/uip0012_MembCameraInfo00", mode != 1);
     hud.HideInstance(kLiveViewHud + "/uip0013_ViewCameraInfo00", mode != 2);
     hud.HideInstance(kLiveViewHud + "/uip0017_CharaOrder00", mode != 1);
@@ -1386,6 +1396,13 @@ void ApplyLiveViewHud(UiScreen& hud, int mode, int photos, const std::vector<int
     for (int k = 0; k < 5; ++k) {
         hud.HideNode(kLiveViewHud + "/uip0016_ScreenShot00", "screen_shot0" + std::to_string(k), k >= photos);
     }
+}
+// The set skill whose skill note this is (Note::skill = its slot), or null
+const live::Skill* SkillOfSlot(const std::vector<live::Skill>& skills, int slot) {
+    for (const live::Skill& s : skills) {
+        if (slot >= 0 && s.slot == slot) return &s;
+    }
+    return nullptr;
 }
 constexpr int kSkillBanners = 4;
 constexpr double kUseBannerMs = 2000;  // shortcut: an untimed skill's use shows this long; the game's time is not traced
@@ -1463,7 +1480,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     // judgement sound function (0xB06C0) reads them from its table at 0x5E8BA0 (analysis 202611082306). Mixed in the
     // music's format so they can be summed onto it
     std::array<std::array<cri::Pcm, kGrades>, 2> hit_sound;  // [finale][grade]
-    cri::Pcm focus_sound;  // Finale Focus: sys cue 0x52A0 (eboot 0xB1B80, called by the launch 0xC2F60)
+    cri::Pcm focus_sound;  // Finale Focus: sys cue 0x52A0 ラストカットフォーカス発動 (eboot 0xB1B80, from the launch 0xC2F60)
+    if (opt.focus_member) LogInfo("live: finale focus armed for member {}", opt.focus_member);
     {
         cri::CueSheet sys;
         int loaded = 0;
@@ -1564,7 +1582,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                 }
             }
         }
-        if (opt.view) ApplyLiveViewHud(hud, 0, 0);
+        if (opt.view) ApplyLiveViewHud(hud, 0, 0, {}, 0, opt.focus_member ? 0 : -1);
         if (medley_title) {
             // the band's title and credits are one picture per song (1600 x 48): ui/ui_medley_title(_<lang>).pac
             // medley_title_T_<song>; the language packages hold only the titles that differ (en: 125 of 1000)
@@ -1673,8 +1691,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                     rig.mode = (rig.mode + 1) % 3;
                     LogInfo("live view: camera mode {}", kCameraModeNames[rig.mode]);
                 } else if (e.key.scancode == SDL_SCANCODE_PAGEUP && rig.mode == 0 && opt.focus_member) {
-                    // L1 in the MV camera, only with the member's HR card (0x9DEBB): toggles Finale Focus's launch.
-                    // shortcut: the HUD's mvc_finale_on / mvc_finale_off label is not switched
+                    // L1 in the MV camera, only with the member's HR card (0x9DEBB): toggles Finale Focus's launch
                     view_finale = !view_finale;
                     LogInfo("live view: finale focus {}", view_finale ? "on" : "off");
                 } else if (e.key.scancode == SDL_SCANCODE_P && !take_photo && photos.size() < 5) {
@@ -1687,7 +1704,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                     rig.member = (rig.member + (e.key.scancode == SDL_SCANCODE_PERIOD ? 1 : n - 1)) % n;
                     LogInfo("live view: member camera on member {}", dancing.empty() ? 0 : dancing[size_t(rig.member)]);
                 }
-                if (has_hud) ApplyLiveViewHud(hud, rig.mode, int(photos.size()), dancing, rig.member);
+                if (has_hud) ApplyLiveViewHud(hud, rig.mode, int(photos.size()), dancing, rig.member, opt.focus_member ? int(view_finale) : -1);
             } else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat && !opt.autoplay) {
                 const int lane = LaneOf(e.key.scancode);
                 if (lane < 0) continue;
@@ -1906,6 +1923,10 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                     // a simultaneous note wears the brackets, orange and blue by turns per group; a held one keeps them
                     // on its ring (the user's "vertical line"), drawn kBracketScale x the note
                     if (n.icon) field.Draw(renderer, field.icon_mark, field.atlas, x, y, size, {1, 1, 1, 1});
+                    // a timed skill's note wears its icon (the game gives untimed skills no skill note, 0xAE3F0)
+                    if (const live::Skill* s = SkillOfSlot(judge.Skills(), n.skill); s && s->duration_ms > 0) {
+                        field.Draw(renderer, field.skill_mark[size_t(std::clamp(s->icon, 0, 2))], field.atlas, x, y, size, {1, 1, 1, 1});
+                    }
                     if (n.group >= 0) {
                         field.Draw(renderer, field.bracket[size_t(n.group % 2)], field.atlas, x, y,
                                    size * Playfield::kBracketScale, {1, 1, 1, 1});
@@ -2009,7 +2030,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
                         kCameraModeNames[rig.mode]);
                 shot.camera_member = rig.mode == 1 && size_t(rig.member) < dancing.size() ? dancing[size_t(rig.member)] : 0;
                 photos.push_back(std::move(shot));
-                if (has_hud) ApplyLiveViewHud(hud, rig.mode, int(photos.size()), dancing, rig.member);
+                if (has_hud) ApplyLiveViewHud(hud, rig.mode, int(photos.size()), dancing, rig.member, opt.focus_member ? int(view_finale) : -1);
             }
             take_photo = false;
             const double cpu_ms = double(SDL_GetTicksNS() - draw_start) / 1e6;  // CPU cost of one frame, without the vsync wait

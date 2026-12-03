@@ -93,14 +93,17 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 
 ## Live camera and effects (M23; routes `member_focus`, `live_finale_focus`, `live_view_finale`, `live_skill_effect`, `live_shoutout`)
 
-Set the cards from Prepare for the Live Show → Skill Card Selection (cards you own). Honoka's are used here: Member Focus 13008, Special Effect Shower 13020 with Judge Support 11000, Shoutout 13005. Finale Focus needs `--finale-focus` (costume 3's special colour, as in the route).
+Set the cards from Prepare for the Live Show → Skill Card Selection. A skill card works only for its own member, so play as the member whose card it is (the card id's first digits are the member: 13008 Honoka, 23005 Eli, 63008 Maki, 163008 Hanamaru). The routes use Honoka's cards: Member Focus 13008, Special Effect Shower 13020 with Judge Support 11000, and Shoutout 13005.
 
-- [ ] **Member Focus:** when it fires, the camera swings in to a close-up of your member and holds on her for the skill's seconds, then the song's camera returns. It does not snap to a fixed View Live Show camera.
-- [ ] **Finale Focus:** with all nine icons and `--finale-focus`, near the song's end a sound plays. The camera then holds a fixed shot on your member, and she looks into it. The other members keep dancing.
-- [ ] **Launch Finale Focus in View Live Show:** with `--finale-focus`, L1 (Page Up) in View Live Show logs "finale focus on", and the same shot comes at the song's end without the icons.
-- [ ] **Special Effect Shower:** with Judge Support and Special Effect Shower set, the Judge Support plate appears, and blossoms (or the effect the game picks) drift around the members while it lasts. They fade out as it ends.
-- [ ] **Shoutout:** the screen before the song plays one of your member's calls. It waits for the call to end before the live starts.
-- [ ] **Combo:** each new count starts larger (1.5×) and settles in about 0.2 s. "COMBO" stays in place while the digits grow leftward (compare 99 and 100).
+Finale Focus is off in normal play: the game gives it only to an HR member card, which the port cannot identify yet. Start the port with the developer switch instead, from `work/build/release`: `sif.exe --finale-focus`.
+
+- [x] **Member Focus:** it fires at its skill note (the first Rhythm Icon of its slot's phase, about 34 s into song 0010), not at the song's end. When it fires, the camera swings in to a close-up of your member and holds on her for the skill's seconds, then the song's camera returns. It does not snap to a fixed View Live Show camera.
+- [x] **Finale Focus:** with all nine icons and `--finale-focus` (any costume), near the song's end the activation sound plays. The camera then holds a fixed shot on your member, and she looks into it. The other members keep dancing.
+- [x] **Launch Finale Focus in View Live Show:** with `--finale-focus`, the MV camera shows the "L1 Launch Finale Focus" box at the top centre (not in Member or View). L1 (Page Up) switches it ON, and the same shot comes at the song's end without the icons.
+- [x] **Special Effect Shower:** with Judge Support and Special Effect Shower set, the Judge Support plate appears, and blossoms (or the effect the game picks) drift around the members while it lasts. They fade out as it ends.
+- [x] **Start line and Shoutout:** on the screen before the song your member first says a start line (always, with or without cards). With her Shoutout card set, one of her calls follows. The live starts after both. Shoutout has no skill note and does nothing during the song, as in the game.
+- [x] **Skill notes:** a timed skill's note has its icon at the top left: a microphone for live skills, a face for camera and effect skills, a dress for material skills.
+- [x] **Combo:** each new count starts larger (1.5×) and settles in about 0.2 s. "COMBO" stays in place while the digits grow leftward (compare 99 and 100).
 
 ## Faces from the game's code (M22; routes `live_finale_focus`, `live_mus`, `live_saintsnow`, `live_view`)
 

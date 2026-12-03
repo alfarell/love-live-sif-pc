@@ -52,6 +52,8 @@ struct SkillCard {
     int skill = 0;     // the "S-10144" number on the card
     int member = 0;    // 1-9 µ's, 11-19 Aqours, 21-22 Saint Snow
     int kind = 0;      // Kind
+    int icon = 0;      // +0x0C: the skill note's icon, 0 live skills (microphone), 1 friendship / camera / Shoutout /
+                       // effects (face), 2 materials and boosters (dress); the eboot keeps it in the slot (+0x2C)
     int max_level = 1; // +0x6C: 10, or 1 for skills that do not grow
     bool no_drop = false;  // +0x7C: task and Birthday Event cards, never in the live drop pool
     std::array<std::string, 4> name, text;  // JP, EN, CN, TW

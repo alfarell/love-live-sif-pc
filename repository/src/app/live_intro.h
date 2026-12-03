@@ -33,7 +33,8 @@ struct LiveIntro {
     int shoutout = 0;  // her Shoutout amount (live::ShoutoutCue); 0 = no call
 };
 
-// Shown for kLiveIntroMs, or until Enter or Space, and while Shoutout's call plays (the game waits for it, state 10);
+// Shown for kLiveIntroMs, or until Enter or Space, and until the member's start line and Shoutout's call have ended (the
+// game waits for each, states 1 and 10);
 // false if the window was closed.
 constexpr double kLiveIntroMs = 4000;
 bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vfs& vfs, const LiveIntro& intro,

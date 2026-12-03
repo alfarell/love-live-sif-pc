@@ -54,7 +54,7 @@ bool Load(const Vfs& vfs, Data& out, std::string* error) {
     for (size_t o = 0; o + 128 <= d.size(); o += 128) {
         SkillCard c;
         c.id = At<int32_t>(d, o), c.skill = At<int32_t>(d, o + 4), c.member = At<int32_t>(d, o + 8);
-        c.kind = At<int32_t>(d, o + 0x10);
+        c.kind = At<int32_t>(d, o + 0x10), c.icon = At<int32_t>(d, o + 0x0C);
         for (int l = 0; l < 4; ++l) {
             c.name[size_t(l)] = Str(f, At<uint64_t>(d, o + 0x18 + 8 * size_t(l)));
             c.text[size_t(l)] = Str(f, At<uint64_t>(d, o + 0x38 + 8 * size_t(l)));

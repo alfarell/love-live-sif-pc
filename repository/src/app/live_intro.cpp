@@ -21,35 +21,53 @@
 #include "game/live/face.h"
 #include "game/live/judge.h"
 #include "game/profile/profile.h"
+#include "game/talk/talk.h"
 #include "game/text/messages.h"
 
 namespace sif {
 
 namespace {
 
-// Shoutout's call (live::ShoutoutCue), played as a voice. shortcut: the game draws from its one shared generator
-// (0xE03A68, also the blinks and more), the port from its own, so the line differs from the game's. shortcut: it plays as the intro opens; the game plays it once the skill panel's animation is done (state 9), and
-// only if node +0x158 is shown (not identified)
-bool PlayShoutout(AudioOutput& audio, const Vfs& vfs, const LiveIntro& in) {
+// The intro's two voices (eboot FUN_00271C30, vtable 0xC0D488): at open (FUN_00271C00 -> FUN_000B0940) the played
+// member's start line, then (state 9, FUN_000B1840) Shoutout's call. shortcut: the game draws both from its one shared
+// generator (0xE03A68, also the blinks and more), the port from its own, so the lines differ from the game's
+live::Xorshift128& IntroRandom() {
     static live::Xorshift128 random;
-    if (in.shoutout <= 0) return false;
-    std::vector<uint8_t> file;
-    std::vector<blbn::Symbol> symbols;
+    return random;
+}
+
+// Plays voice cue `id` (logged as `what`); false if it is missing
+bool PlayVoice(AudioOutput& audio, const Vfs& vfs, int64_t id, const char* what) {
     std::string error;
-    const blbn::Symbol* t = nullptr;
-    if (vfs.Read("common/common.pac/live_common.pac/live_params.bin", file, &error) && blbn::Parse(file, symbols, &error)) {
-        t = blbn::Find(symbols, "s_skillVoiceCues");
-    }
-    const int id = t ? live::ShoutoutCue(t->data, in.member, in.shoutout, random.Next()) : 0;
     cri::CueSheet voice;
     cri::Pcm pcm;
-    if (!id || !cri::LoadCueSheet(vfs, "voice", voice, &error) || !cri::LoadCue(vfs, voice, voice.CueNameById(id), pcm, &error)) {
-        LogWarn("live intro: shoutout {}: {}", id, error.empty() ? "no call" : error);
+    if (id <= 0 || !cri::LoadCueSheet(vfs, "voice", voice, &error) || !cri::LoadCue(vfs, voice, voice.CueNameById(id), pcm, &error)) {
+        LogWarn("live intro: {} {}: {}", what, id, error.empty() ? "no line" : error);
         return false;
     }
-    LogInfo("live intro: shoutout {} ({})", voice.CueNameById(id), id);
+    LogInfo("live intro: {} {} ({})", what, voice.CueNameById(id), id);
     audio.Play(std::move(pcm));
     return true;
+}
+
+// The start line (FUN_000B0940 by the live's kind +0xA78: FUN_000B0A10 / FUN_000B1050 / FUN_000B16C0): eVoice_liveStart1-5
+// (enum 53-57) at random, cue = VoiceBase(member) + enum (FUN_0001E420). shortcut: FUN_000B0A10's other picks (a
+// song's own start line, +0x18C, and lines said with or by other members, tables 0x5E8BC8 / 0x5E8BD4) are not ported
+int64_t StartLine(int member) {
+    constexpr int kLiveStart1 = 53, kLines = 5;
+    return member ? talk::VoiceBase(member) + kLiveStart1 + int(IntroRandom().Next() * kLines) : 0;
+}
+
+// Shoutout's call (live::ShoutoutCue)
+int64_t ShoutoutLine(const Vfs& vfs, const LiveIntro& in) {
+    if (in.shoutout <= 0) return 0;
+    std::vector<uint8_t> file;
+    std::vector<blbn::Symbol> symbols;
+    const blbn::Symbol* t = nullptr;
+    if (vfs.Read("common/common.pac/live_common.pac/live_params.bin", file) && blbn::Parse(file, symbols)) {
+        t = blbn::Find(symbols, "s_skillVoiceCues");
+    }
+    return t ? live::ShoutoutCue(t->data, in.member, in.shoutout, IntroRandom().Next()) : 0;
 }
 
 }
@@ -135,7 +153,12 @@ bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, co
     LogInfo("live intro: '{}', member card {}, skills {} {} {}, support {} and {}", in.song, in.member_card, in.skills[0],
             in.skills[1], in.skills[2], in.support[0] ? in.support[0]->player[1] : "-",
             in.support[1] ? in.support[1]->player[1] : "-");
-    const bool calling = PlayShoutout(audio, vfs, in);
+    // the start line at once; Shoutout's call once it has ended and kShoutoutAfterMs passed (state 1 waits 180 frames
+    // and the line, FUN_000B1BA0; shortcut: the panel animations of states 2-8 before the call are not timed)
+    constexpr double kShoutoutAfterMs = 3000;
+    bool speaking = PlayVoice(audio, vfs, StartLine(in.member), "start line");
+    const int64_t shoutout = ShoutoutLine(vfs, in);
+    bool called = shoutout == 0;
     bool open = true;
     ScreenFade fade;
     const uint64_t start = SDL_GetTicksNS();
@@ -150,7 +173,12 @@ bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, co
             }
         }
         const uint64_t now = SDL_GetTicksNS();
-        if (!fade.leaving && double(now - start) / 1e6 > kLiveIntroMs && !(calling && audio.Playing())) fade.Leave(ui);
+        const double since = double(now - start) / 1e6;
+        if (!called && since >= kShoutoutAfterMs && !(speaking && audio.Playing())) {
+            called = true;
+            speaking = PlayVoice(audio, vfs, shoutout, "shoutout");
+        }
+        if (!fade.leaving && since > kLiveIntroMs && called && !(speaking && audio.Playing())) fade.Leave(ui);
         ui.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;

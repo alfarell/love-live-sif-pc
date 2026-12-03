@@ -1,0 +1,29 @@
+# M23 check round 2: --finale-focus arms Finale Focus for the played member whatever costume the live uses (until then
+# it needed her saved costume to be the live's, so the user's lives never launched it). Song 0010, default costume,
+# autoplay: all nine icons, the finale, and her slot's tag 0x31 key launches it
+#! seed plain
+#! args --autoplay --finale-focus
+timeout 200s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live_intro 30s
+expect screen live 30s
+expect log live: finale focus armed for member 1
+wait 125s
+expect log live: finale focus: member 1
+shot finale_focus
+expect nolog error
