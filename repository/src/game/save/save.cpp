@@ -45,6 +45,8 @@ bool Load(const std::filesystem::path& path, SaveData& out, std::string* error) 
             }
         } else if (kind == "claimed") {
             for (int id; in >> id;) out.claimed.insert(id);
+        } else if (kind == "seen") {
+            for (int id; in >> id;) out.seen.insert(id);
         } else if (kind == "own") {
             int type = 0, id = 0, count = 0;
             if (in >> type >> id >> count) {
@@ -198,6 +200,11 @@ bool Write(const std::filesystem::path& path, const SaveData& data, std::string*
         if (!data.claimed.empty()) {
             f << "claimed";
             for (int id : data.claimed) f << " " << id;
+            f << "\n";
+        }
+        if (!data.seen.empty()) {
+            f << "seen";
+            for (int id : data.seen) f << " " << id;
             f << "\n";
         }
         for (const auto& [key, count] : data.owned) f << "own " << key.first << " " << key.second << " " << count << "\n";

@@ -9,6 +9,8 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/member_popup.h"
+#include "app/navigator.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
 #include "app/top_menu.h"
@@ -38,7 +40,10 @@ constexpr std::array<const char*, kTabs> kTabLayouts = {"uil0006_missipntabOshi0
 // The tab of a condition kind: member (recommended table, 20-34), group (common, 0-19), songs (35-39), costumes (40-48)
 int TabOf(int kind) { return kind >= 40 ? 3 : kind >= 35 ? 2 : kind >= 20 ? 0 : 1; }
 
-void ApplyTabs(UiScreen& ui, int active, const std::array<int, 4>& claimable) {
+// A tab (eboot FUN_00114100, M25 T3): box 0 "Rewards" (660) and box 1 the number ready to claim, both only when there
+// are some; its NEW mark while any of its missions is not seen yet
+void ApplyTabs(UiScreen& ui, int active, const std::array<int, 4>& claimable, const std::array<bool, 4>& unseen,
+               const std::string& rewards) {
     for (int v = 0; v < kTabs; ++v) {
         const std::string layout = std::string(kRoot) + "/uil0002_MisframeLayout00/" + kTabLayouts[size_t(v)];
         ui.HideInstance(layout, v != active);
@@ -49,11 +54,10 @@ void ApplyTabs(UiScreen& ui, int active, const std::array<int, 4>& claimable) {
             ui.SetMaterialUv(tab, "M_tab_text00", 0.0f, 0.125f * float(k));
             ui.HideNode(tab, "missontab00_ON", k != active);
             ui.HideNode(tab, "missontab00_OFF", k == active);
-            // box 0: the number of rewards ready to claim; box 1 sits under it (its use is not known; both drawn showed
-            // the number twice), left empty
-            ui.SetInstanceText(tab, 0, claimable[size_t(k)] ? std::to_string(claimable[size_t(k)]) : "");
-            ui.SetInstanceText(tab, 1, "");
-            ui.HideInstance(layout + holder + "/common_uip0017_New00", true);
+            const int n = claimable[size_t(k)];
+            ui.SetInstanceText(tab, 0, n ? rewards : "");
+            ui.SetInstanceText(tab, 1, n ? std::to_string(n) : "");
+            ui.HideInstance(layout + holder + "/common_uip0017_New00", !unseen[size_t(k)]);
         }
     }
 }
@@ -66,6 +70,7 @@ std::string Holder(int i) {
 
 struct Row {
     const mission::Mission* m = nullptr;
+    int order = 0;  // the table's order: "Display by: Basic" (the eboot sorts the mission indexes, FUN_00105500)
     std::string title, text;
     mission::Progress progress;
     const mission::Award* accolade = nullptr;
@@ -121,7 +126,10 @@ void RewardPicture(Row& row, const MissionData& data, const std::string& lang, i
     }
 }
 
-void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, const std::set<int>& claimed) {
+// `seen`: missions without a NEW mark (M25 T3: the mission manager's seen set; the cursor marks them).
+// `receive`: message 659 "Receive rewards"
+void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, const std::set<int>& claimed,
+           const std::set<int>& seen, const std::string& receive) {
     for (int i : {0, 6}) ui.HideInstance(Holder(i), true);
     for (int i = 0; i < kPlates; ++i) {
         const std::string holder = Holder(kFirstPlate + i), plate = holder + "/uip0001_mission_plate00";
@@ -130,15 +138,20 @@ void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, cons
         if (r >= int(rows.size())) continue;
         const Row& row = rows[size_t(r)];
         const bool done = row.progress.Done(), taken = claimed.contains(row.m->id), focused = r == cursor;
-        // text boxes (probed): 0 title, 2 description, 3 progress, 4 reward count, 5 "press to claim"; 1, 6, 7 unused
+        // text boxes (probed): 0 title (1 a second title), 2 description, 3 progress, 4 reward count, 5 "Receive rewards",
+        // 6 on the reward picture (unused), 7 the accolade's name
         ui.SetInstanceText(plate, 0, row.title);
         ui.SetInstanceText(plate, 2, row.text);
         const int need = row.progress.need, have = std::clamp(row.progress.have, 0, need);
         // not tracked by the port yet: "-" and an empty gauge
+        // shortcut: the game reads "Progress have/need" here (t0.png); box 3 shrinks a longer text to its width, so the
+        // "Progress" label (658) is left out until the game's box for it is known
         ui.SetInstanceText(plate, 3,
                            (row.progress.have < 0 ? std::string("-") : std::to_string(have)) + "/" + std::to_string(need));
         ui.SetInstanceText(plate, 4, "x" + std::to_string(std::max(1, row.m->reward_amount)));
-        for (int b : {1, 5, 6}) ui.SetInstanceText(plate, b, "");
+        ui.SetInstanceText(plate, 1, "");
+        ui.SetInstanceText(plate, 5, done && !taken ? receive : "");  // "Receive rewards" at the right, with the button
+        ui.SetInstanceText(plate, 6, "");
         ui.SetInstanceText(plate, 7, row.accolade ? row.accolade->name : "");  // the accolade's name on its plate
         ui.SetMaterialClip(plate, "M_misgauge00", kGaugeU0 + (kGaugeU1 - kGaugeU0) * float(have) / float(need));
         ui.HideNode(plate, "status_icon00", !taken);          // COMPLETED: claimed
@@ -153,7 +166,9 @@ void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, cons
             ui.HideNode(plate, node, !picture || std::string(node) != row.node);
         }
         ui.HideNode(plate, "reward_icon_frame00", !picture || !row.item_frame);
-        ui.HideInstance(holder + "/common_uip0017_New00", true);
+        ui.HideInstance(holder + "/common_uip0017_New00", seen.contains(row.m->id));
+        // shortcut: the button mark beside "Receive rewards" is hidden (the part shows ○; the English game shows ✕, and
+        // where it swaps the picture is not traced)
         ui.HideInstance(holder + "/common_uip0051_ButtonCircle00", true);
     }
 }
@@ -177,8 +192,10 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     Messages messages;
     if (!messages.Load(vfs, language, &error)) LogWarn("missions: messages: {}", error);
     std::array<std::vector<Row>, kTabs> tabs;
-    const int member = data.save ? save::Current(*data.save) : 1;
-    if (data.missions && data.save) {
+    int member = data.save ? save::Current(*data.save) : 1;
+    const auto build = [&] {  // the four tabs' rows for `member` (rebuilt after L2 / R2, as FUN_00104600)
+        for (auto& t : tabs) t.clear();
+        if (!data.missions || !data.save) return;
         const mission::Context* ctx = data.context;
         for (const mission::Mission& m : data.missions->rows) {
             if (size_t(m.Kind()) >= data.missions->conditions.size()) continue;
@@ -200,7 +217,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                 owned = costume::Owns(*ctx->costumes, *data.save, ctx->addons, m.p1 == 217 ? 117 : m.p1);
             }
             if (!mission::Shown(m, *data.missions, *data.save, owned)) continue;
-            Row row{&m, {}, {}, mission::ProgressOf(m, *data.save, data.context)};
+            Row row{&m, int(tabs[size_t(tab)].size()), {}, {}, mission::ProgressOf(m, *data.save, data.context)};
             // [p1]: the song's title, the costume's name, the member's short name
             std::string p1 = std::to_string(m.p1);
             if (song) p1 = song->title;
@@ -216,12 +233,56 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             RewardPicture(row, data, lang, member);
             tabs[size_t(tab)].push_back(std::move(row));
         }
-    }
-    LogInfo("missions: member {}: {} member, {} group, {} song, {} costume", member, tabs[0].size(), tabs[1].size(),
-            tabs[2].size(), tabs[3].size());
-    int tab = 1, cursor = 0, top = 0;  // start on Group (the general missions)
+        LogInfo("missions: member {}: {} member, {} group, {} song, {} costume", member, tabs[0].size(), tabs[1].size(),
+                tabs[2].size(), tabs[3].size());
+    };
     static const std::set<int> kNone;
     const std::set<int>& claimed = data.save ? data.save->claimed : kNone;
+    const std::set<int>& seen = data.save ? data.save->seen : kNone;
+    // "Display by" (M25 T3, FUN_00104F90): Basic, the table's order; Progress, have / need highest first with the claimed
+    // ones last (-2.0, FUN_00105A70), ties in the table's order (shortcut: the eboot's std::sort is not stable past 32)
+    bool by_progress = false;
+    const auto sort_tabs = [&] {
+        for (auto& rows : tabs) {
+            std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.order < b.order; });
+            if (!by_progress) continue;
+            const auto key = [&](const Row& r) {
+                const int need = std::max(1, r.progress.need);
+                return float(std::clamp(r.progress.have, 0, need)) / float(need) - (claimed.contains(r.m->id) ? 2.0f : 0.0f);
+            };
+            std::stable_sort(rows.begin(), rows.end(), [&](const Row& a, const Row& b) { return key(a) > key(b); });
+        }
+        ui.SetInstanceText(std::string(kRoot) + "/uil0002_MisframeLayout00/uip0002_misson_frame00", 0,
+                           messages.Get(by_progress ? 662 : 661));
+    };
+    // the member (M25 T3): the game draws its navigator into uip0003_missionChara00's _charaImage00 quad; the port draws
+    // her in 3D instead, as the event page does. The header's logo and the background follow her group (FUN_0025A700).
+    Navigator nav;
+    const auto show_member = [&] {
+        const bool aqours = member::Mode(member) == 1;
+        ui.HideInstance(std::string(kRoot) + "/common_uil0101_ComBGGroup_Member01/common_uip0400_ComTopBG_Ms00", aqours);
+        ui.HideInstance(std::string(kRoot) + "/common_uil0101_ComBGGroup_Member01/common_uip0410_ComTopBG_Aqours00", !aqours);
+        ui.HideNode(std::string(kRoot) + "/common_uip0008_GroupTab00", "select_group00", aqours);
+        ui.HideNode(std::string(kRoot) + "/common_uip0008_GroupTab00", "select_group01", !aqours);
+        // her own background (com_member_bg00_NN on _charaTex_member_bg00; Umi blue with her bow, Chika orange: u0, t0)
+        char bg[112];
+        std::snprintf(bg, sizeof(bg), "ui2/00_common.pac/uip0101_ComBG_Member01.pac/texture.pac/com_member_bg00_%02d.btx", member);
+        if (!ui.SetMaterialTexture(std::string(kRoot) + "/common_uil0101_ComBGGroup_Member01/common_uip0101_ComBG_Member01",
+                                   "_charaTex_member_bg00", bg)) {
+            LogWarn("missions: no {}", bg);
+        }
+        if (!data.save) return;
+        const auto w = data.save->wear.find(member);
+        if (!nav.Load(renderer, vfs, member, w == data.save->wear.end() ? -1 : w->second, data.save->special.contains(member),
+                      &error)) {
+            LogWarn("missions: member {}: {}", member, error);
+        }
+    };
+    ui.HideInstance(std::string(kRoot) + "/uip0003_missionChara00", true);
+    build();
+    sort_tabs();
+    show_member();
+    int tab = 1, cursor = 0, top = 0;  // start on Group (the general missions)
     const auto claimable = [&] {
         std::array<int, kTabs> n{};
         for (int k = 0; k < kTabs; ++k) {
@@ -229,9 +290,24 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         }
         return n;
     };
-    ApplyTabs(ui, tab, claimable());
-    Apply(ui, tabs[size_t(tab)], top, cursor, claimed);
+    const auto unseen = [&] {
+        std::array<bool, kTabs> any{};
+        for (int k = 0; k < kTabs; ++k) {
+            for (const Row& r : tabs[size_t(k)]) any[size_t(k)] = any[size_t(k)] || !seen.contains(r.m->id);
+        }
+        return any;
+    };
+    const std::string receive = messages.Get(659), rewards = messages.Get(660);
+    // the cursor's mission is seen at once (FUN_00104B20 marks it before drawing its plate), so it shows no NEW
+    const auto redraw = [&] {
+        const std::vector<Row>& rows = tabs[size_t(tab)];
+        if (data.save && cursor < int(rows.size())) data.save->seen.insert(rows[size_t(cursor)].m->id);
+        ApplyTabs(ui, tab, claimable(), unseen(), rewards);
+        Apply(ui, rows, top, cursor, claimed, seen, receive);
+    };
+    redraw();
     SDL_SetWindowTitle(window, "SIF port - task list");
+    MemberPopup popup;
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
@@ -240,6 +316,18 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false;
             if (e.type != SDL_EVENT_KEY_DOWN || fade.leaving) continue;
+            if (popup.IsOpen()) {  // R2's member box takes the keys while open
+                if (popup.Key(e.key.scancode) == MemberPopup::Result::Chosen && popup.Chosen() != member && data.save) {
+                    member = popup.Chosen();
+                    data.save->mode = member::Mode(member);
+                    data.save->navigator[data.save->mode] = member;
+                    LogInfo("missions: member {} (R2)", member);
+                    build(), sort_tabs(), show_member();
+                    cursor = top = 0;
+                    redraw();
+                }
+                continue;
+            }
             const int n = int(tabs[size_t(tab)].size());
             const int old_tab = tab;
             switch (e.key.scancode) {
@@ -255,20 +343,38 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                         if (mission::Claim(m, *data.save, data.context)) {
                             LogInfo("missions: claimed {}: reward type {} id {} x{}", m.id, m.reward_type, m.reward_id,
                                     std::max(1, m.reward_amount));
-                            ApplyTabs(ui, tab, claimable());
                         }
                     }
+                    break;
+                case SDL_SCANCODE_Q:  // Square: Change Order (Basic <-> Progress), the cursor stays on its row number
+                    if (e.key.repeat) break;
+                    by_progress = !by_progress;
+                    sort_tabs();
+                    LogInfo("missions: display by {}", by_progress ? "progress" : "basic");
+                    break;
+                case SDL_SCANCODE_HOME:  // L2 "Toggle Mode": the other mode's member (FUN_00119B80)
+                    if (e.key.repeat || !data.save) break;
+                    data.save->mode = 1 - member::Mode(member);
+                    member = save::Current(*data.save);
+                    LogInfo("missions: member {} (L2)", member);
+                    build(), sort_tabs(), show_member();
+                    cursor = top = 0;
+                    break;
+                case SDL_SCANCODE_END:  // R2 "Switch Members": the member box
+                    if (!e.key.repeat && data.save) popup.Open(renderer, vfs, lang, data.save->mode, member);
                     break;
                 case SDL_SCANCODE_LEFT: tab = (tab + kTabs - 1) % kTabs; break;
                 case SDL_SCANCODE_RIGHT: tab = (tab + 1) % kTabs; break;
                 default: break;
             }
-            if (tab != old_tab) cursor = top = 0, ApplyTabs(ui, tab, claimable());
+            if (tab != old_tab) cursor = top = 0;
             top = std::clamp(top, std::max(0, cursor - kPlates + 1), cursor);
-            Apply(ui, tabs[size_t(tab)], top, cursor, claimed);
+            redraw();
         }
         const uint64_t now = SDL_GetTicksNS();
         ui.Update(double(now - last) / 1e9);
+        nav.Update(double(now - last) / 1e9);
+        if (popup.IsOpen()) popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
         if (!renderer.BeginFrame()) {
@@ -276,9 +382,14 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             continue;
         }
         ui.DrawLayout(renderer, kRoot, 1.0f);
+        renderer.Use3D();
+        nav.Draw(renderer, Navigator::CostumeCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+        popup.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
+    popup.Release(renderer);
+    nav.Release(renderer);
     ui.Release(renderer);
     return open;
 }

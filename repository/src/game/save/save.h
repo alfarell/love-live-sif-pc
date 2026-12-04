@@ -74,6 +74,7 @@ struct SaveData {
     std::string player = "Player";
     std::array<PlateChoice, 2> plates{};  // by mode: 0 µ's, 1 Aqours
     std::set<int> claimed;                        // missions whose reward was taken
+    std::set<int> seen;                           // missions the Task List's cursor rested on: no NEW mark (M25 T4)
     // rewards owned: (mission reward type, id) -> count. Types (M7 plan 202611071847): 1 skill card (count = copies;
     // the level is min(copies, max), M11 S1), 2 item, 3 badge, 4 accolade or badge, 5 profile-card frame, 6 name
     // plate, 7 costume

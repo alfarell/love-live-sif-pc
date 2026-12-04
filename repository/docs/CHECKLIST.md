@@ -258,7 +258,7 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Special Effect Frame:** with Judge Support and Special Effect Frame set, when Judge Support fires a frame of hearts, sparkles, a music staff or the like plays around the screen's edges (not around a member) while it lasts. Note its size, place, and whether it is over or under the score and gauge.
 - [x] **Effect look (Shower and Frame):** sparkles and hearts glow (added light), petals and flowers cover. Petals and snow spread out from the middle and drift sideways as they fall. Compare the size of the petals and sparkles with the game.
 
-## Screen leftovers (M25; routes `prepare_settings`, `boosters`)
+## Screen leftovers (M25; routes `prepare_settings`, `boosters`, `missions_screen`, `career_3_missions`)
 
 - [ ] **Prepare's buttons:** Left/Right move along Game Settings, Profile Card Selection, Skill Card Selection and LIVE START, and go round (Right on LIVE START reaches Game Settings). Nothing is skipped.
 - [ ] **Game Settings pop-up:** on Prepare, Game Settings opens a "Game Settings" pop-up over Prepare. Rhythm Icon Speed and Timing offset change with Left/Right, and the pop-up closes back to Prepare with the focus still on Game Settings. The live uses the new speed, and Options → Game Settings shows it too.
@@ -266,6 +266,10 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [ ] **Booster badge:** after □ uses a Wai-Wai! Booster, the panel also shows the booster's badge.
 - [ ] **Profile Card in Use:** no stray letters ("ZYXWV…") over the panel.
 - [ ] **Play Live Show Again:** the same song starts at once, without Prepare, and without a booster even if one was used before.
+- [ ] **Task List NEW:** on a save that has not opened the Task List, every mission and tab shows NEW except the focused mission; a mission's NEW goes once the cursor has been on it, and stays gone after leaving and coming back.
+- [ ] **Display by:** "Display by: Basic" above the list; □ changes it to "Display by: Progress" (completed missions first, claimed ones last) and back.
+- [ ] **Task List member:** your member stands on the left on her own background, and the header shows her group (µ's or Aqours / Saint Snow). L2 switches to the other group's member and R2 opens the member box; the list, header and background follow her, and the top menu shows her afterwards.
+- [ ] **Plates:** a completed mission shows "Receive rewards" at the right; each tab shows "Rewards" with the number ready to claim.
 
 ---
 

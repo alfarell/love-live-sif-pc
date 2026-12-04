@@ -42,6 +42,7 @@ int main() {
     s.plates[0] = {2503, 901001, 130201};
     s.plates[1] = {501001, 902001, 0};
     s.claimed = {1, 2000};
+    s.seen = {1, 3};
     s.owned[{2, 4}] = 35;
     s.owned[{7, 31}] = 1;
     s.wear[1] = 31;
@@ -73,7 +74,7 @@ int main() {
     Check(back.player == "Ayumu Uehara" && back.records.size() == 1 && back.records[{10, 4}].best_score == 199220 &&
               back.records[{10, 4}].full_combos == 1 && back.plates == s.plates &&
               back.perfects == 280 && back.greats == 20 && back.costume_plays[31] == 1 &&
-              back.claimed == std::set<int>{1, 2000} && back.owned.size() == 2 &&
+              back.claimed == std::set<int>{1, 2000} && back.seen == std::set<int>{1, 3} && back.owned.size() == 2 &&
               back.owned[{2, 4}] == 35 && back.owned[{7, 31}] == 1 &&
               back.wear.size() == 2 && back.wear[1] == 31 && back.wear[11] == 105 &&
               back.special == std::set<int>{11} && back.mode == 1 && Current(back) == 21 && Navigator(back, 0) == 4 &&
