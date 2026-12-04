@@ -247,7 +247,7 @@ To see the first start, start with an empty data folder (`sif.exe --data <new fo
 
 - [x] [PLAY.md](PLAY.md) matches what you saw, and its "not built yet" list is fair.
 
-## Live skill leftovers (M24; routes `live_hr_card`, `live_special`)
+## Live skill leftovers (M24; routes `live_hr_card`, `live_special`, `live_skill_frame`, `live_skill_effect`)
 
 Start the port without `--finale-focus`. You need a costume's HR member cards: claim the Task List's Costume mission "Play wearing [costume] 20 times" (its reward is that costume), or use a costume from your own add-on.
 
@@ -255,6 +255,8 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [ ] **Finale Focus in normal play:** in that costume, with all nine icons, Finale Focus launches near the song's end (its sound, then the fixed shot on her), with no switch. In a costume without HR cards it does not.
 - [ ] **View Live Show:** in that costume, the MV camera shows the "L1 Launch Finale Focus" box without the switch.
 - [ ] **Missions:** "Get [N] types of HR Member Cards" counts the costumes whose HR cards you hold, per group, and "Watch a Finale Focus of [member] [N] times" counts her launches.
+- [ ] **Special Effect Frame:** with Judge Support and Special Effect Frame set, when Judge Support fires a frame of hearts, sparkles, a music staff or the like plays around the screen's edges (not around a member) while it lasts. Note its size, place, and whether it is over or under the score and gauge.
+- [ ] **Effect look (Shower and Frame):** sparkles and hearts glow (added light), petals and flowers cover. Petals and snow spread out from the middle and drift sideways as they fall. Compare the size of the petals and sparkles with the game.
 
 ---
 

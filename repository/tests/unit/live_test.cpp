@@ -429,6 +429,11 @@ static void Real(const char* root) {
                   fs->sheet_mode == 2 && fs->sheet_fps == 30 && fs->flip[0] == 2 && fs->Find(0x000) &&
                   std::abs(fs->Find(0x000)->At(0) - 3.5f) < 1e-4f && std::abs(fs->Find(0x000)->At(0.5f) - 1.75f) < 1e-4f,
               "efx: ef_032_flowershower's emitter");
+        // M24 T3: its blend (alpha), radial speed 1, size 0.2 x 0.3 x scale 0.3, forces 0 / 1 / 2 (gravity 1 +-50 %)
+        Check(fs && fs->blend == 0 && fs->radial.value == 1 && std::abs(fs->width.value - 0.2f) < 1e-4f &&
+                  std::abs(fs->scale.value - 0.3f) < 1e-4f && fs->forces.slots == std::vector<int>{0, 1, 2} &&
+                  fs->forces.gravity.value == 1 && std::abs(fs->forces.speed[2].value + 0.05f) < 1e-4f,
+              "efx: ef_032_flowershower's blend, radial speed, size and forces");
     }
     // M23 T2: the whole 0x31 key: 0340 slot 1's eye (0.02, 1.15, 1.45), offset (0.02, 0.07, 0), a 16 degree lens
     FocusKeys fkeys;
@@ -575,6 +580,61 @@ static void Effects() {
     live::Particle p;
     p.age = 3;
     Check(live::EffectPlayer::Cell(e, p) == 3 && (p.age = 5, live::EffectPlayer::Cell(e, p)) == 1, "effect: sheet loop at 60 fps");
+    // M24 T4: the quad is width / height x scale
+    e.width.value = 2, e.height.value = 3, e.scale.value = 0.5f;
+    Check(live::EffectPlayer::Size(e, p) == std::array<float, 2>{1, 1.5f}, "effect: size is width / height x scale");
+
+    // one particle from a point in the first step, moved by the `frames` - 1 steps after it; returns it
+    const auto run = [](const efx::Emitter& em, int frames) {
+        efx::Effect one;
+        one.emitters.push_back(em);
+        live::EffectPlayer player;
+        player.Start(&one, 7);
+        for (int f = 0; f < frames; ++f) player.Step(1, 0.5f, f == 0);
+        return player.Particles().empty() ? live::Particle{} : player.Particles()[0];
+    };
+    efx::Emitter base;
+    base.count.value = 1, base.life.value = 1000;
+    // the radial speed: from a box, away from its centre at 60 a second
+    efx::Emitter radial = base;
+    radial.shape = 3, radial.box = {2, 2, 2}, radial.radial.value = 60;
+    const live::Particle pr = run(radial, 1);
+    const float pl = std::sqrt(pr.pos[0] * pr.pos[0] + pr.pos[1] * pr.pos[1] + pr.pos[2] * pr.pos[2]);
+    Check(std::abs(pr.speed - 60) < 1e-3f && pl > 0 && std::abs(pr.dir[0] - pr.pos[0] / pl) < 0.03f,
+          "effect: the radial speed points away from the centre");
+    // gravity (mode 0) bends a still particle downward: 60 a second per second, 1 a second after a frame
+    efx::Emitter gravity = base;
+    gravity.forces.slots = {1}, gravity.forces.gravity_dir = {0, -2, 0}, gravity.forces.gravity.value = 60;
+    const live::Particle pg = run(gravity, 2);
+    Check(std::abs(pg.speed - 1) < 1e-3f && pg.dir[1] < -0.99f, "effect: gravity bends the velocity");
+    // the speed change: x 0.5 a frame
+    efx::Emitter decay = base;
+    decay.speed.value = 60, decay.forces.slots = {0}, decay.forces.speed[0].value = 0.5f;
+    Check(std::abs(run(decay, 3).speed - 15) < 1e-3f, "effect: the speed change halves the speed each frame");
+    // wind drifts 1 a frame along x at 60 a second
+    efx::Emitter wind = base;
+    wind.forces.slots = {2}, wind.forces.wind_dir = {3, 0, 0}, wind.forces.wind = 60;
+    Check(std::abs(run(wind, 4).pos[0] - 3) < 1e-3f, "effect: wind drifts");
+    // a floor at y = 0 bounces a falling particle back up at half its speed
+    efx::Emitter floor = base;
+    floor.speed.value = -60, floor.forces.slots = {4}, floor.forces.bounce = 0.5f, floor.forces.friction = 1;
+    const live::Particle pf = run(floor, 2);
+    Check(pf.dir[1] > 0.99f && std::abs(pf.pos[1] - 0.5f) < 1e-3f, "effect: the plane reflects with its bounce");
+    // the node's transform: a point emitter at (0, 450) turned 90 degrees fires along -x
+    efx::Emitter node = base;
+    node.speed.value = 60, node.node_flags = 3, node.node_position[1].value = 450, node.node_rotation[2].value = 90;
+    const live::Particle pn = run(node, 1);
+    Check(std::abs(pn.pos[1] - 450) < 1e-3f && pn.dir[0] < -0.99f, "effect: the node's position and turn");
+    // the random force stays within its amplitude (strength / 60 x axis)
+    efx::Emitter wander = base;
+    wander.forces.slots = {7}, wander.forces.wander_period = 10, wander.forces.wander.value = 60;
+    wander.forces.wander_axis = {1, 1, 0};
+    bool within = true;
+    for (int f = 1; f < 60; f += 7) {
+        const live::Particle pw = run(wander, f);
+        within &= std::abs(pw.pos[0]) <= 1.5f && std::abs(pw.pos[1]) <= 1.5f && pw.pos[2] == 0;
+    }
+    Check(within, "effect: the random force wanders within its amplitude");
 }
 
 // Shoutout's call (M23 T5): only the first `amount` ids of the member's row can play

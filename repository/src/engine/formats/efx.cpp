@@ -1,5 +1,6 @@
 #include "engine/formats/efx.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace sif::efx {
@@ -17,6 +18,30 @@ Record ReadRecord(std::span<const uint8_t> f, size_t at) {
     Get(f, at, r.value), Get(f, at + 4, r.random), Get(f, at + 12, flags), Get(f, at + 16, r.min), Get(f, at + 20, r.max);
     r.percent = flags & 1, r.has_min = flags & 2, r.has_max = flags & 4;
     return r;
+}
+
+void ReadForces(std::span<const uint8_t> f, size_t block, Forces& out) {
+    uint32_t on = 0, count = 0;
+    Get(f, block + 0x13E8, on), Get(f, block + 0x13EC, count);
+    for (uint32_t i = 0; on && i < count && i < 9; ++i) {
+        uint32_t slot = 0;
+        Get(f, block + 0x13F0 + 4 * i, slot);
+        out.slots.push_back(int(slot));
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        out.speed[i] = ReadRecord(f, block + 0x1234 + 0x18 * i);
+        Get(f, block + 0x1280 + 4 * i, out.gravity_dir[i]), Get(f, block + 0x12A8 + 4 * i, out.wind_dir[i]);
+        Get(f, block + 0x1300 + 4 * i, out.plane_point[i]), Get(f, block + 0x130C + 4 * i, out.plane_angles[i]);
+        Get(f, block + 0x1354 + 4 * i, out.quake_axis[i]), Get(f, block + 0x1380 + 4 * i, out.wander_axis[i]);
+    }
+    out.gravity = ReadRecord(f, block + 0x128C), out.quake = ReadRecord(f, block + 0x1364);
+    out.wander = ReadRecord(f, block + 0x1390);
+    uint8_t byte = 0;
+    Get(f, block + 0x127D, byte), out.gravity_offset = byte & 1;
+    Get(f, block + 0x1351, byte), out.quake_spread = byte & 1;
+    Get(f, block + 0x12B4, out.wind), Get(f, block + 0x12FC, out.plane_flags);
+    Get(f, block + 0x1318, out.bounce), Get(f, block + 0x131C, out.friction);
+    Get(f, block + 0x1360, out.quake_period), Get(f, block + 0x138C, out.wander_period);
 }
 
 struct Reader {
@@ -51,13 +76,25 @@ struct Reader {
             e.name.assign(name, strnlen(name, 0x40));
             e.depth = depth;
             Get(f, block + 0x464, e.kind), Get(f, block + 0x17C, e.shape), Get(f, block + 0x180, e.axis);
-            Get(f, block + 0x184, e.radius), Get(f, block + 0x1A4, e.fill);
+            Get(f, block + 0x184, e.radius), Get(f, block + 0x1A4, e.fill), Get(f, block + 0x460, e.space);
+            Get(f, block + 0x194, e.angles[0]), Get(f, block + 0x198, e.angles[1]);
+            Get(f, block + 0x19C, e.latitude[0]), Get(f, block + 0x1A0, e.latitude[1]), Get(f, block + 0x26C, e.pivot);
             for (size_t i = 0; i < 3; ++i) Get(f, block + 0x188 + 4 * i, e.box[i]);
             e.duration = ReadRecord(f, block + 0xB0), e.delay = ReadRecord(f, block + 0xC8);
             e.interval = ReadRecord(f, block + 0xE0), e.count = ReadRecord(f, block + 0xF8);
             e.pause = ReadRecord(f, block + 0x110);
+            e.cone = ReadRecord(f, block + 0x154);
             e.life = ReadRecord(f, block + 0x448), e.speed = ReadRecord(f, block + 0x1590);
-            e.size = ReadRecord(f, block + 0x128C);
+            e.radial = ReadRecord(f, block + 0x15A8);
+            e.width = ReadRecord(f, block + 0x1514), e.height = ReadRecord(f, block + 0x152C);
+            e.scale = ReadRecord(f, block + 0x155C);
+            ReadForces(f, block, e.forces);
+            for (size_t i = 0; i < 3; ++i) {
+                e.node_position[i] = ReadRecord(f, block + 0x27C + 0x18 * i);
+                e.node_rotation[i] = ReadRecord(f, block + 0x2C4 + 0x18 * i);
+                e.node_scale[i] = ReadRecord(f, block + 0x30C + 0x18 * i);
+            }
+            Get(f, block + 0x38C, e.node_flags);
             for (size_t i = 0; i < 3; ++i) {
                 e.rotation[i] = ReadRecord(f, block + 0x143C + 0x18 * i);
                 e.spin[i] = ReadRecord(f, block + 0x1484 + 0x18 * i);
@@ -75,7 +112,7 @@ struct Reader {
                 for (int32_t i = 0; i < frames && i < 0x100; ++i) e.frames.push_back(int(f[l + 0x30 + size_t(i)]));
                 Get(f, l + 0x50, e.flip[0]), Get(f, l + 0x54, e.flip[1]);
             }
-            e.draw = f[block + 0x470];
+            e.blend = f[block + 0x588];
             e.curves = std::move(list);
             out.emitters.push_back(std::move(e));
         }
@@ -104,6 +141,8 @@ float Curve::At(float t) const {
     }
     return keys.back().value;
 }
+
+bool Forces::Has(int slot) const { return std::find(slots.begin(), slots.end(), slot) != slots.end(); }
 
 const Curve* Emitter::Find(uint32_t target) const {
     for (const Curve& c : curves) {

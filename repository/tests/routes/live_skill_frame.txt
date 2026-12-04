@@ -1,0 +1,30 @@
+# M24 T4: Honoka's Judge Support (11000, timed) with her Special Effect Frame (13021) set: at the live's start the
+# Frame's pool (s_skillEffectFrame rows for her group and her) gives the timed skill a Frame effect, which plays
+# in screen space, centred on the screen, while the skill lasts (M24 T3 part 1)
+#! seed skill_frame
+#! args --autoplay
+timeout 200s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live 30s
+wait 25s
+expect log (Frame) on the screen until
+wait 2s
+shot skill_frame
+key esc
+expect screen select 30s
+expect nolog error

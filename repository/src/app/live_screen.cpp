@@ -1287,15 +1287,19 @@ struct SkillEffects {
         if (pick == picks.end()) return;
         const auto asset = assets.find(pick->second);
         if (asset == assets.end() || asset->second.fx.emitters.empty()) return;
-        // shortcut: a Frame effect's 200 x 100 boxes suggest screen space (T3 part 6), not traced; not drawn yet
-        if (asset->second.frame) {
-            LogInfo("live: skill effect {} (Frame) not drawn", pick->second);
-            return;
+        // a Frame (M24 T3 part 1: the camera manager's FUN_000B6730 / FUN_000B53E0) plays at the screen's centre in
+        // display pixels; a new one stops the one playing
+        const bool frame = asset->second.frame;
+        if (frame) {
+            for (Playing& q : playing) {
+                if (assets.at(q.effect).frame) q.until_ms = std::min(q.until_ms, start_ms);
+            }
         }
         Playing p{pick->second, member, start_ms, until_ms, {}};
         p.player.Start(&asset->second.fx, uint32_t(start_ms));
         playing.push_back(std::move(p));
-        LogInfo("live: skill effect {} on member {} until {:.0f} ms", pick->second, member, until_ms);
+        if (frame) LogInfo("live: skill effect {} (Frame) on the screen until {:.0f} ms", pick->second, until_ms);
+        else LogInfo("live: skill effect {} on member {} until {:.0f} ms", pick->second, member, until_ms);
     }
 
     const GpuMesh& Cell(Renderer& r, int columns, int rows, int cell, bool flip_u, bool flip_v) {
@@ -1313,18 +1317,22 @@ struct SkillEffects {
         return m;
     }
 
-    // Steps every playing effect and draws its particles over the 3D scene (before the HUD).
-    // shortcuts: the particle size is block +0x128C x the scale curve (0x100), in metres (not traced in the spawn);
-    // drawn alpha-blended (draw mode 2's blend function is not traced, T3 part 6); no depth test against the scene
+    // Steps every playing effect and draws its particles over the 3D scene (before the HUD): a Shower at the member's
+    // root, projected with the scene's camera (metres); a Frame in screen space, its origin the screen's centre, y up,
+    // in display pixels (FUN_000B53E0: the identity matrix moved by half the display size).
+    // shortcuts: the display is taken as 1920 x 1080 scaled to the window's height; the Frame's layer (flag 0x400C) is
+    // not traced, so it is drawn with the Showers; blend modes other than 0 (alpha) and 2 (additive) are drawn alpha
+    // (no skill effect uses them); no depth test against the scene
     template <class Scene> void Draw(Renderer& r, const Scene& scene, double now_ms, float frames) {
         const Mat4& vp = scene.last_view_proj;
-        const float aspect = float(r.Height()) / float(std::max(1, r.Width()));
+        const float width = float(std::max(1, r.Width())), height = float(std::max(1, r.Height()));
+        const float aspect = height / width, pixel = height / 1080;
         for (Playing& p : playing) {
             const double length = std::max(1.0, p.until_ms - p.start_ms);
             p.player.Step(frames, float(std::clamp((now_ms - p.start_ms) / length, 0.0, 1.0)), now_ms < p.until_ms);
-            Vec3 root{};
-            if (!scene.Root(p.member, root)) continue;
             const Asset& a = assets.at(p.effect);
+            Vec3 root{};
+            if (!a.frame && !scene.Root(p.member, root)) continue;
             for (const live::Particle& q : p.player.Particles()) {
                 const efx::Emitter& e = a.fx.emitters[size_t(q.emitter)];
                 if (e.texture < 0 || size_t(e.texture) >= a.textures.size() || !a.textures[size_t(e.texture)].gpu) continue;
@@ -1333,24 +1341,31 @@ struct SkillEffects {
                     const efx::Curve* c = e.Find(target);
                     return c ? c->At(t) : fallback;
                 };
-                // effect space (Y up) -> the port's stage (x, -z, y), at her root
-                const float wx = root.x + q.pos[0], wy = root.y - q.pos[2], wz = root.z + q.pos[1];
-                const float cx = vp(0, 0) * wx + vp(0, 1) * wy + vp(0, 2) * wz + vp(0, 3);
-                const float cy = vp(1, 0) * wx + vp(1, 1) * wy + vp(1, 2) * wz + vp(1, 3);
-                const float cw = vp(3, 0) * wx + vp(3, 1) * wy + vp(3, 2) * wz + vp(3, 3);
-                if (cw <= 0.05f) continue;
-                const float size = e.size.value * curve(0x100, 1.0f);
-                const float half = size * vp(1, 1) / cw;  // the vertical clip-space size of `size` metres at this depth
-                if (half <= 0) continue;
+                const auto [w, h] = live::EffectPlayer::Size(e, q);
                 const float rad = q.rotation * 3.14159265f / 180, cs = std::cos(rad), sn = std::sin(rad);
-                Mat4 m;  // unit quad -> clip: scale, rotate about z, place (x scaled back by the aspect)
-                m(0, 0) = half * cs * aspect, m(0, 1) = -half * sn * aspect, m(0, 3) = cx / cw;
-                m(1, 0) = half * sn, m(1, 1) = half * cs, m(1, 3) = cy / cw;
+                Mat4 m;  // unit quad -> clip: scale, rotate about z, place
+                if (a.frame) {
+                    const float sx = 2 * pixel / width, sy = 2 * pixel / height;
+                    m(0, 0) = sx * w * cs, m(0, 1) = -sx * h * sn, m(0, 3) = sx * q.pos[0];
+                    m(1, 0) = sy * w * sn, m(1, 1) = sy * h * cs, m(1, 3) = sy * q.pos[1];
+                } else {
+                    // effect space (Y up) -> the port's stage (x, -z, y), at her root
+                    const float wx = root.x + q.pos[0], wy = root.y - q.pos[2], wz = root.z + q.pos[1];
+                    const float cx = vp(0, 0) * wx + vp(0, 1) * wy + vp(0, 2) * wz + vp(0, 3);
+                    const float cy = vp(1, 0) * wx + vp(1, 1) * wy + vp(1, 2) * wz + vp(1, 3);
+                    const float cw = vp(3, 0) * wx + vp(3, 1) * wy + vp(3, 2) * wz + vp(3, 3);
+                    if (cw <= 0.05f) continue;
+                    const float ew = w * vp(1, 1) / cw, eh = h * vp(1, 1) / cw;  // clip-space size at this depth
+                    m(0, 0) = ew * cs * aspect, m(0, 1) = -eh * sn * aspect, m(0, 3) = cx / cw;
+                    m(1, 0) = ew * sn, m(1, 1) = eh * cs, m(1, 3) = cy / cw;
+                }
+                if (w <= 0 || h <= 0) continue;
                 m(2, 2) = 1, m(3, 3) = 1;
                 const int cell = live::EffectPlayer::Cell(e, q);
                 r.DrawUiMesh(Cell(r, std::max(1, e.columns), std::max(1, e.rows), cell, q.flip_u, q.flip_v),
                              &a.textures[size_t(e.texture)], m,
-                             {curve(0x302, 1.0f), curve(0x303, 1.0f), curve(0x304, 1.0f), curve(0x300, 1.0f)});
+                             {curve(0x302, 1.0f), curve(0x303, 1.0f), curve(0x304, 1.0f), curve(0x300, 1.0f)}, {0, 0},
+                             1e9f, {0, 0, 0, 0}, e.blend == 2);
             }
         }
         std::erase_if(playing, [](const Playing& p) { return p.player.Done(); });

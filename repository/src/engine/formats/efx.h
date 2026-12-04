@@ -33,24 +33,59 @@ struct Curve {
     float At(float t) const;  // linear between keys (shortcut: the keys' interpolation types are not applied)
 };
 
+// The particle forces (block +0x13E8 on, +0x13EC count, +0x13F0 slots; M24 T3 part 3, nine classes per particle).
+// The skill effects use slots 0, 1, 2, 4, 6 and 7; spin (3), homing (5) and slot 8 are not ported.
+struct Forces {
+    std::vector<int> slots;  // empty = no forces
+    std::array<Record, 3> speed;  // 0: +0x1234 factor f, +0x124C add a, +0x1264 extra e: speed x (f (1 + e))^dt + a dt
+    std::array<float, 3> gravity_dir{};  // 1: +0x1280 …
+    Record gravity;                      // 1: +0x128C (curve 0x118 gravity_force)
+    bool gravity_offset = false;         // 1: bit 0 of +0x127D: a growing displacement instead of bending the velocity
+    std::array<float, 3> wind_dir{};     // 2: +0x12A8 …
+    float wind = 0;                      // 2: +0x12B4 (curve 0x119 wind_force)
+    uint32_t plane_flags = 0;            // 4: +0x12FC (0x400 the particle ends at the hit)
+    std::array<float, 3> plane_point{}, plane_angles{};  // 4: +0x1300 …, +0x130C … degrees
+    float bounce = 0, friction = 0;      // 4: +0x1318, +0x131C
+    std::array<float, 3> quake_axis{};   // 6: +0x1354 …
+    bool quake_spread = false;           // 6: bit 0 of +0x1351: the jump is spread over the next period
+    float quake_period = 0;              // 6: +0x1360, frames
+    Record quake;                        // 6: +0x1364 (curve 0x11D quakeforce)
+    std::array<float, 3> wander_axis{};  // 7: +0x1380 …
+    float wander_period = 0;             // 7: +0x138C, frames
+    Record wander;                       // 7: +0x1390 (curve 0x11F randforce)
+    bool Has(int slot) const;
+};
+
 struct Emitter {
     std::string name;   // Shift-JIS as stored
     int depth = 0;      // 1 = under the root; deeper = under another node (a child emitter)
     int kind = 0;       // +0x464: 3 a quad (most), 5 a model
-    int shape = 0;      // +0x17C: 0 point, 1 ring, 2 sphere, 3 box, 9 line, 10 steps …
-    int axis = 0;       // +0x180: the ring's plane / the line's axis
+    int space = 0;      // +0x460: 0 3D, 1 / 2 2D (x, y only; the Frame effects)
+    int shape = 0;      // +0x17C: 0 point, 1 ring, 2 sphere, 3 box, 4 cylinder, 5 rectangle, 6 model, 7 arc steps,
+                        // 8 preset directions, 9 line, 10 line steps (M24 T3 part 4)
+    int axis = 0;       // +0x180: the flat shapes' plane (0 YZ, 1 XZ, 2 XY) / the line's axis (0 X, 1 Y, 2 Z)
     float radius = 0;   // +0x184: ring radius / line length
-    std::array<float, 3> box{};  // +0x188 / +0x18C / +0x190
-    float fill = 0;     // +0x1A4, % (a hollow ring or box)
+    std::array<float, 3> box{};  // +0x188 / +0x18C / +0x190 (+0x18C is also the cylinder's length)
+    std::array<float, 2> angles{0, 360}, latitude{0, 180};  // +0x194 / +0x198, +0x19C / +0x1A0: degrees
+    float fill = 0;     // +0x1A4, % left empty inside (a hollow ring, sphere or box)
+    float pivot = 0.5f; // +0x26C: the line's pivot
     Record duration, delay, interval, count, pause;  // +0xB0, +0xC8, +0xE0, +0xF8, +0x110 (frames; duration 0 = until stopped)
-    Record life, speed;                              // +0x448 (frames), +0x1590
-    Record size;  // +0x128C, the particle's size (shortcut: the data fits, the spawn's use is not traced; T4 part 2)
+    Record cone;                                     // +0x154: the start direction's tilt from +Y, degrees
+    Record life, speed, radial;                      // +0x448 (frames), +0x1590, +0x15A8 (away from the centre)
+    Record width, height, scale;  // +0x1514, +0x152C, +0x155C: the quad is width x scale by height x scale (curves
+                                  // 0x101, 0x102, 0x100 replace the value)
     std::array<Record, 3> rotation, spin;            // +0x143C / +0x1454 / +0x146C degrees; +0x1484 / +0x149C / +0x14B4
+    Forces forces;
+    // The node's transform (block +0x27C, read by FUN_004D1D90 into the emitter's matrix): position records +0x27C /
+    // +0x294 / +0x2AC, rotation (degrees) +0x2C4 / +0x2DC / +0x2F4, scale +0x30C / +0x324 / +0x33C; +0x38C enables
+    // them (bit 0 position, bit 1 rotation, bit 2 scale)
+    std::array<Record, 3> node_position, node_rotation, node_scale;
+    uint32_t node_flags = 0;
     int texture = -1;   // the first enabled texture layer's reference (index into Effect::textures)
     int columns = 1, rows = 1, sheet_mode = 0, sheet_fps = 0;  // layer +0x14 / +0x18 / +0x1C / +0x20
     std::vector<int> frames;  // layer +0x2C count and +0x30 order (empty = every cell)
     std::array<int, 2> flip{};  // layer +0x50 / +0x54: 1 always, 2 at random
-    int draw = 0;       // +0x470: 2 on almost all emitters (material +0x8C); its blend is not traced
+    int blend = 0;      // +0x588: the blend table row (eboot 0x92D180): 0 alpha, 1 opaque, 2 additive, 4 multiply …
     std::vector<Curve> curves;
     const Curve* Find(uint32_t target) const;
 };
