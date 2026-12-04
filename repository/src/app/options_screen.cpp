@@ -253,8 +253,9 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
 // only the settings the port has are shown; the other rows (more sound channels, brightness, judge ring, voice,
 // "iine", language) and the two buttons are hidden until they exist
 bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, AudioOutput& audio,
-                AppSettings& settings, OptionsPage page, long max_frames) {
-    route::SetScreen("options");
+                AppSettings& settings, OptionsPage page, long max_frames, const std::function<void()>& behind) {
+    const bool popup = page == OptionsPage::kPrepare;
+    route::SetScreen(popup ? "prepare_settings" : "options");
     UiText text;
     std::string error;
     if (!text.Load(vfs, lang, &error)) LogWarn("options: text: {}", error);
@@ -279,9 +280,11 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         return open;
     }
     const bool sound = page == OptionsPage::kSound;
-    const std::string root = sound ? "uil0020_soundOpt_layout00" : "uil0040_gameOpt_layout00";
-    // the title atlas (opt_titile_test00): rows of 1/8, Sound, Game Settings, Control Settings, Button Controls
-    ui.SetMaterialUv(root + "/uil0001_option_set00/uip0001_opt_title_text00", "M_opt_title_text00", 0, sound ? 0 : 0.125f);
+    const std::string root = sound ? "uil0020_soundOpt_layout00" : popup ? "uil0060_Pop_LsOpt_layout00" : "uil0040_gameOpt_layout00";
+    // the title atlas (opt_titile_test00): rows of 1/8, Sound, Game Settings, Control Settings, Button Controls; the
+    // pop-up has the title part itself (FUN_0012CAA0 sets row 1 too)
+    ui.SetMaterialUv(root + (popup ? "" : "/uil0001_option_set00") + "/uip0001_opt_title_text00", "M_opt_title_text00", 0,
+                     sound ? 0 : 0.125f);
     for (const char* other : {"common_uip0005_SelectButton00_00", "common_uip0005_SelectButton00_01", "uip0020_menutitle_plate00_01"}) {
         ui.HideInstance(root + "/" + other, true);
     }
@@ -291,6 +294,8 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         for (int k = 1; k < 6; ++k) ui.HideInstance(root + "/uip0021_sound_param00_0" + std::to_string(k), true);
         rows.push_back({root + "/uip0021_sound_param00_00", "", "Volume"});
     } else {
+        // shortcut: brightness, the judge ring, voice (and on the Options page the controllers and language) are rows
+        // the port does not keep, so they are hidden
         for (const char* other : {"uil0043_gameOpt_brightnessPlate00", "uil0044_gameOpt_judgeringPlate00",
                                   "uil0045_gameOpt_voicePlate00", "uil0046_gameOpt_iinePlate00", "uil0047_gameOpt_languagePlate00"}) {
             ui.HideInstance(root + "/" + other, true);
@@ -323,14 +328,15 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         }
     };
     show();
-    SDL_SetWindowTitle(window, sound ? "SIF port - options: sound" : "SIF port - options: game");
-    bool open = true;
+    if (popup) ui.Play("*", UiScreen::ClipName(1), false);  // "in"
+    SDL_SetWindowTitle(window, sound ? "SIF port - options: sound" : popup ? "SIF port - prepare: game settings" : "SIF port - options: game");
+    bool open = true, closed = false;  // closed: the pop-up was closed (the window stays open)
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
-            if (e.type == SDL_EVENT_QUIT) open = false;
+            if (e.type == SDL_EVENT_QUIT) open = false, closed = false;
             if (e.type != SDL_EVENT_KEY_DOWN || fade.leaving) continue;  // held arrows repeat
             int step = 0;
             switch (e.key.scancode) {
@@ -342,7 +348,9 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
                 case SDL_SCANCODE_SPACE:
                 case SDL_SCANCODE_ESCAPE:
                 case SDL_SCANCODE_BACKSPACE:
-                    if (!e.key.repeat) fade.Leave(ui);
+                    if (e.key.repeat) break;
+                    if (popup) open = false, closed = true;  // the pop-up closes at once: Prepare stays as it was
+                    else fade.Leave(ui);
                     break;
                 default: break;
             }
@@ -364,11 +372,14 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
             SDL_Delay(5);
             continue;
         }
-        ui.DrawLayout(renderer, root, 1.0f);
-        fade.Draw(renderer);
+        if (behind) behind();
+        if (popup) ui.DrawLayout(renderer, root, 1.0f, 960, 540);  // a pop-up layout is centred, as app/popup's
+        else ui.DrawLayout(renderer, root, 1.0f);
+        if (!popup) fade.Draw(renderer);
         renderer.EndFrame();
     }
     ui.Release(renderer);
+    if (closed) open = true;
     LogInfo("options: volume {:.2f}, note speed {}, timing offset {} ms", settings.audio.volume,
             kSpeedNames[settings.play.note_speed], settings.timing.audio_offset_ms);
     return open;

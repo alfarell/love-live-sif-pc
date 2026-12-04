@@ -151,6 +151,15 @@ bool Craft(const Recipe& recipe, save::SaveData& save) {
     return true;
 }
 
+int KeyMaterialUp(const Data& data, int song, int dress, bool hr_card, int key_skills) {
+    const Recipe* worn = FindRecipe(data, dress);
+    const int costume_type = std::clamp(worn ? worn->type : data.base_type, 0, 4);
+    const auto st = data.song_type.find(song);
+    const int song_type = std::clamp(st == data.song_type.end() ? 0 : st->second, 0, 4);
+    const int match = costume_type == song_type ? 4 : data.rules.combine[size_t(costume_type)][size_t(song_type)] > 1.0f ? 1 : 0;
+    return (hr_card ? 2 : 0) + match + key_skills;
+}
+
 std::vector<std::pair<int, int>> RollDrops(const Data& data, const DropInput& in, std::mt19937& random, save::SaveData& save) {
     std::vector<std::pair<int, int>> got;  // (item, amount) in the order first gained
     const auto list = data.drops.find(in.song);

@@ -258,6 +258,15 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Special Effect Frame:** with Judge Support and Special Effect Frame set, when Judge Support fires a frame of hearts, sparkles, a music staff or the like plays around the screen's edges (not around a member) while it lasts. Note its size, place, and whether it is over or under the score and gauge.
 - [x] **Effect look (Shower and Frame):** sparkles and hearts glow (added light), petals and flowers cover. Petals and snow spread out from the middle and drift sideways as they fall. Compare the size of the petals and sparkles with the game.
 
+## Screen leftovers (M25; routes `prepare_settings`, `boosters`)
+
+- [ ] **Prepare's buttons:** Left/Right move along Game Settings, Profile Card Selection, Skill Card Selection and LIVE START, and go round (Right on LIVE START reaches Game Settings). Nothing is skipped.
+- [ ] **Game Settings pop-up:** on Prepare, Game Settings opens a "Game Settings" pop-up over Prepare. Rhythm Icon Speed and Timing offset change with Left/Right, and the pop-up closes back to Prepare with the focus still on Game Settings. The live uses the new speed, and Options → Game Settings shows it too.
+- [ ] **Material Information:** the panel at the bottom right shows the song's Obtainable Materials, the costume's effect line ("Key Materials drop more easily when worn during songs that yield both …"), and a "Key material probability … up!" badge when the costume suits the song. Compare the badge's letter (S, M, …) with the game for the same song and costume.
+- [ ] **Booster badge:** after □ uses a Wai-Wai! Booster, the panel also shows the booster's badge.
+- [ ] **Profile Card in Use:** no stray letters ("ZYXWV…") over the panel.
+- [ ] **Play Live Show Again:** the same song starts at once, without Prepare, and without a booster even if one was used before.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________

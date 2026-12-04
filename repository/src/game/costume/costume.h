@@ -93,6 +93,12 @@ struct DropInput {
 // order (keys first, then by weight) up to their caps, the rest drawn among the five most likely; then the material
 // skills' conversions. Adds them to the save and returns (item, amount) in the order first gained.
 std::vector<std::pair<int, int>> RollDrops(const Data& data, const DropInput& in, std::mt19937& random, save::SaveData& save);
+// Prepare's "Key material probability up" badge (M25 T1, eboot FUN_001796B0): +2 with the member's HR card for the
+// costume, +4 when the costume's type is the song's (else +1 when s_itemCombineDatas favours the pair, > 1.0), +1 per
+// set skill card of kind 33 or 34. 0 = no badge; the badge's cell is 0 for 1-4, 1 for 5-8, 2 from 9 (KeyMaterialCell).
+// shortcut: the support profile cards' skills (+1 each in the game) are not counted; the port's NPC cards keep none
+int KeyMaterialUp(const Data& data, int song, int dress, bool hr_card, int key_skills);
+inline int KeyMaterialCell(int up) { return up >= 9 ? 2 : up >= 5 ? 1 : 0; }
 
 }
 }

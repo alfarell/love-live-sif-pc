@@ -11,6 +11,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/options_screen.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
@@ -209,6 +210,13 @@ struct CostumeArt {
 // costume thumbnail when there is no card (d000). shortcut: the 3D member behind the curtain, special colours (L2),
 // the costume effect line and the "N/M Sets" counter are not built
 constexpr const char* kCostumeLayout = "uil0025_CosSelect00";
+// the costume's info picture (effect line, "Costumes for Nine", the members): ui_dress_info_popup cos_pop_info_NNNN_T
+std::string CostumeInfoPath(int dress, int language) {
+    char pop[96];
+    std::snprintf(pop, sizeof(pop), "ui/ui_dress_info_popup%s.pac/texture.pac/cos_pop_info_%04d_T",
+                  language == 1 ? "_en" : language == 2 ? "_cn" : language == 3 ? "_tw" : "", dress);
+    return pop;
+}
 void ApplyCostumes(UiScreen& ui, const std::vector<DressInfo>& costumes, int costume, bool show, const CostumeArt& art) {
     const int n = int(costumes.size());
     for (int k = 0; k < kPlates; ++k) {
@@ -251,11 +259,8 @@ void ApplyCostumes(UiScreen& ui, const std::vector<DressInfo>& costumes, int cos
     for (const char* node : {"preview00_card00_R", "preview00_card00_R_line", "preview00_card00_HR", "preview00_card00_HR_line"}) {
         ui.HideNode(preview, node, true);
     }
-    // the costume's info picture (effect line, "Costumes for Nine", the members): ui_dress_info_popup cos_pop_info_NNNN_T
     const std::string info = root + "/ctg30_uip0006_CosInfo00";
-    char pop[96];
-    std::snprintf(pop, sizeof(pop), "ui/ui_dress_info_popup%s.pac/texture.pac/cos_pop_info_%04d_T",
-                  art.language == 1 ? "_en" : art.language == 2 ? "_cn" : art.language == 3 ? "_tw" : "", d.id);
+    const std::string pop = CostumeInfoPath(d.id, art.language);
     if (!ui.SetMaterialTexture(info, "cos_info_member00_M", pop)) LogWarn("song select: no {}", pop);
     for (const char* node : {"status_label00", "status_label01", "status_label02", "status_label03", "cos_caution00"}) {
         ui.HideNode(info, node, true);
@@ -275,10 +280,18 @@ void ApplyCostumes(UiScreen& ui, const std::vector<DressInfo>& costumes, int cos
 // sub-buttons (Game Settings, Profile Card Selection, Skill Card Selection) and LIVE START. `focus`: 0-2 a sub-button,
 // 3 LIVE START. Wai-Wai! Booster (M14 F5; shadPS4 work/m14/shad/p2.png, p3.png): uip0065_FavoriteInfo00 with
 // "Wai-Wai! Booster", "You Have" and the count, and its "Used" ribbon (eat_mark00) once Square used one.
-// shortcut: profile cards and the material panel are not built (hidden or greyed); Game Settings is shown but opens
-// nothing here (Options -> Game Settings does)
+// Game Settings opens its pop-up (M25 T2, options_screen). The Material Information panel (uip0066_DropMaterial00; M25
+// T1, FUN_00168630 / FUN_00178C10): the title (610), the song's "Obtainable Materials" picture, the worn costume's info
+// picture (its effect line), the key material badge (up_status00, cells of 0.25 x 0.5 in rows of 3, KeyMaterialCell)
+// and, once a booster is used, the booster badge (up_status01, cell 3).
+// shortcut: Profile Card Selection is not built (its button does nothing, as the game's disabled button)
 constexpr const char* kPrepare = "uil0027_LiveStart00";
-void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messages, int language, int focus, bool booster) {
+struct PrepareMaterials {
+    int song = 0, dress = 0, language = 1;
+    int up = 0;  // costume::KeyMaterialUp, 0 = no badge
+};
+void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messages, int language, int focus, bool booster,
+                  const PrepareMaterials* materials) {
     const std::string root = kPrepare;
     const auto msg = [&](int id, const char* fallback) {
         const std::string& m = messages.Get(id);
@@ -288,7 +301,8 @@ void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messag
     for (const char* card : {"prof_card_00", "prof_card_01", "prof_card_02", "prof_card_03"}) {
         ui.HideNode(root + "/uip0063_ProfCard00", card, true);
     }
-    ui.SetInstanceText(root + "/uip0063_ProfCard00", 1, ""), ui.SetInstanceText(root + "/uip0063_ProfCard00", 2, "");
+    // boxes 2 and 3 are emptied as the game does (FUN_00168630); box 3 showed the number font's glyph row
+    for (int box : {1, 2, 3}) ui.SetInstanceText(root + "/uip0063_ProfCard00", box, "");
     ui.SetInstanceText(root + "/uip0068_UserProcRec00", 0, msg(650, "Receive Everyone's Profile Cards"));
     const std::string boost = root + "/uip0065_FavoriteInfo00";
     const int held = skills && skills->save ? skills->save->boosters : 0;
@@ -297,7 +311,21 @@ void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messag
     ui.SetInstanceText(boost, 1, msg(608, "You Have"));
     ui.SetInstanceText(boost, 2, std::to_string(held - (booster ? 1 : 0)));  // taken at once, as the game shows it
     ui.HideNode(boost, "eat_mark00", !booster);
-    ui.HideInstance(root + "/uip0066_DropMaterial00", true);
+    const std::string drop = root + "/uip0066_DropMaterial00";
+    ui.HideInstance(drop, !materials);
+    if (materials) {
+        ui.SetInstanceText(drop, 0, msg(610, "Material Information"));
+        char list[96];
+        std::snprintf(list, sizeof(list), "ui/ui_drop_material_music_preview.pac/texture.pac/drop_material_music_preview_%04d",
+                      materials->song);
+        if (!ui.SetMaterialTexture(drop, "drop_list00_M", list)) LogWarn("song select: no {}", list);
+        const std::string info = CostumeInfoPath(materials->dress, materials->language);
+        if (!ui.SetMaterialTexture(drop, "dress_effect00_M", info)) LogWarn("song select: no {}", info);
+        ui.HideNode(drop, "up_status00", materials->up <= 0);
+        ui.SetMaterialUv(drop, "up_status00_M", 0.25f * float(costume::KeyMaterialCell(materials->up)), 0);
+        ui.HideNode(drop, "up_status01", !booster);
+        ui.SetMaterialUv(drop, "up_status01_M", 0, 0.5f);
+    }
     ui.HideInstance(root + "/ctg80_uip0001_SkillList00", !skills || !skills->cards);
     if (skills && skills->cards) ApplySkillRows(ui, root + "/ctg80_uip0001_SkillList00", *skills, messages, language);
     // setup_select_icon00 cells of 0.5: the card (0, 0), the smile (0.5, 0), the gear (0, 0.5)
@@ -473,7 +501,8 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
 
 SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, long max_frames,
                          const SongChoice& previous, const save::SaveData* save, const dlc::Ownership* owned,
-                         const costume::Data* costume_data, bool home, const SkillSetup* skills, bool view) {
+                         const costume::Data* costume_data, bool home, const SkillSetup* skills, bool view,
+                         const PrepareExtras* extras) {
     route::SetScreen("select");
     const Mode mode{home || view, view};
     std::vector<SongInfo> songs;
@@ -553,6 +582,19 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         return std::find(s.members.begin(), s.members.end(), art.member) == s.members.end();
     };
     int prepare = 3;  // the Prepare step's focus: 0-2 the sub-buttons, 3 LIVE START
+    const auto prepare_materials = [&] {
+        PrepareMaterials m{songs[size_t(current)].id, costumes.empty() ? 0 : costumes[size_t(costume)].id, language};
+        if (!costume_data || !skills) return m;
+        int keys = 0;  // the set cards of kind 33 / 34 (+1 each)
+        if (played.save && played.cards) {
+            for (int id : card::Slots(*played.cards, *played.save, played.member)) {
+                const card::SkillCard* c = id ? card::FindSkill(*played.cards, id) : nullptr;
+                keys += c && (c->kind == 33 || c->kind == 34);
+            }
+        }
+        m.up = costume::KeyMaterialUp(*costume_data, m.song, m.dress, extras && extras->hr_costumes.contains(m.dress), keys);
+        return m;
+    };
     Step step = kSongStep;
     SongChoice choice;
     bool running = true;
@@ -584,14 +626,14 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
             const int n = int(songs.size()), ns = std::max(1, int(stages.size())), nc = std::max(1, int(costumes.size()));
             switch (e.key.scancode) {
                 case SDL_SCANCODE_LEFT:
-                    if (step == kPrepareStep) prepare = prepare == 2 ? 0 : std::max(0, prepare - 1);  // Profile: greyed
+                    if (step == kPrepareStep) prepare = (prepare + 3) % 4;  // a ring of four, as FUN_00176620
                     else if (step == kDifficultyStep) difficulty = std::max(0, difficulty - 1);
                     else if (step == kStageStep) stage = (stage + ns - 1) % ns;
                     else if (step == kCostumeStep) costume = (costume + nc - 1) % nc;
                     else current = (current + n - 1) % n;
                     break;
                 case SDL_SCANCODE_RIGHT:
-                    if (step == kPrepareStep) prepare = prepare == 0 ? 2 : std::min(3, prepare + 1);
+                    if (step == kPrepareStep) prepare = (prepare + 1) % 4;
                     else if (step == kDifficultyStep) difficulty = std::min(mode.Count() - 1, difficulty + 1);
                     else if (step == kStageStep) stage = (stage + 1) % ns;
                     else if (step == kCostumeStep) costume = (costume + 1) % nc;
@@ -613,6 +655,19 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                     if (step == kPrepareStep && view && e.key.scancode == SDL_SCANCODE_SPACE && prepare != 3) break;
                     if (step == kPrepareStep && e.key.scancode == SDL_SCANCODE_SPACE && prepare == 2) {
                         RunSkillSelect(window, renderer, vfs, lang, played, max_frames);
+                        route::SetScreen("prepare");
+                        SDL_SetWindowTitle(window, "SIF port - prepare for the live show");
+                        break;
+                    }
+                    if (step == kPrepareStep && e.key.scancode == SDL_SCANCODE_SPACE && prepare == 0 && extras &&
+                        extras->settings && extras->audio) {
+                        LogInfo("song select: game settings");
+                        const bool open = RunOptions(window, renderer, vfs, lang, *extras->audio, *extras->settings,
+                                                     OptionsPage::kPrepare, max_frames, [&] {
+                                                         ui.DrawLayout(renderer, kRoot, 1.0f);
+                                                         ui.DrawLayout(renderer, kPrepare, 1.0f);
+                                                     });
+                        if (!open) running = false, choice.closed = true;
                         route::SetScreen("prepare");
                         SDL_SetWindowTitle(window, "SIF port - prepare for the live show");
                         break;
@@ -647,6 +702,11 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         prepare = 3;
                         route::SetScreen("prepare");
                         LogInfo("song select: prepare for the live show");
+                        if (skills && !view) {
+                            const PrepareMaterials m = prepare_materials();
+                            LogInfo("song select: material information: song {:04d}, costume {}, key material badge {}",
+                                    m.song, m.dress, m.up);
+                        }
                     }
                     if (step > last_step) {
                         step = last_step;
@@ -680,7 +740,10 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
             }
             Apply(ui, mode, songs, current, step, difficulty, stages, stage, costumes, costume, save, art);
             if (step == kPrepareStep && view) ApplyViewPrepare(ui, songs[size_t(current)].group != 0);
-            else if (step == kPrepareStep) ApplyPrepare(ui, skills ? &played : nullptr, messages, language, prepare, choice.booster);
+            else if (step == kPrepareStep) {
+                const PrepareMaterials m = prepare_materials();
+                ApplyPrepare(ui, skills ? &played : nullptr, messages, language, prepare, choice.booster, skills ? &m : nullptr);
+            }
             const SongInfo& s = songs[size_t(current)];
             char title[256];
             std::snprintf(title, sizeof(title), "SIF port - %04d %s%s", s.id, s.title.c_str(),

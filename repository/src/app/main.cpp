@@ -674,13 +674,24 @@ int main(int argc, char** argv) {
                     }
                 }
                 loading.Show(renderer);
-                // shortcut: playing again does not use a Wai-Wai! Booster (the game's Prepare is skipped, not traced)
+                // Play Live Show Again goes straight to the live without a booster, as the game (M25 T1: code 0x28 to
+                // scGame; the booster flag is cleared after every live)
+                const sif::PrepareExtras extras{&settings, &audio, again ? std::set<int>{} : sif::mission::HrCostumes(missions, save, &owned)};
+                const sif::AppSettings before = settings;
                 const sif::SongChoice choice =
                     again ? [&] { sif::SongChoice c = last; c.booster = false; return c; }()
                           : sif::RunSongSelect(window, renderer, vfs, lang, options.frames, last, &save, &owned,
                                                has_costumes ? &costume_data : nullptr, home_mode,
-                                               has_cards && !view_mode ? &skills : nullptr, view_mode);
+                                               has_cards && !view_mode ? &skills : nullptr, view_mode, &extras);
                 again = false;
+                // Prepare's Game Settings pop-up (M25 T2)
+                if (settings.play.note_speed != before.play.note_speed ||
+                    settings.timing.audio_offset_ms != before.timing.audio_offset_ms) {
+                    options.live_options.note_speed = settings.play.note_speed;
+                    if (!sif::SaveAppSettings(settings_path, settings)) {
+                        sif::LogWarn("settings: cannot write {}", sif::os::PathToUtf8(settings_path));
+                    }
+                }
                 if (choice.member > 0) skills.member = choice.member;  // 591's temporary member, until the top menu
                 if (has_cards && can_save && !sif::save::Write(save_path, save, &save_error)) {  // the skill slots (M11)
                     sif::LogWarn("save: {}", save_error);

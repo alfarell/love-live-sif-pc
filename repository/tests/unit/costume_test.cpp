@@ -93,6 +93,21 @@ int main(int argc, char** argv) {
     units({10, 6, 4, 0, {{34, 100}, {28, 100}}}, 300, lo, hi, odd, common_left, group);
     Check(!odd && group && !common_left, "Lucky Key Charge 100%: keys come in twos; Converting Threads 100%: no common "
                                          "yarn left when a group yarn dropped");
+    // Prepare's key material badge (M25 T2, FUN_001796B0): +4 same type, else +1 when the pair is favoured; +2 HR; skills
+    const int song_type = data.song_type.count(10) ? data.song_type.at(10) : -1;
+    const costume::Recipe *same = nullptr, *other = nullptr;
+    for (const costume::Recipe& r : data.recipes) {
+        if (!same && r.type == song_type) same = &r;
+        if (!other && r.type != song_type && data.rules.combine[size_t(r.type)][size_t(song_type)] <= 1.0f) other = &r;
+    }
+    Check(same && other, "song 0010 has a costume of its type and one of a plain pair");
+    if (same && other) {
+        Check(costume::KeyMaterialUp(data, 10, same->dress, false, 0) == 4, "same type: +4");
+        Check(costume::KeyMaterialUp(data, 10, same->dress, true, 3) == 9, "same type, HR card, 3 key skills: 9");
+        Check(costume::KeyMaterialUp(data, 10, other->dress, false, 0) == 0, "plain pair: no badge");
+        Check(costume::KeyMaterialCell(4) == 0 && costume::KeyMaterialCell(5) == 1 && costume::KeyMaterialCell(9) == 2,
+              "badge cells 1-4, 5-8, 9+");
+    }
     std::printf("%s\n", failures ? "costume_test FAILED" : "costume_test ok");
     return failures ? 1 : 0;
 }

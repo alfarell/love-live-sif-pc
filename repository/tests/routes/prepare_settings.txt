@@ -1,0 +1,48 @@
+# M25 T2: Prepare for the Live Show. The Material Information panel (the song's materials, the costume's effect line),
+# then Game Settings (Right from LIVE START wraps to it, as the game's ring of four): its pop-up over Prepare, the note
+# speed one step up, OK back to Prepare with the focus kept (analysis 202612050127-m25-screen-leftovers T1)
+#! seed boosters
+#! visible
+timeout 120s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key down
+wait 600ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 1500ms
+shot prepare_panel
+key right
+wait 300ms
+key space
+expect screen prepare_settings 20s
+expect log song select: game settings
+wait 800ms
+shot prepare_settings
+key right
+wait 300ms
+key enter
+expect screen prepare 20s
+expect log note speed A Bit Fast
+wait 800ms
+shot prepare_back
+key esc
+wait 600ms
+key esc
+wait 600ms
+key esc
+wait 600ms
+key esc
+wait 600ms
+key esc
+expect screen menu 20s

@@ -2,17 +2,20 @@
 // Song and difficulty select (ui2/20_setup, layout uil0001_StepLayout00), driven by the parts and rules traced so far
 // (analysis/202611011550-m6-ui-boot-flow/).
 
+#include <set>
 #include <string>
 
 #include "game/costume/costume.h"
 #include "game/dlc/dlc.h"
 #include "game/save/save.h"
 #include "app/skill_screen.h"
+#include "engine/platform/settings.h"
 
 struct SDL_Window;
 
 namespace sif {
 
+class AudioOutput;
 class Renderer;
 class Vfs;
 
@@ -24,6 +27,14 @@ struct SongChoice {
     std::string costume;  // the chosen costume folder, "dNNN" ("" = the live screen's default pick)
     bool booster = false; // a Wai-Wai! Booster used in Prepare (M14 F5; spent after the live)
     int member = 0;       // a temporary member chosen at message 591 (M17 T5), 0 = none; kept until the top menu
+};
+
+// What Prepare for the Live Show needs besides the skill cards (M25 T2): the settings its Game Settings pop-up changes
+// (the caller writes settings.ini), and the costumes whose HR cards the member holds (the material badge's +2).
+struct PrepareExtras {
+    AppSettings* settings = nullptr;
+    AudioOutput* audio = nullptr;
+    std::set<int> hr_costumes;
 };
 
 // `previous`: the last choice, focused again (song and difficulty) when coming back from a live. `save` (optional):
@@ -42,6 +53,6 @@ struct SongChoice {
 SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, long max_frames,
                          const SongChoice& previous = {}, const save::SaveData* save = nullptr,
                          const dlc::Ownership* owned = nullptr, const costume::Data* costumes = nullptr, bool home = false,
-                         const SkillSetup* skills = nullptr, bool view = false);
+                         const SkillSetup* skills = nullptr, bool view = false, const PrepareExtras* extras = nullptr);
 
 }
