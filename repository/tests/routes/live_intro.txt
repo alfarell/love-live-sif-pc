@@ -20,7 +20,9 @@ expect screen prepare 20s
 wait 600ms
 key enter
 expect screen live_intro 30s
-expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 10310, skills 11000 11003 0, support
+# the card is 10311 (HR) when d031's add-on is installed, else 10310 (M24 T2)
+expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 1031
+expect log , skills 11000 11003 0, support
 wait 1500ms
 shot live_intro
 expect screen live 20s

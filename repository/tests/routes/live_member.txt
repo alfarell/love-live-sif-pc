@@ -20,7 +20,8 @@ expect screen prepare 20s
 wait 600ms
 key enter
 expect screen live_intro 30s
-expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 40310
+# the card ends in 1 (HR) when d031's add-on is installed, else 0 (M24 T2)
+expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 4031
 expect screen live 20s
 key esc
 expect screen select 30s

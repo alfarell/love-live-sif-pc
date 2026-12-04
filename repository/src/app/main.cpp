@@ -93,7 +93,7 @@ struct Options {
     std::string movie;  // --movie: a USM played in place of the --show texture, looping (M8 check)
     std::string play = kDefaultCue;
     bool live = false, calibrate = false, title = false, menu = false, select = false, result_demo = false;
-    bool finale_focus = false;  // --finale-focus: Finale Focus for the played member (developer; HR cards are not known)
+    bool finale_focus = false;  // --finale-focus: Finale Focus for the played member without her HR card (developer)
     std::string ui, ui_hide, ui_hide_path;
     bool ui_centre = false;
     std::string lang = "en";
@@ -704,12 +704,14 @@ int main(int argc, char** argv) {
                     std::snprintf(folder, sizeof(folder), save.special.contains(member) ? "d%03d_v1" : "d%03d", dress);
                     options.live_options.wear[member] = folder;
                 }
-                // Finale Focus needs the live's member card to be HR (eboot 0x8EB0E); a special colour still uses the R
-                // card (F3 part B), and how a live gets the HR card is unknown, so only the debug switch enables it, as
-                // the game's own debug flag does (0xE0E4F0 + 0x64)
+                // Finale Focus needs the live's member card to be HR (eboot 0x8EB0E): Play Live Show takes her HR card
+                // for the live's costume when the save owns it, else the R card (FUN_001880D0; M24 T1). A special colour
+                // is separate. --finale-focus also enables it, as the game's own debug flag does (0xE0E4F0 + 0x64)
                 options.live_options.played = view_mode ? 0 : sif::save::Current(save);
-                // (the played member whatever her costume; until M23's check it needed her saved costume to be the live's)
-                options.live_options.focus_member = options.finale_focus ? sif::save::Current(save) : 0;
+                const int live_costume = choice.costume.size() == 4 && choice.costume[0] == 'd' ? std::atoi(choice.costume.c_str() + 1) : -1;
+                const bool hr_card = live_costume >= 0 && sif::mission::HrCostumes(missions, save, &owned).contains(live_costume);
+                options.live_options.focus_member = options.finale_focus || hr_card ? sif::save::Current(save) : 0;
+                if (hr_card) sif::LogInfo("live: member {} has her HR card for d{:03d}", sif::save::Current(save), live_costume);
                 options.live_options.skills = view_mode ? std::vector<sif::live::Skill>{} : sif::LiveSkills(skills);
                 options.live_options.view = view_mode;  // a viewed live is not judged: no records, drops or result
                 if (!view_mode) {  // the intro before a played live: the player's panel and the two NPC support cards
@@ -720,7 +722,7 @@ int main(int argc, char** argv) {
                     const int member = skills.member;
                     const std::string& dress = options.live_options.costume;
                     const int costume = dress.size() == 4 && dress[0] == 'd' ? std::atoi(dress.c_str() + 1) : 0;
-                    intro.member_card = (member * 1000 + costume) * 10;
+                    intro.member_card = (member * 1000 + costume) * 10 + (hr_card ? 1 : 0);  // HR ids end in 1
                     if (has_cards) {
                         const auto slots = sif::card::Slots(card_data, save, member);
                         for (int k = 0; k < 3; ++k) {
@@ -788,6 +790,7 @@ int main(int argc, char** argv) {
                                             ? std::atoi(result.costume.c_str() + 1) : -1;
                     news = sif::save::Record(save, {result.song, result.variant, int(result.score), result.max_combo, result.rank,
                                                     result.clear_rate, full_combo, result.counts[0], result.counts[1], costume});
+                    if (result.finale_focus) sif::save::Add(save, "finale_focus." + std::to_string(result.finale_focus));  // FinaleFocusCnt (FUN_0007CF30)
                     if (!view_mode) {  // the group missions count per group: the played member's (M15 Q2)
                         const int g = sif::member::Mode(skills.member);
                         sif::save::Add(save, sif::save::GroupKey(g, "plays"));

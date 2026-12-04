@@ -50,6 +50,7 @@ struct LiveResult {
     };
     std::vector<Photo> photos;
     std::map<int, double> camera_seconds;  // member -> seconds in the Member camera on her (M15: mission kind 26)
+    int finale_focus = 0;                  // the member whose Finale Focus launched (0 = none; FinaleFocusCnt, M24)
 };
 
 // The tables the Items Obtained page needs (card names and pictures, material icons, owned totals); null = not shown.

@@ -1,0 +1,53 @@
+# M24 T2: the HR member card. Claiming mission 4003 (20 plays in d003, reward type 7) gives d003's HR cards
+# (eboot FUN_001C7100 case 7); a live in d003 then uses Honoka's HR card (10031, FUN_001880D0) and arms Finale Focus
+# without --finale-focus (0x8EB0E). Song 0010 on autoplay: all nine icons, the finale, her slot's 0x31 key launches it
+#! seed hr_card
+#! args --autoplay
+timeout 220s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key enter
+wait 800ms
+key enter
+wait 800ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+key right
+wait 300ms
+expect log song select: costume 3 'School Unity'
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect screen live_intro 30s
+expect log live: member 1 has her HR card for d003
+expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 10031
+expect screen live 30s
+expect log live: finale focus armed for member 1
+wait 125s
+expect log live: finale focus: member 1
+expect nolog error

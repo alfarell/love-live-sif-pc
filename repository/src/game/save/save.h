@@ -111,7 +111,7 @@ inline int Current(const SaveData& data) { return Navigator(data, data.mode); }
 //             collected.key collected.thread collected.cloth (materials gained in all, kinds 8-10)
 //             views (View Live Show plays) view.S, photos (taken), photo.D (photos of members in D), cards.M (profile
 //             cards made of M), camera.M (seconds in the Member camera on M), gG.medley_seconds (seconds of finished
-//             medleys, kinds 14/15; M16)
+//             medleys, kinds 14/15; M16), finale_focus.M (Finale Focus launches of M, FinaleFocusCnt, kind 25; M24)
 //   sets:     keys (key items ever held, kind 11), talk.M (phrases of M heard), menu.M (costumes M wore on the top
 //             menu), view_costumes, card_costumes, special (costumes played in a special colour), camera_photo
 //             (members photographed in the Member camera), medley_songs / medley_costumes (songs and costumes of

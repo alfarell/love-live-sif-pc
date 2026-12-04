@@ -1866,8 +1866,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         }
         // Finale Focus (M20 F7, eboot 0xC2F60): with the finale on (all nine icons) and an HR card, the played member's
         // tag 0x31 key launches it: its sound, then the key's camera (mode 5) to the song's end. In View Live Show L1
-        // (Page Up, MV camera, HR card only) opens the finale instead of the icons (the live's +0x95, M23 T1). The
-        // save's FinaleFocusCnt (member record +0xAC, a debug-menu value) is not kept
+        // (Page Up, MV camera, HR card only) opens the finale instead of the icons (the live's +0x95, M23 T1). A launch
+        // goes to LiveResult::finale_focus for the save's FinaleFocusCnt (member record +0xAC; mission kind 25)
         if (opt.focus_member && (opt.view ? view_finale : judge.finale) && !finale_focus) {
             const int key = scene.focus_frames[size_t(live::FaceSlot(opt.focus_member))];
             if (key >= 0 && live::FaceFrame(now, song.chart.lead_in_ms) >= key) {  // the face timeline's clock (M22)
@@ -2112,6 +2112,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         result->costume = dressed.costume;
         result->photos = std::move(photos);
         result->camera_seconds = std::move(camera_seconds);
+        result->finale_focus = finale_focus ? opt.focus_member : 0;
     }
     return 0;
 }

@@ -46,6 +46,7 @@ expect screen live_intro 30s
 expect log live intro: 'Bokura no LIVE Kimi to no LIFE', member card 10030
 expect log live: member 1 wears d003_v1 (own costume)
 expect screen live 20s
+expect nolog live: finale focus armed
 key esc
 expect screen select 30s
 expect nolog error

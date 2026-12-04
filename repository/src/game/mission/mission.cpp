@@ -12,6 +12,7 @@
 #include "engine/fs/vfs.h"
 #include "game/card/card.h"
 #include "game/costume/costume.h"
+#include "game/dlc/dlc.h"
 #include "game/friendship/friendship.h"
 #include "game/member/member.h"
 #include "game/save/save.h"
@@ -161,6 +162,16 @@ bool Claim(const Mission& m, save::SaveData& save, const Context* context) {
     return true;
 }
 
+std::set<int> HrCostumes(const Missions& all, const save::SaveData& save, const dlc::Ownership* addons) {
+    std::set<int> hr;
+    for (const Mission& m : all.rows) {
+        if (m.reward_type == 7 && save.claimed.contains(m.id)) hr.insert(m.reward_id);
+    }
+    if (addons) hr.insert(addons->addon_costumes.begin(), addons->addon_costumes.end());
+    if (hr.contains(117) || hr.contains(217)) hr.insert({117, 217});
+    return hr;
+}
+
 std::vector<int> Owned(const save::SaveData& save, int reward_type) {
     std::vector<int> ids;
     for (const auto& [key, count] : save.owned) {
@@ -304,8 +315,14 @@ Progress ProgressOf(const Mission& m, const save::SaveData& save, const Context*
             p.need = 1, p.have = b != save.birthdays.end() && b->second.year > 0;
             break;
         }
-        // not counted: 25 (Finale Focus), 16, 19 (online), 44 (profile-card
-        // matching), 17 (HR member cards: shortcut, their source is not traced)
+        case 17:  // [p2] types of HR Member Cards of group p1 (eboot FUN_001C5490: costumes with HR cards, by group)
+            if (c.missions) {
+                p.have = 0;
+                for (int dress : HrCostumes(*c.missions, save, c.addons)) p.have += (dress >= 100 ? 1 : 0) == m.p1;
+            }
+            break;
+        case 25: p.have = save::Count(save, "finale_focus." + std::to_string(m.p1)); break;  // FinaleFocusCnt (FUN_001C5780)
+        // not counted: 16, 19 (online), 44 (profile-card matching)
         default: break;
     }
     return p;

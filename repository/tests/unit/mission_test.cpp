@@ -1,12 +1,14 @@
 // Missions (src/game/mission/mission.cpp) against the user's own dump: table sizes, rows, condition text, progress.
 #include <algorithm>
 #include <cstdio>
+#include <set>
 #include <string>
 
 #include "engine/fs/vfs.h"
 #include "engine/platform/os.h"
 #include "game/card/card.h"
 #include "game/costume/costume.h"
+#include "game/dlc/dlc.h"
 #include "game/friendship/friendship.h"
 #include "game/mission/mission.h"
 #include "game/save/save.h"
@@ -199,5 +201,18 @@ int main(int argc, char** argv) {
     Check(!shown(0) && !shown(1) && shown(2), "the last step stays once claimed");
     Check(!shown(3, false) && shown(3, true), "rule 3: only with the costume");
     std::printf("%s\n", failures ? "mission_test FAILED" : "mission_test ok");
+    {  // M24 T2: HR cards from claimed type-7 rewards (4003: d003) and add-ons, 117 with 217; kinds 17 and 25
+        save::SaveData hr;
+        hr.claimed = {4003, 4684};  // d003 and d117
+        dlc::Ownership addons;
+        addons.addon_costumes = {104};
+        const auto set = mission::HrCostumes(all, hr, &addons);
+        Check(set == std::set<int>{3, 104, 117, 217}, "HR costumes: d003, add-on d104, d117 with d217");
+        const mission::Context hc{nullptr, nullptr, nullptr, &addons, &all};
+        Check(mission::ProgressOf({83, 17, 0, 3}, hr, &hc).have == 1, "kind 17 µ's: d003");
+        Check(mission::ProgressOf({170, 17, 1, 3}, hr, &hc).have == 3, "kind 17 Aqours / Saint Snow: d104, d117, d217");
+        save::Add(hr, "finale_focus.1", 2);
+        Check(mission::ProgressOf({339, 25, 1, 1}, hr).have == 2, "kind 25: FinaleFocusCnt of member 1");
+    }
     return failures ? 1 : 0;
 }

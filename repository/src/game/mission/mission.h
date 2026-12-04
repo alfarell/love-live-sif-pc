@@ -3,6 +3,7 @@
 // titles and descriptions, and progress worked out from the port's save. See docs/formats/mission.md.
 
 #include <array>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,10 @@ Progress ProgressOf(const Mission& m, const save::SaveData& save, const Context*
 // Reward type 3 is the Wai-Wai! Booster (eboot FUN_001c7100 case 3; its id 5003 is the booster picture reward_5003):
 // it adds to save.boosters, capped at 9 (M14 F1).
 bool Claim(const Mission& m, save::SaveData& save, const Context* context = nullptr);
+// The costumes whose HR member cards the save owns (M24 T1, eboot FUN_00067530 callers): those a claimed mission
+// rewarded with type 7 (FUN_001C7100 case 7: the 66 "wear it 20 times" missions give its HR cards), and add-on costumes
+// (FUN_001EF950); 117 and 217 always together.
+std::set<int> HrCostumes(const Missions& all, const save::SaveData& save, const dlc::Ownership* addons);
 // The ids the save owns of one reward type (4 accolades and badges, 6 name plates, 7 costumes ...), ascending.
 std::vector<int> Owned(const save::SaveData& save, int reward_type);
 

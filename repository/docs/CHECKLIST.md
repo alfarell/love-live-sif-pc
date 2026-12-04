@@ -95,7 +95,7 @@ Your own play is the reference. [PLAY.md](PLAY.md) lists the keys and what is no
 
 Set the cards from Prepare for the Live Show → Skill Card Selection. A skill card works only for its own member, so play as the member whose card it is (the card id's first digits are the member: 13008 Honoka, 23005 Eli, 63008 Maki, 163008 Hanamaru). The routes use Honoka's cards: Member Focus 13008, Special Effect Shower 13020 with Judge Support 11000, and Shoutout 13005.
 
-Finale Focus is off in normal play: the game gives it only to an HR member card, which the port cannot identify yet. Start the port with the developer switch instead, from `work/build/release`: `sif.exe --finale-focus`.
+Finale Focus needs your member's HR member card for the costume (M24 below). Without it, start the port with the developer switch, from `work/build/release`: `sif.exe --finale-focus`.
 
 - [x] **Member Focus:** it fires at its skill note (the first Rhythm Icon of its slot's phase, about 34 s into song 0010), not at the song's end. When it fires, the camera swings in to a close-up of your member and holds on her for the skill's seconds, then the song's camera returns. It does not snap to a fixed View Live Show camera.
 - [x] **Finale Focus:** with all nine icons and `--finale-focus` (any costume), near the song's end the activation sound plays. The camera then holds a fixed shot on your member, and she looks into it. The other members keep dancing.
@@ -246,6 +246,15 @@ To see the first start, start with an empty data folder (`sif.exe --data <new fo
 ## Docs
 
 - [x] [PLAY.md](PLAY.md) matches what you saw, and its "not built yet" list is fair.
+
+## Live skill leftovers (M24; routes `live_hr_card`, `live_special`)
+
+Start the port without `--finale-focus`. You need a costume's HR member cards: claim the Task List's Costume mission "Play wearing [costume] 20 times" (its reward is that costume), or use a costume from your own add-on.
+
+- [ ] **HR card on the intro:** play as your member in that costume. The screen before the song shows her HR member card (the special picture), not the normal one. In a costume without HR cards it shows the normal card.
+- [ ] **Finale Focus in normal play:** in that costume, with all nine icons, Finale Focus launches near the song's end (its sound, then the fixed shot on her), with no switch. In a costume without HR cards it does not.
+- [ ] **View Live Show:** in that costume, the MV camera shows the "L1 Launch Finale Focus" box without the switch.
+- [ ] **Missions:** "Get [N] types of HR Member Cards" counts the costumes whose HR cards you hold, per group, and "Watch a Finale Focus of [member] [N] times" counts her launches.
 
 ---
 
