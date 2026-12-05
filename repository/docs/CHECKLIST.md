@@ -267,7 +267,7 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Profile Card in Use:** no stray letters ("ZYXWV…") over the panel.
 - [x] **Play Live Show Again:** the same song starts at once, without Prepare, and without a booster even if one was used before.
 - [x] **Task List NEW:** on a save that has not opened the Task List, every mission and tab shows NEW except the focused mission; a mission's NEW goes once the cursor has been on it, and stays gone after leaving and coming back.
-- [ ] **Display by:** the list opens on "Display by: Progress": completed missions first, then those in progress by their percentage, then the claimed ones. Claiming a reward moves that mission down among the claimed ones. □ changes it to "Display by: Basic" and back.
+- [x] **Display by:** the list opens on "Display by: Progress": completed missions first, then those in progress by their percentage, then the claimed ones. Claiming a reward moves that mission down among the claimed ones. □ changes it to "Display by: Basic" and back.
 - [x] **Task List member:** your member stands on the left on her own background, and the header shows her group (µ's or Aqours / Saint Snow). L2 switches to the other group's member and R2 opens the member box; the list, header and background follow her, and the top menu shows her afterwards.
 - [x] **Plates:** a completed mission shows "Receive rewards" at the right; each tab shows "Rewards" with the number ready to claim.
 
