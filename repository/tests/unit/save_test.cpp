@@ -131,9 +131,12 @@ int main() {
     }
     sif::AppSettings kept;
     kept.play.note_speed = 1;
+    kept.play.brightness = 1, kept.play.button_marks = false, kept.play.vibration = false;
     sif::AppSettings back_settings;
     Check(sif::SaveAppSettings(ini, kept) && sif::LoadAppSettings(ini, back_settings) && back_settings.play.note_speed == 1,
           "settings note_speed round trip");
+    Check(back_settings.play.brightness == 1 && !back_settings.play.button_marks && !back_settings.play.vibration,
+          "settings brightness, button marks, vibration round trip");
 
     std::filesystem::remove_all(dir);
     std::printf("%s\n", failures ? "save_test FAILED" : "save_test ok");

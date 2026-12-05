@@ -1,0 +1,11 @@
+# M26 T4: a live with options_1's settings (same data folder): the background darkened (Medium Bright), no button
+# marks on the notes and indicators; nothing is pressed, so every note is a Miss and the pad vibration is logged
+#! data options
+#! args --live 10:4
+timeout 90s
+expect screen live 30s
+expect log live: brightness 2, button marks off, vibration on
+wait 14s
+shot live_settings
+expect log input: rumble 0.20 1.00, 8 frames
+expect nolog error

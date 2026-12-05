@@ -105,6 +105,9 @@ bool LoadAppSettings(const std::filesystem::path& path, AppSettings& out) {
     Read(v, "timing.audio_offset_ms", out.timing.audio_offset_ms);
     Read(v, "timing.input_offset_ms", out.timing.input_offset_ms);
     Read(v, "play.note_speed", out.play.note_speed);
+    Read(v, "play.brightness", out.play.brightness);
+    Read(v, "play.button_marks", out.play.button_marks);
+    Read(v, "play.vibration", out.play.vibration);
     if (!v.contains("play.note_speed") && v.contains("play.approach_ms")) {
         // settings from before F3: the old travel time becomes the nearest level of the middle row (1700 .. 800 ms)
         int ms = 1300;
@@ -118,6 +121,7 @@ bool LoadAppSettings(const std::filesystem::path& path, AppSettings& out) {
     Read(v, "controls.pad_lanes_home_easy", out.controls.pad_lanes_home_easy);
     Read(v, "controls.pad_lanes_home_hard", out.controls.pad_lanes_home_hard);
     out.play.note_speed = std::clamp(out.play.note_speed, 0, 4);
+    out.play.brightness = std::clamp(out.play.brightness, 0, 3);
     out.display.width = std::clamp(out.display.width, 320, 16384);
     out.display.height = std::clamp(out.display.height, 240, 16384);
     out.audio.volume = std::clamp(out.audio.volume, 0.0f, 1.0f);
@@ -137,7 +141,8 @@ bool SaveAppSettings(const std::filesystem::path& path, const AppSettings& s) {
     f << "[game]\nfolder = \"" << s.game.folder << "\"\ndlc_folder = \"" << s.game.dlc_folder << "\"\n\n";
     f << "[timing]\naudio_offset_ms = " << s.timing.audio_offset_ms << "\ninput_offset_ms = " << s.timing.input_offset_ms
       << "\n\n";
-    f << "[play]\nnote_speed = " << s.play.note_speed << "\n\n";
+    f << "[play]\nnote_speed = " << s.play.note_speed << "\nbrightness = " << s.play.brightness
+      << "\nbutton_marks = " << (s.play.button_marks ? 1 : 0) << "\nvibration = " << (s.play.vibration ? 1 : 0) << "\n\n";
     f << "[controls]\npad_lanes = \"" << s.controls.pad_lanes << "\"\npad_lanes_home_easy = \""
       << s.controls.pad_lanes_home_easy << "\"\npad_lanes_home_hard = \"" << s.controls.pad_lanes_home_hard << "\"\n";
     return static_cast<bool>(f);

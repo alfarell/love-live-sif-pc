@@ -164,8 +164,12 @@ struct Playfield {
         for (int s = 0; s < kPadSlots; ++s) lane_buttons[size_t(kLaneOfSlot[size_t(s)])].push_back(slots[size_t(s)]);
         return true;
     }
+    // Rhythm Icon Button Display (M26 T3, FUN_00275B50 / FUN_00275FB0): off, notes and indicators carry no marks.
+    // shortcut: the game also swaps the note's atlas cell when off; the port draws its ring without the icons
+    bool marks = true;
     // The lane's button icons centred at (x, y), `scale` of their 1:1 size
     void DrawIcons(Renderer& r, int lane, float x, float y, float scale, bool on_note) const {
+        if (!marks) return;
         const auto& buttons = lane_buttons[size_t(lane)];
         const float step = kIconGap * scale * 2, left = x - step * float(buttons.size() - 1) / 2;
         for (size_t i = 0; i < buttons.size(); ++i) {
@@ -1457,6 +1461,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     const double approach_ms =
         opt.approach_ms > 0 ? opt.approach_ms : song.rules.approach_ms[size_t(std::clamp(opt.note_speed, 0, 4))];
     LogInfo("live: difficulty index {}, note speed {}, travel {:.0f} ms", song.rules.difficulty, opt.note_speed, approach_ms);
+    LogInfo("live: brightness {}, button marks {}, vibration {}", opt.brightness, opt.button_marks ? "on" : "off",
+            opt.vibration ? "on" : "off");
     const live::Chart& chart = song.chart;
     const double audio_ms = std::max(1.0, double(music.Frames()) * 1000.0 / music.rate);
     std::array<bool, 3> set_slots{};
@@ -1558,6 +1564,11 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     Layout layout;
     Playfield field;
     if (!opt.view) field.Load(renderer, vfs, song.group);
+    field.marks = opt.button_marks;
+    // vibration (M26 T3, FUN_000B06C0 / the manager at 0x1EA070): Bad kind 0, Miss kind 1; a kind starts unless one with
+    // a lower priority number still runs
+    double rumble_until = 0;
+    int rumble_priority = 0;
     field.SetHome(chart.home, opt.variant >= 12 ? HomeConfig::Hard : HomeConfig::Easy);
     // the game's top HUD bar (ui2/90_ingame, layout uil0001_Ingame00); shortcut: gauges and the FULL COMBO marks
     // stay at their defaults until the HUD logic is traced
@@ -1774,6 +1785,14 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             const int lane = note.lane;
             flash[size_t(lane)] = now;
             flash_grade[size_t(lane)] = j.grade;
+            if (opt.vibration && (j.grade == Grade::Bad || j.grade == Grade::Miss)) {
+                const bool miss = j.grade == Grade::Miss;
+                const int priority = miss ? 11 : 12, frames = miss ? 8 : 5;
+                if (now >= rumble_until || priority <= rumble_priority) {
+                    Rumble(miss ? 0.2f : 0.1f, miss ? 1.0f : 0.8f, frames);
+                    rumble_until = now + frames * 1000.0 / 60.0, rumble_priority = priority;
+                }
+            }
             if (j.grade == Grade::Miss) missed[size_t(lane)] = now;
             const int finale = judge.finale && note.time_ms >= chart.finale_ms ? 1 : 0;
             const unsigned bit = 1u << (finale * kGrades + int(j.grade));
@@ -1904,6 +1923,15 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
             const uint64_t draw_start = SDL_GetTicksNS();
             scene.Draw(renderer, now, song.dance_start_frame, cam);
             skill_effects.Draw(renderer, scene, now, float(frame_s * 60));
+            // Live Show Background Brightness (M26 T3, FUN_000ADEE0): black over the stage and members, alpha from
+            // s_CommonParam +0x1C4 (Dark 0x80, Medium Dark 0x60, Medium Bright 0x3C, Bright none); the game skips it
+            // when its scene's +0x90 is set (shortcut: taken as View Live Show; the layer's exact place is not traced)
+            if (!opt.view && opt.brightness < 3) {
+                static constexpr float kShade[3] = {128 / 255.0f, 96 / 255.0f, 60 / 255.0f};
+                const float shade[4] = {0, 0, 0, kShade[std::clamp(opt.brightness, 0, 2)]};
+                const float w = float(renderer.Width()), h = float(renderer.Height());
+                renderer.DrawCircle(w / 2, h / 2, std::hypot(w, h), 0, shade);
+            }
             if (take_photo) renderer.CaptureFrame();  // the 3D view only: the HUD is drawn after the copy
             if (opt.view && opt.medley) {
                 if (has_hud && title_left > 0) hud.DrawLayout(renderer, "uil0003_LiveTitle00", 1.0f);

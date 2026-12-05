@@ -1,5 +1,6 @@
-# Options -> Sound: the volume goes up; Options -> Game Settings: the note speed changes; both written to
-# settings.ini (checked by options_2 in the same data folder)
+# Options -> Sound: the volume goes up; Options -> Game Settings: the note speed changes, Live Show Background
+# Brightness goes to Medium Bright and Rhythm Icon Button Display off (M26 T4); all written to settings.ini (checked
+# by options_2 and played by options_3 in the same data folder)
 #! data options
 timeout 90s
 expect screen title 30s
@@ -42,8 +43,19 @@ expect screen options 20s
 wait 1500ms
 key right
 wait 300ms
+key down
+wait 300ms
+key down
+wait 300ms
+key left
+wait 300ms
+key down
+wait 300ms
+key right
+wait 300ms
 shot options_game
 key esc
 expect log note speed A Bit Fast
+expect log brightness Medium Bright, button marks off
 expect screen menu 20s
 expect nolog error

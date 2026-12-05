@@ -23,6 +23,9 @@ struct LiveOptions {
     int variant = 4;          // 00-04 ac_easy..ac_challenge, 10-13 cs_basic..cs_master
     bool autoplay = false;
     int note_speed = 2;       // Rhythm Icon Speed 0-4 (Slow .. Fast): picks the chart's travel time (ScoreRules)
+    int brightness = 3;       // Live Show Background Brightness 0-3 (Dark .. Bright), AppSettings::Play
+    bool button_marks = true; // Rhythm Icon Button Display
+    bool vibration = true;    // rumble on Bad and Miss
     double approach_ms = 0;   // > 0: this note travel time instead (--approach, for tests)
     // shortcut: the song's stage is not traced (analysis/202611011121-m5-live-presentation/); chosen here, default the
     // live hall. The line-up is the members who have a dance file for the song

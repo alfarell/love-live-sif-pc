@@ -1,4 +1,5 @@
-# Options -> Control Settings -> the AC row (the 9-lane Button Controls): change a lane's pad button, then back
+# Options -> Control Settings -> the AC row (the 9-lane Button Controls): change a lane's pad button, then back.
+# M26 T4: first the Vibration row (Up from the first row) is switched off and on again; on vibrates once (kind 0)
 timeout 90s
 expect screen title 30s
 press enter until menu 30s
@@ -16,6 +17,17 @@ expect log top menu: entry 12
 expect screen controlset 20s
 wait 1200ms
 shot control_settings
+key up
+wait 300ms
+key enter
+expect log options: vibration off
+wait 300ms
+key enter
+expect log options: vibration on
+expect log input: rumble 0.10 0.80, 5 frames
+wait 300ms
+key down
+wait 300ms
 key down
 wait 300ms
 key down

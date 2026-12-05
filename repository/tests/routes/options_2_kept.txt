@@ -19,5 +19,6 @@ expect screen options 20s
 wait 1500ms
 key esc
 expect log options: volume 0.15, note speed A Bit Fast
+expect log brightness Medium Bright, button marks off
 expect screen menu 20s
 expect nolog error

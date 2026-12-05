@@ -47,6 +47,21 @@ void Focus(UiScreen& ui, const Row& row, bool on) {
     for (const char* node : {"opt_box00_off", "arrow00_left_off", "arrow00_right_off"}) ui.HideNode(row.box, node, on);
 }
 
+// An on/off part (uip0003_opt_onoff_button00, FUN_001299E0): button00 is On, button01 Off; the chosen one's glow shows
+// while its row has the focus
+void ShowOnOff(UiScreen& ui, const std::string& part, bool on, bool focused) {
+    for (int b = 0; b < 2; ++b) {
+        const bool chosen = (b == 0) == on;
+        char node[24];
+        std::snprintf(node, sizeof(node), "button%02d_on", b);
+        ui.HideNode(part, node, !chosen);
+        std::snprintf(node, sizeof(node), "button%02d_off", b);
+        ui.HideNode(part, node, chosen);
+        std::snprintf(node, sizeof(node), "button%02d_ef", b);
+        ui.HideNode(part, node, !(chosen && focused));
+    }
+}
+
 // The Button Controls ring (uil0011_keyConfigLayout00 > uil0012_keySetting00): its "button_9" group has 10 button plates
 // (uip0031_controllButton00_00-09) and 9 lane rings (uip0032_controllRing00_00-08); "button_6" (_10-_15) is the 6-lane
 // form. The plate's icon is a 1/4 x 1/4 cell of opt_ope_ingame_button00 in PadButton order.
@@ -163,8 +178,9 @@ bool RunButtons(SDL_Window* window, Renderer& renderer, UiScreen& ui, AppSetting
 // Player Controller Settings" with three rows, each a label plate and a Modify button (uil0046_gameOpt_iinePlate00_00
 // -02: uip0002_opt_setplate00, uip0004_opt_setplate01): "BEGINNER, STANDARD" and "HYPER, ADVENTURE" under Play Live
 // Show, "EASY, NORMAL, HARD, EXTREME, CHALLENGE" under Play Live Show (AC) (messages 724-726). Up/Down pick a row,
-// Enter opens its Button Controls, Esc leaves. shortcut: the Vibration row and the OK button are hidden (the port has
-// no vibration; Esc is OK)
+// Enter opens its Button Controls, Esc leaves. Below them the Vibration row (uil0049_gameOpt_onoff_button00, message
+// 727; M26 T3: one switch, S+0x558B4): Left/Right or Enter switch it, and switching it on vibrates once (kind 0).
+// shortcut: the OK button is hidden (Esc is OK)
 bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, const Messages& messages, AppSettings& settings,
                         long max_frames) {
     const std::string root = "uil0010_controllerOpt_layout00";
@@ -187,11 +203,18 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
         SetText(ui, root + "/uip0020_menutitle_plate00_00", 0, "Live Show Player Controller Settings");
         SetText(ui, root + "/uip0030_controllerItem00", 0, "Play Live Show");
         ui.SetInstanceText(root + "/uip0030_controllerItem00", 1, "Play Live Show (AC)");
-        for (const char* hidden : {"uip0020_menutitle_plate00_01", "uil0049_gameOpt_onoff_button00", "common_uip0005_SelectButton00"}) {
+        for (const char* hidden : {"uip0020_menutitle_plate00_01", "common_uip0005_SelectButton00"}) {
             ui.HideInstance(root + "/" + hidden, true);
         }
         for (int r = 0; r < 3; ++r) SetText(ui, row(r) + "uip0002_opt_setplate00", 0, message(724 + r, kRowNames[r]));
+        const std::string vibration = root + "/uil0049_gameOpt_onoff_button00/";
+        SetText(ui, vibration + "uip0002_opt_setplate00", 0, message(727, "Vibration"));
         const auto show = [&] {
+            const std::string plate = vibration + "uip0002_opt_setplate00";
+            ui.HideNode(plate, "select_plate_on", focus != 3);
+            ui.HideNode(plate, "menu_borderline00_on", focus != 3);
+            ui.HideNode(plate, "menu_borderline00_off", focus == 3);
+            ShowOnOff(ui, vibration + "uip0003_opt_onoff_button00", settings.play.vibration, focus == 3);
             for (int r = 0; r < 3; ++r) {
                 const std::string plate = row(r) + "uip0002_opt_setplate00", button = row(r) + "uip0004_opt_setplate01";
                 ui.SetInstanceText(button, 0, "Modify");
@@ -213,9 +236,18 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
             while (PollEvent(e)) {
                 if (e.type == SDL_EVENT_QUIT) open = false;
                 if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || fade.leaving) continue;
+                const bool toggle = focus == 3 && (e.key.scancode == SDL_SCANCODE_LEFT || e.key.scancode == SDL_SCANCODE_RIGHT ||
+                                                   e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_SPACE);
+                if (toggle) {
+                    settings.play.vibration = !settings.play.vibration;
+                    LogInfo("options: vibration {}", settings.play.vibration ? "on" : "off");
+                    if (settings.play.vibration) Rumble(0.1f, 0.8f, 5);  // the game's test: kind 0
+                    show();
+                    continue;
+                }
                 switch (e.key.scancode) {
-                    case SDL_SCANCODE_UP: focus = (focus + 2) % 3; break;
-                    case SDL_SCANCODE_DOWN: focus = (focus + 1) % 3; break;
+                    case SDL_SCANCODE_UP: focus = (focus + 3) % 4; break;
+                    case SDL_SCANCODE_DOWN: focus = (focus + 1) % 4; break;
                     case SDL_SCANCODE_RETURN:
                     case SDL_SCANCODE_SPACE: chosen = focus, fade.Leave(ui); break;
                     case SDL_SCANCODE_ESCAPE:
@@ -249,9 +281,9 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
 
 }
 
-// shortcut: the labels are the port's own English words (the game takes them from message.pac, not decoded yet) and
-// only the settings the port has are shown; the other rows (more sound channels, brightness, judge ring, voice,
-// "iine", language) and the two buttons are hidden until they exist
+// shortcut: the labels are the port's own English words where message.pac has none, and only the settings the port has
+// are shown; the other rows (more sound channels, Audio Output from Controller, "iine", language) and the two buttons
+// are hidden
 bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, AudioOutput& audio,
                 AppSettings& settings, OptionsPage page, long max_frames, const std::function<void()>& behind) {
     const bool popup = page == OptionsPage::kPrepare;
@@ -269,6 +301,7 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
     };
     const std::string speed_label = message(711, "Rhythm Icon Speed");
     static constexpr const char* kSpeedNames[5] = {"Slow", "A Bit Slow", "Normal", "A Bit Fast", "Fast"};
+    static constexpr const char* kBrightNames[4] = {"Dark", "Medium Dark", "Medium Bright", "Bright"};
     UiScreen ui;
     if (!ui.Load(renderer, vfs, "ui2/60_option", lang, &error, &text)) {
         LogError("options: {}", error);
@@ -294,18 +327,24 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         for (int k = 1; k < 6; ++k) ui.HideInstance(root + "/uip0021_sound_param00_0" + std::to_string(k), true);
         rows.push_back({root + "/uip0021_sound_param00_00", "", "Volume"});
     } else {
-        // shortcut: brightness, the judge ring, voice (and on the Options page the controllers and language) are rows
-        // the port does not keep, so they are hidden
-        for (const char* other : {"uil0043_gameOpt_brightnessPlate00", "uil0044_gameOpt_judgeringPlate00",
-                                  "uil0045_gameOpt_voicePlate00", "uil0046_gameOpt_iinePlate00", "uil0047_gameOpt_languagePlate00"}) {
+        // M26 T3: Rhythm Icon Speed, Timing, Live Show Background Brightness (733-736) and Rhythm Icon Button Display
+        // (on/off). shortcut: Audio Output from Controller (715) plays sounds on the DualShock's speaker, which SDL does
+        // not reach, so it is hidden with the Options page's Like Display boxes and language
+        for (const char* other : {"uil0045_gameOpt_voicePlate00", "uil0046_gameOpt_iinePlate00", "uil0047_gameOpt_languagePlate00"}) {
             ui.HideInstance(root + "/" + other, true);
         }
-        for (const char* plate : {"uil0041_gameOpt_speedPlate00", "uil0042_gameOpt_timingPlate00"}) {
+        for (const char* plate : {"uil0041_gameOpt_speedPlate00", "uil0042_gameOpt_timingPlate00", "uil0043_gameOpt_brightnessPlate00"}) {
             const std::string p = root + "/" + plate;
             rows.push_back({p + "/uip0002_opt_setplate00", p + "/uip0040_gameOpt_box00", ""});
         }
+        const std::string marks = root + "/uil0044_gameOpt_judgeringPlate00";
+        rows.push_back({marks + "/uip0002_opt_setplate00", marks + "/uip0003_opt_onoff_button00", ""});
         rows[0].label = speed_label;
         rows[1].label = "Timing offset";
+        rows[2].label = message(713, "Live Show Background Brightness");
+        rows[3].label = message(714, "Rhythm Icon Button Display");
+        // the brightness picture: µ's (shortcut: the game shows the current group's and darkens it with the setting)
+        ui.HideNode(root + "/uil0043_gameOpt_brightnessPlate00/uip0042_gameOpt_brightness00", "brightness_pic_aq", true);
     }
     for (const Row& r : rows) SetText(ui, r.plate, 0, r.label);
     // the volume knob: clip a012 of the sound row, posed at the volume in percent (Hypothesis: 0-100 frames span it)
@@ -325,6 +364,12 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
             SetText(ui, rows[0].box, 0, message(728 + settings.play.note_speed, kSpeedNames[settings.play.note_speed]));
             std::snprintf(value, sizeof(value), "%+d ms", settings.timing.audio_offset_ms);
             SetText(ui, rows[1].box, 0, value);
+            SetText(ui, rows[2].box, 0, message(733 + settings.play.brightness, kBrightNames[settings.play.brightness]));
+            ShowOnOff(ui, rows[3].box, settings.play.button_marks, focus == 3);
+            // the preview (FUN_0012E310): notes with their button marks when on, plain when off
+            const std::string preview = root + "/uil0044_gameOpt_judgeringPlate00/uip0043_gameOpt_judgering00";
+            for (const char* node : {"note00_on", "note01_on"}) ui.HideNode(preview, node, !settings.play.button_marks);
+            for (const char* node : {"note00_off", "note01_off"}) ui.HideNode(preview, node, settings.play.button_marks);
         }
     };
     show();
@@ -359,8 +404,12 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
                 audio.SetVolume(settings.audio.volume);
             } else if (step && focus == 0) {
                 settings.play.note_speed = std::clamp(settings.play.note_speed + step, 0, 4);
-            } else if (step) {
+            } else if (step && focus == 1) {
                 settings.timing.audio_offset_ms = std::clamp(settings.timing.audio_offset_ms + 5 * step, -300, 300);
+            } else if (step && focus == 2) {
+                settings.play.brightness = std::clamp(settings.play.brightness + step, 0, 3);
+            } else if (step && focus == 3) {
+                settings.play.button_marks = !settings.play.button_marks;
             }
             show();
         }
@@ -380,8 +429,9 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
     }
     ui.Release(renderer);
     if (closed) open = true;
-    LogInfo("options: volume {:.2f}, note speed {}, timing offset {} ms", settings.audio.volume,
-            kSpeedNames[settings.play.note_speed], settings.timing.audio_offset_ms);
+    LogInfo("options: volume {:.2f}, note speed {}, timing offset {} ms, brightness {}, button marks {}",
+            settings.audio.volume, kSpeedNames[settings.play.note_speed], settings.timing.audio_offset_ms,
+            kBrightNames[settings.play.brightness], settings.play.button_marks ? "on" : "off");
     return open;
 }
 

@@ -33,6 +33,11 @@ struct AppSettings {
         // Rhythm Icon Speed 0-4: Slow, A Bit Slow, Normal, A Bit Fast, Fast; each chart's difficulty turns it into a
         // note travel time (s_CommonParam, live ScoreRules::approach_ms)
         int note_speed = 2;
+        // Live Show Background Brightness 0-3: Dark, Medium Dark, Medium Bright, Bright (M26 T3: black over the
+        // background at alpha 128 / 96 / 60 / none, s_CommonParam +0x1C4)
+        int brightness = 3;
+        bool button_marks = true;  // Rhythm Icon Button Display: the button marks on rhythm icons and indicators
+        bool vibration = true;     // the pad vibrates on Bad and Miss (M26 T3)
     } play;
     struct Controls {
         std::string pad_lanes;  // the pad's 9-lane Button Controls, 10 button names; empty = the game's defaults

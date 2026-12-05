@@ -329,7 +329,13 @@ int main(int argc, char** argv) {
     const auto settings_path = options.data_dir / "settings.ini";
     sif::AppSettings settings;
     if (!sif::LoadAppSettings(settings_path, settings)) sif::LogInfo("settings: none yet, using defaults");
-    options.live_options.note_speed = settings.play.note_speed;
+    const auto apply_play_settings = [&] {  // Options and Prepare's pop-up change these
+        options.live_options.note_speed = settings.play.note_speed;
+        options.live_options.brightness = settings.play.brightness;
+        options.live_options.button_marks = settings.play.button_marks;
+        options.live_options.vibration = settings.play.vibration;
+    };
+    apply_play_settings();
     {
         sif::PadSlots slots = sif::DefaultPadSlots();
         if (!settings.controls.pad_lanes.empty() && !sif::PadSlotsFromText(settings.controls.pad_lanes, slots)) {
@@ -634,7 +640,7 @@ int main(int argc, char** argv) {
                                                : entry == 10 ? sif::OptionsPage::kGame
                                                              : sif::OptionsPage::kButtons,
                                                options.frames);
-                        options.live_options.note_speed = settings.play.note_speed;
+                        apply_play_settings();
                         if (!sif::SaveAppSettings(settings_path, settings)) {
                             sif::LogWarn("settings: cannot write {}", sif::os::PathToUtf8(settings_path));
                         }
@@ -685,9 +691,10 @@ int main(int argc, char** argv) {
                                                has_cards && !view_mode ? &skills : nullptr, view_mode, &extras);
                 again = false;
                 // Prepare's Game Settings pop-up (M25 T2)
-                if (settings.play.note_speed != before.play.note_speed ||
+                if (settings.play.note_speed != before.play.note_speed || settings.play.brightness != before.play.brightness ||
+                    settings.play.button_marks != before.play.button_marks ||
                     settings.timing.audio_offset_ms != before.timing.audio_offset_ms) {
-                    options.live_options.note_speed = settings.play.note_speed;
+                    apply_play_settings();
                     if (!sif::SaveAppSettings(settings_path, settings)) {
                         sif::LogWarn("settings: cannot write {}", sif::os::PathToUtf8(settings_path));
                     }

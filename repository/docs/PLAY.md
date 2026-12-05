@@ -55,7 +55,7 @@ To keep several setups apart, start with `--data <folder>`.
 | Live Show Medley Set Lists: start / edit / rename | Enter / Space / Q | Start (the game: touchpad) / Cross / Square |
 | Set list editing: clear / insert / delete / change stage | Page Down / End / Home / Q | R1 / R2 / L2 / Square |
 
-Options → Control Settings changes the controller's lane buttons, separately for BEGINNER/STANDARD, HYPER/ADVENTURE and the arcade charts (Modify on each row).
+Options → Control Settings changes the controller's lane buttons, separately for BEGINNER/STANDARD, HYPER/ADVENTURE and the arcade charts (Modify on each row). Its Vibration row (Up from the first row; Left/Right or Enter) turns the pad's vibration on or off: in a live the pad vibrates on a Bad and, a little longer, on a Miss.
 
 ## Playing
 
@@ -89,7 +89,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
   - **Member Card** shows each member's member cards: the costumes you own face up (L1/R1 change the member, Tab the group).
   - **Profile Card** opens a menu: the current card on the left; **Change Accolade or Name Plate** chooses the accolade, name plate and badge shown in the top menu (Page Down past the Badge tab opens **Player's Name**: type a new name, Enter, OK); **Create a New Profile Card** (once you have a photo) opens the editor.
 - **Profile card editor:** Left/Right pick a tab (Card Frame, Photo, Accolade, Name Plate, Badge, Skill Card, Finish Editing), Down enters its list, Enter chooses. Each frame comes portrait and landscape. On the Photo tab □ (Q) adjusts the photo's position. Skill Card sets up to three of the member's cards (Enter again removes one). The Completed Image shows the card; **Finish Editing** saves it (one card in all; its photo is kept as `profile_card.png`).
-- **Options:** Sound (volume) and Game Settings (Rhythm Icon Speed: Slow to Fast, as in the game; harder charts move faster at the same level; timing offset).
+- **Options:** Sound (volume) and Game Settings (Rhythm Icon Speed: Slow to Fast, as in the game; harder charts move faster at the same level; timing offset; Live Show Background Brightness: Dark to Bright, which darkens the stage and members behind the notes; Rhythm Icon Button Display: on or off, the button marks on the notes and rings). Prepare's Game Settings pop-up has the same four rows.
 
 **Timing feels late or early?** Start once with `sif.exe --calibrate` and press Space on each of the 24 clicks. The measured offset is saved and used from then on.
 
@@ -100,7 +100,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
 | `[display]` | `width`, `height`, `fullscreen`, `vsync` |
 | `[audio]` | `volume`, `buffer_frames` (`output_device` is not used yet) |
 | `[game]` | `folder` (your `CUSA24620` dump), `dlc_folder` (your add-ons; empty = `Extracted` and `DLC` next to the dump) |
-| `[play]` | `note_speed` (Rhythm Icon Speed 0-4: Slow, A Bit Slow, Normal, A Bit Fast, Fast; an old `approach_ms` is converted once) |
+| `[play]` | `note_speed` (Rhythm Icon Speed 0-4: Slow, A Bit Slow, Normal, A Bit Fast, Fast; an old `approach_ms` is converted once), `brightness` (0-3: Dark, Medium Dark, Medium Bright, Bright), `button_marks` (1/0), `vibration` (1/0) |
 | `[timing]` | `audio_offset_ms` (from calibration), `input_offset_ms` |
 | `[controls]` | `pad_lanes` (the controller's 9 arcade lane buttons), `pad_lanes_home_easy` and `pad_lanes_home_hard` (the 6 home lane buttons for BEGINNER/STANDARD and HYPER/ADVENTURE); empty = the game's defaults |
 
@@ -115,7 +115,7 @@ Options → Control Settings changes the controller's lane buttons, separately f
   - the costume curtain; the live screen's tutorial picture;
   - the PS4 keyboard's own window for names (a plain text field); the autosave feather icon; the blur behind pop-ups.
 - **Task List:** the "Progress" label before a plate's numbers, the button mark beside "Receive rewards", the member's greeting on entry, and the member loading screen after L2 / R2. The online and matching missions do not count yet. Finale Focus launches count from this version on. Missions that count from history (photos taken, phrases heard, costumes shown) start counting with this version; older lives are counted once from the save's records.
-- **Not built either:** the menus' sound effects (only Prepare's error sound plays); in the Game Settings pop-up, brightness, the judge ring and voice; controller vibration. View Live Show without photos goes straight back to the song select.
+- **Not built either:** the menus' sound effects (only Prepare's error sound plays); Audio Output from Controller (sound from the DualShock's speaker, which the PC port cannot reach); the Options page's Like Display and language rows. View Live Show without photos goes straight back to the song select.
 - **Live Show Medley:** others' Set Lists (online); the card strip for picking a song, costume or stage (Left/Right step through them instead); the special colours in your lists; the 3D member on the end screen; the interval view is Sunshine Arena's beach shot on every stage.
 - **Simplified:** some screen transitions, animations and small icons; a locked difficulty shows its padlock but is not darkened; the arcade CHALLENGE chart is open from the start (the game asks for A on EXTREME first).
 

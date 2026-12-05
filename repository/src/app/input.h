@@ -54,4 +54,8 @@ void SetLiveHome(bool home, HomeConfig config = HomeConfig::Easy);
 // Unmapped buttons arrive as pad events.
 bool PollEvent(SDL_Event& e);
 
+// Vibrates every open pad: `large` / `small` motor 0..1 (the game's scePadSetVibration values / 255) for `frames` at
+// 60 per second (SDL_RumbleGamepad: low / high frequency motor). Logs it, so routes without a pad can check it.
+void Rumble(float large, float small, int frames);
+
 }

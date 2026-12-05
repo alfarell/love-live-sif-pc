@@ -271,10 +271,13 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Task List member:** your member stands on the left on her own background, and the header shows her group (µ's or Aqours / Saint Snow). L2 switches to the other group's member and R2 opens the member box; the list, header and background follow her, and the top menu shows her afterwards.
 - [x] **Plates:** a completed mission shows "Receive rewards" at the right; each tab shows "Rewards" with the number ready to claim.
 
-## Prepare and settings (M26; routes `prepare_settings`, `boosters`, `home_select`)
+## Prepare and settings (M26; routes `prepare_settings`, `boosters`, `home_select`, `options_1_change`, `options_3_live`, `controls`)
 
 - [ ] **Prepare's member:** your member stands in the middle of Prepare for the Live Show, in the costume she wears on the top menu, about as big and placed as in the game. Standing, she opens her arms in welcome; after 30 s she says a line with a talk motion, and LIVE START makes her say a start line.
 - [ ] **Greyed buttons:** Profile Card Selection is always greyed, and Skill Card Selection is greyed while the member owns no skill card. Enter on a greyed button does nothing and plays the game's error sound.
+- [ ] **Background Brightness:** Options → Game Settings and Prepare's pop-up have "Live Show Background Brightness" (Dark, Medium Dark, Medium Bright, Bright; Bright by default). In a live, each step darker dims the stage and members as much as on the PS4, while the notes and the HUD stay bright.
+- [ ] **Rhythm Icon Button Display:** the same pages have it as ON / OFF (ON by default), with the two note pictures beside it. OFF takes the button marks off the notes and the lane rings, as on the PS4.
+- [ ] **Vibration:** Options → Control Settings has a Vibration row (ON by default). Switching it on gives one short buzz. In a live the pad buzzes on a Bad and a little longer on a Miss, and never on good hits; with Vibration off it stays still. Compare the feel with the PS4.
 - [ ] **Selected panel:** on the right, "選択中" shows only on the row of the step being chosen (song, difficulty, stage, costume) and on none on Prepare. The stage's picture appears from the costume step on, and the costume's card and name on Prepare.
 
 ---

@@ -1,4 +1,5 @@
 #include "app/input.h"
+#include <algorithm>
 
 #include <span>
 #include <sstream>
@@ -132,6 +133,19 @@ void SetPadSlots(const PadSlots& slots) { g_slots = slots; }
 const PadSlots& CurrentPadSlots() { return g_slots; }
 
 void SetPadLayout(PadLayout layout) { g_layout = layout; }
+
+void Rumble(float large, float small, int frames) {
+    LogInfo("input: rumble {:.2f} {:.2f}, {} frames", large, small, frames);
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    const auto level = [](float v) { return Uint16(std::clamp(v, 0.0f, 1.0f) * 65535.0f); };
+    for (int i = 0; ids && i < count; ++i) {
+        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i])) {
+            SDL_RumbleGamepad(pad, level(large), level(small), Uint32(frames * 1000 / 60));
+        }
+    }
+    SDL_free(ids);
+}
 
 bool PollEvent(SDL_Event& e) {
     if (route::Inject(e)) return true;  // a scripted route (M9) first
