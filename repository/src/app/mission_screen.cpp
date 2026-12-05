@@ -240,8 +240,10 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     const std::set<int>& claimed = data.save ? data.save->claimed : kNone;
     const std::set<int>& seen = data.save ? data.save->seen : kNone;
     // "Display by" (M25 T3, FUN_00104F90): Basic, the table's order; Progress, have / need highest first with the claimed
-    // ones last (-2.0, FUN_00105A70), ties in the table's order (shortcut: the eboot's std::sort is not stable past 32)
-    bool by_progress = false;
+    // ones last (-2.0, FUN_00105A70), ties in the table's order (shortcut: the eboot's std::sort is not stable past 32).
+    // Progress is the default: the user's PS4 opens on it (complete, then in progress by %, then claimed; M25 T5). The
+    // dump's eboot (APP_VER 01.00) starts on Basic (+0x1E8 = 0 at 0x10295E), so a later patch likely changed it.
+    bool by_progress = true;
     const auto sort_tabs = [&] {
         for (auto& rows : tabs) {
             std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.order < b.order; });
@@ -343,6 +345,9 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                         if (mission::Claim(m, *data.save, data.context)) {
                             LogInfo("missions: claimed {}: reward type {} id {} x{}", m.id, m.reward_type, m.reward_id,
                                     std::max(1, m.reward_amount));
+                            // the list is sorted again and the cursor keeps its row (FUN_00104790 -> FUN_00104D70): a
+                            // claimed mission goes down among the claimed ones
+                            sort_tabs();
                         }
                     }
                     break;

@@ -1,5 +1,6 @@
 # M25 T4: the Task List's leftovers on a fresh save. NEW on every mission and tab (the focused one is seen at once),
-# "Display by: Basic", □ (Q) to "Display by: Progress", the µ's header and background with Honoka on the left; L2
+# "Display by: Progress" (the default, as the user's PS4), a claim sends the mission down among the claimed ones, □ (Q)
+# to "Display by: Basic", the µ's header and background with Honoka on the left; L2
 # (Home) to the Aqours member and list, R2 (End) to the member box (analysis 202612050127-m25-screen-leftovers T3)
 #! seed plain
 #! visible
@@ -23,12 +24,16 @@ expect screen missions 20s
 expect log missions: member 1:
 wait 1500ms
 shot missions_new
+key enter
+expect log missions: claimed
+wait 800ms
+shot missions_claimed
 key down
 wait 400ms
 key q
-expect log missions: display by progress
+expect log missions: display by basic
 wait 800ms
-shot missions_progress
+shot missions_basic
 key home
 expect log missions: member 11 (L2)
 expect log missions: member 11:

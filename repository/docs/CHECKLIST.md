@@ -260,16 +260,16 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 
 ## Screen leftovers (M25; routes `prepare_settings`, `boosters`, `missions_screen`, `career_3_missions`)
 
-- [ ] **Prepare's buttons:** Left/Right move along Game Settings, Profile Card Selection, Skill Card Selection and LIVE START, and go round (Right on LIVE START reaches Game Settings). Nothing is skipped.
-- [ ] **Game Settings pop-up:** on Prepare, Game Settings opens a "Game Settings" pop-up over Prepare. Rhythm Icon Speed and Timing offset change with Left/Right, and the pop-up closes back to Prepare with the focus still on Game Settings. The live uses the new speed, and Options → Game Settings shows it too.
-- [ ] **Material Information:** the panel at the bottom right shows the song's Obtainable Materials, the costume's effect line ("Key Materials drop more easily when worn during songs that yield both …"), and a "Key material probability … up!" badge when the costume suits the song. Compare the badge's letter (S, M, …) with the game for the same song and costume.
-- [ ] **Booster badge:** after □ uses a Wai-Wai! Booster, the panel also shows the booster's badge.
-- [ ] **Profile Card in Use:** no stray letters ("ZYXWV…") over the panel.
-- [ ] **Play Live Show Again:** the same song starts at once, without Prepare, and without a booster even if one was used before.
-- [ ] **Task List NEW:** on a save that has not opened the Task List, every mission and tab shows NEW except the focused mission; a mission's NEW goes once the cursor has been on it, and stays gone after leaving and coming back.
-- [ ] **Display by:** "Display by: Basic" above the list; □ changes it to "Display by: Progress" (completed missions first, claimed ones last) and back.
-- [ ] **Task List member:** your member stands on the left on her own background, and the header shows her group (µ's or Aqours / Saint Snow). L2 switches to the other group's member and R2 opens the member box; the list, header and background follow her, and the top menu shows her afterwards.
-- [ ] **Plates:** a completed mission shows "Receive rewards" at the right; each tab shows "Rewards" with the number ready to claim.
+- [x] **Prepare's buttons:** Left/Right move along Game Settings, Profile Card Selection, Skill Card Selection and LIVE START, and go round (Right on LIVE START reaches Game Settings). Nothing is skipped.
+- [x] **Game Settings pop-up:** on Prepare, Game Settings opens a "Game Settings" pop-up over Prepare. Rhythm Icon Speed and Timing offset change with Left/Right, and the pop-up closes back to Prepare with the focus still on Game Settings. The live uses the new speed, and Options → Game Settings shows it too.
+- [x] **Material Information:** the panel at the bottom right shows the song's Obtainable Materials, the costume's effect line ("Key Materials drop more easily when worn during songs that yield both …"), and a "Key material probability … up!" badge when the costume suits the song. Compare the badge's letter (S, M, …) with the game for the same song and costume.
+- [x] **Booster badge:** after □ uses a Wai-Wai! Booster, the panel also shows the booster's badge.
+- [x] **Profile Card in Use:** no stray letters ("ZYXWV…") over the panel.
+- [x] **Play Live Show Again:** the same song starts at once, without Prepare, and without a booster even if one was used before.
+- [x] **Task List NEW:** on a save that has not opened the Task List, every mission and tab shows NEW except the focused mission; a mission's NEW goes once the cursor has been on it, and stays gone after leaving and coming back.
+- [ ] **Display by:** the list opens on "Display by: Progress": completed missions first, then those in progress by their percentage, then the claimed ones. Claiming a reward moves that mission down among the claimed ones. □ changes it to "Display by: Basic" and back.
+- [x] **Task List member:** your member stands on the left on her own background, and the header shows her group (µ's or Aqours / Saint Snow). L2 switches to the other group's member and R2 opens the member box; the list, header and background follow her, and the top menu shows her afterwards.
+- [x] **Plates:** a completed mission shows "Receive rewards" at the right; each tab shows "Rewards" with the number ready to claim.
 
 ---
 
