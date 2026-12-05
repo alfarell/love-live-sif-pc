@@ -54,23 +54,6 @@ constexpr std::array<const char*, 4> kActiveList = {"uil0006_SubMenuList00_act",
 constexpr const char* kRoot = "uil0001_TopMenu00";
 constexpr const char* kRoomPart = "uip0001_RoomBG00";  // her room, and a quad for the game's off-screen member picture
 
-// Talk `id`: the navigator's voice line, her talk motion and the line's mouth keys; logs and returns false when it
-// has no voice.
-bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int id) {
-    const int64_t voice_id = talk::VoiceId(vfs, member, id);
-    const std::string cue(voice_id < 0 ? std::string_view() : voice.CueNameById(voice_id));
-    cri::Pcm pcm;
-    std::string error;
-    if (cue.empty() || !cri::LoadCue(vfs, voice, cue, pcm, &error)) {
-        LogWarn("talk {}: no voice ({}{})", id, voice_id, error.empty() ? "" : ": " + error);
-        return false;
-    }
-    LogInfo("talk {}: {} ({})", id, cue, voice_id);
-    audio.Play(std::move(pcm));
-    nav.Talk(talk::Motion(vfs, member, id), talk::MouthKeys(vfs, member, voice_id));
-    return true;
-}
-
 std::string Instance(const std::string& layout, const char* part, int index) {
     char node[64];
     std::snprintf(node, sizeof(node), "%s_%02d", part, index);

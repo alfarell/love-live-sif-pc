@@ -241,6 +241,13 @@ void UiScreen::SetInstanceText(const std::string& instance, int box, const std::
     t.utf8 = utf8;
 }
 
+void UiScreen::ClearInstanceText(const std::string& instance, int box) {
+    const auto it = instance_texts_.find({instance, box});
+    if (it == instance_texts_.end()) return;
+    if (renderer_ && it->second.texture.gpu) renderer_->Release(it->second.texture);
+    instance_texts_.erase(it);
+}
+
 void UiScreen::SetInstanceTextStyle(const std::string& instance, int box, const TextStyle& style) {
     const auto old = instance_styles_.find({instance, box});
     const auto same = [](const TextStyle& a, const TextStyle& b) {
@@ -422,6 +429,14 @@ void UiScreen::HideInstance(const std::string& path, bool hide) {
     }
 }
 
+void UiScreen::SetInstanceColor(const std::string& instance, const std::array<float, 3>& rgb) {
+    if (rgb == std::array<float, 3>{1, 1, 1}) {
+        instance_colors_.erase(instance);
+    } else {
+        instance_colors_[instance] = rgb;
+    }
+}
+
 void UiScreen::Update(double seconds) {
     for (auto& [path, p] : playing_) p.frame += seconds * 60.0;
     play_all_.frame += seconds * 60.0;
@@ -452,7 +467,7 @@ void UiScreen::Render(Renderer& renderer, TextEntry& t, const TextStyle& style, 
 }
 
 void UiScreen::DrawTexts(Renderer& renderer, const std::string& part, const std::string& path, const Mat4& to_clip,
-                         float alpha) const {
+                         float alpha, const std::array<float, 3>& rgb) const {
     if (!text_) return;
     const auto model = parts_.find(part);
     if (model == parts_.end()) return;
@@ -480,7 +495,7 @@ void UiScreen::DrawTexts(Renderer& renderer, const std::string& part, const std:
         place(1, 1) = h;
         place(0, 3) = x;
         place(1, 3) = y;
-        renderer.DrawUiMesh(unit_quad_, &t.texture, to_clip * place, alpha);
+        renderer.DrawUiMesh(unit_quad_, &t.texture, to_clip * place, {rgb[0], rgb[1], rgb[2], alpha});
     }
 }
 
@@ -502,6 +517,7 @@ void UiScreen::Release(Renderer& renderer) {
     instance_hidden_.clear();
     instance_textures_.clear();
     instance_uvs_.clear();
+    instance_colors_.clear();
     for (auto& [path, t] : loaded_textures_) renderer.Release(t);
     loaded_textures_.clear();
     play_all_ = {};
@@ -552,10 +568,12 @@ void UiScreen::DrawPartAt(Renderer& renderer, const std::string& key, const Mat4
     }
     const auto textures = instance_textures_.find(path);
     const auto uvs = instance_uvs_.find(path);
+    const auto color = instance_colors_.find(path);
+    const std::array<float, 3> rgb = color != instance_colors_.end() ? color->second : std::array<float, 3>{1, 1, 1};
     part.model->DrawUi(renderer, to_clip, alpha, layers, hidden,
                        textures != instance_textures_.end() ? &textures->second : nullptr,
-                       uvs != instance_uvs_.end() ? &uvs->second : nullptr);
-    DrawTexts(renderer, key, path, to_clip, alpha);
+                       uvs != instance_uvs_.end() ? &uvs->second : nullptr, rgb);
+    DrawTexts(renderer, key, path, to_clip, alpha, rgb);
     DrawNumbers(renderer, key, path, to_clip, alpha);
 }
 

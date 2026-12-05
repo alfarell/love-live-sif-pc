@@ -42,11 +42,12 @@ public:
     // `textures` (optional): material name -> texture replacing the material's own (e.g. a song's cover); a node name
     // as the key replaces the texture of that node's meshes only, and wins over its material.
     // `uv_offsets` (optional): material name -> (U offset, V offset, U cut-off) set by code (e.g. a label atlas row, a
-    // fill gauge); clip offsets win over the offset.
+    // fill gauge); clip offsets win over the offset. `rgb`: multiplies every mesh's colour (a greyed instance).
     void DrawUi(Renderer& renderer, const Mat4& to_clip, float alpha, std::span<const bmar::Layer> clips = {},
                 const std::set<std::string>* hidden = nullptr,
                 const std::map<std::string, const Texture*>* textures = nullptr,
-                const std::map<std::string, std::array<float, 3>>* uv_offsets = nullptr) const;
+                const std::map<std::string, std::array<float, 3>>* uv_offsets = nullptr,
+                const std::array<float, 3>& rgb = {1, 1, 1}) const;
     void Release(Renderer& renderer);
     const bmar::Model& Data() const { return model_; }
     // Where node `name` is after the last Pose, in the model's space (e.g. a member's "Bip001_Head" for a camera that

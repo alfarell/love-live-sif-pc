@@ -35,6 +35,8 @@ public:
     void SetText(const std::string& part, int box, const std::string& utf8);
     // The same for one placed instance (its part's text style is kept), e.g. each song plate's title.
     void SetInstanceText(const std::string& instance, int box, const std::string& utf8);
+    // Back to the part's own string for that box (the layout's text, e.g. the Selected panel's "選択中").
+    void ClearInstanceText(const std::string& instance, int box);
     // A style for one placed instance's text box instead of its ui_text style: boxes whose style the table lacks (the
     // popup rows of 00_common uip1011/uip1012 name style 60, which font_param.bin does not have) or that the game
     // recolours (the focused row)
@@ -88,6 +90,9 @@ public:
     // Draws a material in one placed instance only where its mesh U is at most `u_max` (a gauge filled to a fraction).
     void SetMaterialClip(const std::string& instance, const std::string& material, float u_max);
     void HideInstance(const std::string& path, bool hide);
+    // Multiplies one placed instance's meshes and texts by `rgb` (0..1; {1, 1, 1} = as drawn), e.g. a disabled
+    // button greyed: the game's colour at +0xB8 of the part (0xFF999999, Prepare FUN_00178670)
+    void SetInstanceColor(const std::string& instance, const std::array<float, 3>& rgb);
     // A part whose text boxes go by their "_textNN" names, not the mesh order (e.g. uip0056_UserProc00, whose meshes run
     // _text01, _text00, _text02: its header is ui_text's box 0, with that box's style)
     void TextBoxesByName(const std::string& part) { boxes_by_name_.insert(part); }
@@ -132,7 +137,7 @@ private:
     void DrawPartAt(Renderer& renderer, const std::string& key, const Mat4& to_clip, const std::string& path,
                     float alpha) const;
     void DrawTexts(Renderer& renderer, const std::string& part, const std::string& path, const Mat4& to_clip,
-                   float alpha) const;
+                   float alpha, const std::array<float, 3>& rgb = {1, 1, 1}) const;
     void Render(Renderer& renderer, TextEntry& t, const TextStyle& style, float px) const;
     void DrawNumbers(Renderer& renderer, const std::string& part, const std::string& path, const Mat4& to_clip,
                      float alpha) const;
@@ -157,6 +162,7 @@ private:
     std::map<std::string, std::set<std::string>> instance_hidden_;                      // instance -> node names
     std::map<std::string, std::map<std::string, const Texture*>> instance_textures_;  // instance -> material -> texture
     std::map<std::string, std::map<std::string, std::array<float, 3>>> instance_uvs_;  // instance -> material -> u, v, u_max
+    std::map<std::string, std::array<float, 3>> instance_colors_;  // instance -> RGB multiplier
     std::map<std::string, Texture> loaded_textures_;                                  // vfs path -> texture
     const Vfs* vfs_ = nullptr;
     const UiText* text_ = nullptr;

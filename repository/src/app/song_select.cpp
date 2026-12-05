@@ -11,10 +11,13 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/navigator.h"
 #include "app/options_screen.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
+#include "engine/audio/audio_output.h"
+#include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
@@ -284,14 +287,16 @@ void ApplyCostumes(UiScreen& ui, const std::vector<DressInfo>& costumes, int cos
 // T1, FUN_00168630 / FUN_00178C10): the title (610), the song's "Obtainable Materials" picture, the worn costume's info
 // picture (its effect line), the key material badge (up_status00, cells of 0.25 x 0.5 in rows of 3, KeyMaterialCell)
 // and, once a booster is used, the booster badge (up_status01, cell 3).
-// shortcut: Profile Card Selection is not built (its button does nothing, as the game's disabled button)
+// The buttons (M26 T1, FUN_00178670): Profile Card Selection needs a received profile card, so offline it is always
+// disabled; Skill Card Selection is disabled while the member owns no skill card. A disabled button is greyed (colour
+// 0x999999) and ○ on it plays the error sound.
 constexpr const char* kPrepare = "uil0027_LiveStart00";
 struct PrepareMaterials {
     int song = 0, dress = 0, language = 1;
     int up = 0;  // costume::KeyMaterialUp, 0 = no badge
 };
 void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messages, int language, int focus, bool booster,
-                  const PrepareMaterials* materials) {
+                  const PrepareMaterials* materials, bool skill_enabled) {
     const std::string root = kPrepare;
     const auto msg = [&](int id, const char* fallback) {
         const std::string& m = messages.Get(id);
@@ -340,6 +345,8 @@ void ApplyPrepare(UiScreen& ui, const SkillSetup* skills, const Messages& messag
         ui.HideNode(path, "select_menu_on", focus != k);
         ui.HideNode(path, "select_menu_eff00", focus != k);
         ui.HideNode(path, "select_menu_off", focus == k);
+        const bool enabled = k == 0 || (k == 2 && skill_enabled);
+        ui.SetInstanceColor(path, enabled ? std::array<float, 3>{1, 1, 1} : std::array<float, 3>{0.6f, 0.6f, 0.6f});
     }
     const std::string start = root + "/uip0061_StartButton00";
     ui.HideNode(start, "button_start00_on", focus != 3);
@@ -428,10 +435,20 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
         ui.SetInstanceText(preview, 0, song->title);
         ui.SetInstanceText(preview, 3, song->credits);
         const std::string panel = std::string(kRoot) + "/uip0004_SelectList00";
+        // its boxes by _textNN (M26 T1, FUN_001882D0): 0 the song, 1 the stage (from the costume step on), 2 the
+        // costume (on Prepare); 3-6 the layout's "選択中" of the song, difficulty, stage and costume rows, shown only on
+        // the current step's row
         ui.SetInstanceText(panel, 0, song->title);
-        // box 1: the stage (Hypothesis; box 2 is on the difficulty row, so 1 may not be the stage either)
-        ui.SetInstanceText(panel, 1, stages.empty() ? "" : stages[size_t(stage)].name);
-        ui.SetInstanceText(panel, 2, "");  // not the costume name: box 2 sits on the difficulty row
+        ui.SetInstanceText(panel, 1, step >= kCostumeStep && !stages.empty() ? stages[size_t(stage)].name : "");
+        ui.SetInstanceText(panel, 2, step == kPrepareStep && !costumes.empty() ? costumes[size_t(costume)].name : "");
+        for (int box = 3; box <= 6; ++box) {
+            if (box - 3 == int(step)) ui.ClearInstanceText(panel, box);
+            else ui.SetInstanceText(panel, box, "");
+        }
+        // the stage's picture from the costume step on, the costume's card on Prepare (FUN_001882D0)
+        ui.HideNode(panel, "select_stage01", step < kCostumeStep);
+        ui.HideNode(panel, "member_group01_line", step < kPrepareStep);
+        ui.HideNode(panel, "member_group01_00", step < kPrepareStep);
         if (!stages.empty()) ui.SetMaterialTexture(panel, "stage_000", StageThumbnail(stages[size_t(stage)]));
         ui.SetMaterialTexture(panel, "cd_cover00", cover);
         const auto group = UnitLogo(song->group, -1), unit = UnitLogo(song->group, song->unit);
@@ -528,6 +545,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     }
     ui.HideNode("new00", true);
     ui.HideNode("complete00", true);
+    ui.TextBoxesByName("uip0004_SelectList00");
     std::vector<StageInfo> stages;
     if (!LoadStageList(vfs, language, stages, &error)) LogWarn("song select: stages: {}", error);
     LogInfo("song select: {} songs, {} stages, {}", songs.size(), stages.size(),
@@ -595,6 +613,39 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         m.up = costume::KeyMaterialUp(*costume_data, m.song, m.dress, extras && extras->hr_costumes.contains(m.dress), keys);
         return m;
     };
+    // Prepare's member and sounds (M26 T1, FUN_00176620): the navigator in the middle; standing 30 frames she plays
+    // 521 stand0, every 1800 frames (30 s) voice line 0x337 / 0x338 with 504 talk2; LIVE START says 0x31E / 0x321
+    Navigator nav;
+    cri::CueSheet voice;
+    cri::Pcm error_sound;  // sys cue 23017 lp5_se_017 (0x59E9): ○ on a disabled button
+    bool sounds_loaded = false;
+    float idle_frames = 0;  // the game's +0x46C
+    profile::XorShift128 coin;
+    AudioOutput* audio = extras ? extras->audio : nullptr;
+    const bool prepare_member = skills && skills->save && !view;
+    const auto skill_enabled = [&] {
+        return played.cards && played.save && !card::OwnedSkills(*played.cards, *played.save, played.member).empty();
+    };
+    const auto open_prepare_member = [&] {
+        if (!prepare_member) return;
+        const auto w = skills->save->wear.find(played.member);
+        if (!nav.Load(renderer, vfs, played.member, w == skills->save->wear.end() ? -1 : w->second,
+                      skills->save->special.contains(played.member), &error)) {
+            LogWarn("song select: member {}: {}", played.member, error);
+        }
+        idle_frames = 0;
+        if (sounds_loaded || !audio) return;
+        sounds_loaded = true;
+        cri::CueSheet sys;
+        if (!cri::LoadCueSheet(vfs, "voice", voice, &error)) LogWarn("song select: voice: {}", error);
+        if (!cri::LoadCueSheet(vfs, "sys", sys, &error) || !cri::LoadCueMix(vfs, sys, 23017, 48000, 2, error_sound, &error)) {
+            LogWarn("song select: error sound: {}", error);
+        }
+    };
+    // shortcut: the port's menus play no other sound effect; this one plays as the voice (it stops a talk in progress)
+    const auto play_error = [&] {
+        if (audio && !error_sound.samples.empty()) audio->Play(error_sound);
+    };
     Step step = kSongStep;
     SongChoice choice;
     bool running = true;
@@ -653,6 +704,12 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         break;
                     }
                     if (step == kPrepareStep && view && e.key.scancode == SDL_SCANCODE_SPACE && prepare != 3) break;
+                    if (step == kPrepareStep && !view && e.key.scancode == SDL_SCANCODE_SPACE &&
+                        (prepare == 1 || (prepare == 2 && !skill_enabled()))) {
+                        LogInfo("song select: prepare button {} is disabled", prepare);
+                        play_error();
+                        break;
+                    }
                     if (step == kPrepareStep && e.key.scancode == SDL_SCANCODE_SPACE && prepare == 2) {
                         RunSkillSelect(window, renderer, vfs, lang, played, max_frames);
                         route::SetScreen("prepare");
@@ -665,15 +722,16 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         const bool open = RunOptions(window, renderer, vfs, lang, *extras->audio, *extras->settings,
                                                      OptionsPage::kPrepare, max_frames, [&] {
                                                          ui.DrawLayout(renderer, kRoot, 1.0f);
+                                                         if (prepare_member) {
+                                                             renderer.Use3D();
+                                                             nav.Draw(renderer, Navigator::PrepareCamera(
+                                                                 float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+                                                         }
                                                          ui.DrawLayout(renderer, kPrepare, 1.0f);
                                                      });
                         if (!open) running = false, choice.closed = true;
                         route::SetScreen("prepare");
                         SDL_SetWindowTitle(window, "SIF port - prepare for the live show");
-                        break;
-                    }
-                    if (step == kPrepareStep && e.key.scancode == SDL_SCANCODE_SPACE && prepare != 3) {
-                        LogInfo("song select: prepare button {} (not built)", prepare);
                         break;
                     }
                     if (step == kSongStep && cannot_play(songs[size_t(current)])) {
@@ -702,6 +760,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         prepare = 3;
                         route::SetScreen("prepare");
                         LogInfo("song select: prepare for the live show");
+                        open_prepare_member();
                         if (skills && !view) {
                             const PrepareMaterials m = prepare_materials();
                             LogInfo("song select: material information: song {:04d}, costume {}, key material badge {}",
@@ -720,6 +779,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                             choice.stage = folder;
                         }
                         if (!costumes.empty()) choice.costume = live::CostumeFolder(costumes[size_t(costume)].id);
+                        if (prepare_member && audio) Speak(vfs, voice, *audio, nav, played.member, coin.Below(2) ? 0x321 : 0x31E);
                         fade.Leave(ui);
                     }
                     break;
@@ -742,7 +802,8 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
             if (step == kPrepareStep && view) ApplyViewPrepare(ui, songs[size_t(current)].group != 0);
             else if (step == kPrepareStep) {
                 const PrepareMaterials m = prepare_materials();
-                ApplyPrepare(ui, skills ? &played : nullptr, messages, language, prepare, choice.booster, skills ? &m : nullptr);
+                ApplyPrepare(ui, skills ? &played : nullptr, messages, language, prepare, choice.booster, skills ? &m : nullptr,
+                             skill_enabled());
             }
             const SongInfo& s = songs[size_t(current)];
             char title[256];
@@ -758,12 +819,27 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         confirm.Update(double(now - last) / 1e9);
         singers.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
+        if (step == kPrepareStep && prepare_member) {
+            nav.Update(double(now - last) / 1e9);
+            idle_frames += float(double(now - last) / 1e9 * 60.0);
+            if (idle_frames >= 1800) {
+                if (audio) Speak(vfs, voice, *audio, nav, played.member, coin.Below(2) ? 0x338 : 0x337);
+                nav.Play(504);  // talk2
+                idle_frames = 0;
+            } else if (idle_frames >= 30 && nav.Motion() == member::kStandMotion) {
+                nav.Play(521);  // stand0
+            }
+        }
         last = now;
         if (!renderer.BeginFrame()) {
             SDL_Delay(5);
             continue;
         }
         ui.DrawLayout(renderer, kRoot, 1.0f);
+        if (step == kPrepareStep && prepare_member) {
+            renderer.Use3D();
+            nav.Draw(renderer, Navigator::PrepareCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+        }
         if (step == kPrepareStep) ui.DrawLayout(renderer, kPrepare, 1.0f);
         if (step == kPrepareStep && view) ui.DrawLayout(renderer, "uil0071_LiveViewInfo00", 1.0f);
         if (step == kCostumeStep && !costumes.empty()) ui.DrawLayout(renderer, kCostumeLayout, 1.0f);
@@ -774,6 +850,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     }
     confirm.Release(renderer);
     singers.Release(renderer);
+    nav.Release(renderer);
     ui.Release(renderer);
     if (choice.song >= 0) LogInfo("song select: song {:04d}, variant {:02d}", choice.song, choice.variant);
     return choice;

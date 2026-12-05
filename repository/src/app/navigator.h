@@ -15,8 +15,12 @@
 
 namespace sif {
 
+class AudioOutput;
 class Renderer;
 class Vfs;
+namespace cri {
+class CueSheet;
+}
 
 class Navigator {
 public:
@@ -27,6 +31,8 @@ public:
     // A talk: its motion (talk::Motion; -1 = one of talk1-4 at random) once, then back to standing, and the voice's
     // mouth keys (talk::MouthKeys) from now (M18 U6).
     void Talk(int motion = -1, std::vector<talk::MouthKey> mouth = {});
+    // A voice line's mouth keys from now, the motion unchanged (Prepare's lines, Speak).
+    void Mouth(std::vector<talk::MouthKey> mouth);
     // Play motion `number` once (e.g. 518 dresschk, 519 dressfix), then back to standing.
     void Play(int number);
     // Holds facial clip `number` (1 "a" .. 252 brows; -1 none) at its last frame over the body motion: its blend
@@ -37,10 +43,13 @@ public:
     void Draw(Renderer& renderer, const Mat4& view_proj);
     void Release(Renderer& renderer);
     int Member() const { return member_; }
+    int Motion() const { return playing_ ? playing_->number : 0; }  // the motion playing (0 none)
     // The top menu's camera: she stands in the right half, head to thighs (fitted to the N2 shots).
     static Mat4 MenuCamera(float aspect);
     // Create/Change Costumes: her whole figure on the left (fitted to the N2 shots cs2.png-cs6.png).
     static Mat4 CostumeCamera(float aspect);
+    // Prepare for the Live Show: her whole figure in the middle, head to shoes (fitted to work/m14/shad/p2.png).
+    static Mat4 PrepareCamera(float aspect);
 
 private:
     struct Clip {
@@ -70,5 +79,12 @@ private:
     float mouth_frame_ = 0;  // frames since the voice started
     float wait_ = 0;  // frames left standing before the next idle
 };
+
+// Talk `id` (talk/talk.pac): the navigator's voice line, her talk motion and the line's mouth keys (the top menu,
+// Prepare); logs and returns false when it has no voice.
+bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int id);
+// Voice line `number` of the member (talk::VoiceBase + number, e.g. 798 = vo_ps_001_098 for Honoka) with its mouth keys
+// and no motion: the game's FUN_00019280(nav, number) (Prepare, M26 T1). False when the cue is missing.
+bool Speak(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int number);
 
 }

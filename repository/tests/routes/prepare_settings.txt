@@ -1,6 +1,9 @@
 # M25 T2: Prepare for the Live Show. The Material Information panel (the song's materials, the costume's effect line),
 # then Game Settings (Right from LIVE START wraps to it, as the game's ring of four): its pop-up over Prepare, the note
-# speed one step up, OK back to Prepare with the focus kept (analysis 202612050127-m25-screen-leftovers T1)
+# speed one step up, OK back to Prepare with the focus kept (analysis 202612050127-m25-screen-leftovers T1).
+# M26 T2: the member stands in the middle, Profile Card Selection is greyed and ○ on it is refused (the error sound),
+# the Selected panel shows the stage and costume names without "選択中"; after 30 s she says voice line 823 or 824
+# (analysis 202612051601-m26-prepare-and-settings)
 #! seed boosters
 #! visible
 timeout 120s
@@ -36,6 +39,13 @@ expect screen prepare 20s
 expect log note speed A Bit Fast
 wait 800ms
 shot prepare_back
+key right
+wait 300ms
+key space
+expect log song select: prepare button 1 is disabled
+wait 30s
+expect log voice 82
+shot prepare_idle_voice
 key esc
 wait 600ms
 key esc

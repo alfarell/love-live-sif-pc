@@ -297,12 +297,13 @@ static bool Mask(const std::string& node) { return node.find("_mask") != std::st
 void SceneModel::DrawUi(Renderer& renderer, const Mat4& to_clip, float alpha, std::span<const bmar::Layer> clips,
                         const std::set<std::string>* hidden,
                         const std::map<std::string, const Texture*>* textures,
-                        const std::map<std::string, std::array<float, 3>>* uv_offsets) const {
+                        const std::map<std::string, std::array<float, 3>>* uv_offsets,
+                        const std::array<float, 3>& rgb) const {
     if (clips.empty() && (!hidden || hidden->empty()) && (!textures || textures->empty()) &&
         (!uv_offsets || uv_offsets->empty())) {
         for (const Part& part : parts_) {
             if (part.texture < 0 || Mask(model_.nodes[part.node].name)) continue;  // text boxes, helpers, masks
-            renderer.DrawUiMesh(part.gpu, &textures_[size_t(part.texture)], to_clip * world_[part.node], {1, 1, 1, alpha}, {0, 0}, 1e9f,
+            renderer.DrawUiMesh(part.gpu, &textures_[size_t(part.texture)], to_clip * world_[part.node], {rgb[0], rgb[1], rgb[2], alpha}, {0, 0}, 1e9f,
                                 {0, 0, 0, 0}, Additive(model_.nodes[part.node].name));
         }
         return;
@@ -362,6 +363,7 @@ void SceneModel::DrawUi(Renderer& renderer, const Mat4& to_clip, float alpha, st
         // a005/a014 take a layer to 0 while another takes its place); drawn, it shows as a black shape. shortcut: a
         // fade through dark values still darkens instead of fading; upgrade if a fade looks wrong
         if (!texture || (tint[0] == 0 && tint[1] == 0 && tint[2] == 0)) continue;
+        for (int c = 0; c < 3; ++c) tint[size_t(c)] *= rgb[size_t(c)];
         renderer.DrawUiMesh(part.gpu, texture, to_clip * world[part.node], tint, uv, u_max, {0, 0, 0, 0},
                             Additive(model_.nodes[part.node].name));
     }

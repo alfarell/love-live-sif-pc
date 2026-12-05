@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "engine/audio/audio_output.h"
+#include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
 #include "engine/fs/vfs.h"
 #include "engine/render/renderer.h"
@@ -142,6 +144,11 @@ void Navigator::Talk(int motion, std::vector<talk::MouthKey> mouth) {
     LogInfo("navigator: talk {}, {} mouth keys", playing_ ? playing_->number : 0, mouth_.size());
 }
 
+void Navigator::Mouth(std::vector<talk::MouthKey> mouth) {
+    if (!loaded_) return;
+    mouth_ = std::move(mouth), mouth_frame_ = 0;
+}
+
 void Navigator::Play(int number) {
     if (!loaded_) return;
     Start(number);
@@ -186,6 +193,45 @@ Mat4 Navigator::CostumeCamera(float aspect) {
     // shortcut: fitted by eye, as MenuCamera
     const float fov = 0.55f, x = 1.44f, z = 1.01f;
     return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({x, -4.18f, z}, {x, 0, z}, {0, 0, 1});
+}
+
+Mat4 Navigator::PrepareCamera(float aspect) {
+    // p2.png: head near y 85 of 720, shoes near y 475, in the middle (x 0.5); CostumeCamera's lens moved back for the
+    // smaller figure (390 of 550 pixels). shortcut: fitted by eye, as CostumeCamera; the game's camera is not traced
+    const float fov = 0.55f, z = 0.53f;
+    return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({0, -5.9f, z}, {0, 0, z}, {0, 0, 1});
+}
+
+// Talk `id`: the navigator's voice line, her talk motion and the line's mouth keys; logs and returns false when it
+// has no voice.
+bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int id) {
+    const int64_t voice_id = talk::VoiceId(vfs, member, id);
+    const std::string cue(voice_id < 0 ? std::string_view() : voice.CueNameById(voice_id));
+    cri::Pcm pcm;
+    std::string error;
+    if (cue.empty() || !cri::LoadCue(vfs, voice, cue, pcm, &error)) {
+        LogWarn("talk {}: no voice ({}{})", id, voice_id, error.empty() ? "" : ": " + error);
+        return false;
+    }
+    LogInfo("talk {}: {} ({})", id, cue, voice_id);
+    audio.Play(std::move(pcm));
+    nav.Talk(talk::Motion(vfs, member, id), talk::MouthKeys(vfs, member, voice_id));
+    return true;
+}
+
+bool Speak(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int number) {
+    const int64_t voice_id = talk::VoiceBase(member) + number;
+    const std::string cue(voice.CueNameById(voice_id));
+    cri::Pcm pcm;
+    std::string error;
+    if (cue.empty() || !cri::LoadCue(vfs, voice, cue, pcm, &error)) {
+        LogWarn("voice {}: no cue ({}{})", number, voice_id, error.empty() ? "" : ": " + error);
+        return false;
+    }
+    LogInfo("voice {}: {} ({})", number, cue, voice_id);
+    audio.Play(std::move(pcm));
+    nav.Mouth(talk::MouthKeys(vfs, member, voice_id));
+    return true;
 }
 
 }
