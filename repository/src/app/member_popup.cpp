@@ -161,6 +161,10 @@ void MemberPopup::Apply() {
     ui_.SetMaterialUv(prof + "/uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK" (as skill_screen.cpp)
 }
 
+void MemberPopup::Splash(Renderer& renderer, const Vfs& vfs, const std::string& lang, int member) {
+    if (Load(renderer, vfs, lang, "ui2/00_common")) StartSplash(member);
+}
+
 void MemberPopup::StartSplash(int member) {
     if (!ui_.HasPart(kSplash)) return;
     char path[80];

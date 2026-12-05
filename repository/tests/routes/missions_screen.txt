@@ -1,7 +1,9 @@
 # M25 T4: the Task List's leftovers on a fresh save. NEW on every mission and tab (the focused one is seen at once),
 # "Display by: Progress" (the default, as the user's PS4), a claim sends the mission down among the claimed ones, □ (Q)
 # to "Display by: Basic", the µ's header and background with Honoka on the left; L2
-# (Home) to the Aqours member and list, R2 (End) to the member box (analysis 202612050127-m25-screen-leftovers T3)
+# (Home) to the Aqours member and list, R2 (End) to the member box (analysis 202612050127-m25-screen-leftovers T3).
+# M26 T5: her greeting (voice 793) on entry, "Progress" before the numbers and ✕ beside "Receive rewards", the member
+# loading screen after L2 (analysis 202612051601-m26-prepare-and-settings)
 #! seed plain
 #! visible
 timeout 120s
@@ -22,6 +24,7 @@ key enter
 expect log top menu: entry 20
 expect screen missions 20s
 expect log missions: member 1:
+expect log voice 793:
 wait 1500ms
 shot missions_new
 key enter
@@ -36,6 +39,7 @@ wait 800ms
 shot missions_basic
 key home
 expect log missions: member 11 (L2)
+expect log member popup: loading splash, member 11
 expect log missions: member 11:
 wait 1500ms
 shot missions_aqours

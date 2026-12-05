@@ -664,7 +664,7 @@ int main(int argc, char** argv) {
                         loading.Show(renderer);
                         open = sif::RunMissions(window, renderer, vfs, lang,
                                                 {&missions, &accolades, &songs, &save, &owned, &mission_context,
-                                                 &profile_data},
+                                                 &profile_data, &audio},
                                                 options.frames);
                         if (can_save && !sif::save::Write(save_path, save, &save_error)) sif::LogWarn("save: {}", save_error);
                         continue;

@@ -14,6 +14,7 @@
 #include "app/route.h"
 #include "app/skill_screen.h"
 #include "app/top_menu.h"
+#include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
@@ -127,9 +128,9 @@ void RewardPicture(Row& row, const MissionData& data, const std::string& lang, i
 }
 
 // `seen`: missions without a NEW mark (M25 T3: the mission manager's seen set; the cursor marks them).
-// `receive`: message 659 "Receive rewards"
+// `receive`: message 659 "Receive rewards", `progress`: 658 "Progress"
 void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, const std::set<int>& claimed,
-           const std::set<int>& seen, const std::string& receive) {
+           const std::set<int>& seen, const std::string& receive, const std::string& progress) {
     for (int i : {0, 6}) ui.HideInstance(Holder(i), true);
     for (int i = 0; i < kPlates; ++i) {
         const std::string holder = Holder(kFirstPlate + i), plate = holder + "/uip0001_mission_plate00";
@@ -138,21 +139,19 @@ void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, cons
         if (r >= int(rows.size())) continue;
         const Row& row = rows[size_t(r)];
         const bool done = row.progress.Done(), taken = claimed.contains(row.m->id), focused = r == cursor;
-        // text boxes (probed): 0 title (1 a second title), 2 description, 3 progress, 4 reward count, 5 "Receive rewards",
-        // 6 on the reward picture (unused), 7 the accolade's name
+        // text boxes by _textNN (M26 T5, FUN_00111780 / FUN_00112270): 0 and 6 the title, 1 the description, 2 "Progress"
+        // (658), 3 have/need, 4 the reward count, 5 "Receive rewards" (659, while ready to claim), 7 the reward's name
         ui.SetInstanceText(plate, 0, row.title);
-        ui.SetInstanceText(plate, 2, row.text);
+        ui.SetInstanceText(plate, 6, "");  // shortcut: the game's second title box (likely a shadow) is left empty
+        ui.SetInstanceText(plate, 1, row.text);
+        ui.SetInstanceText(plate, 2, progress);
         const int need = row.progress.need, have = std::clamp(row.progress.have, 0, need);
         // not tracked by the port yet: "-" and an empty gauge
-        // shortcut: the game reads "Progress have/need" here (t0.png); box 3 shrinks a longer text to its width, so the
-        // "Progress" label (658) is left out until the game's box for it is known
         ui.SetInstanceText(plate, 3,
                            (row.progress.have < 0 ? std::string("-") : std::to_string(have)) + "/" + std::to_string(need));
         ui.SetInstanceText(plate, 4, "x" + std::to_string(std::max(1, row.m->reward_amount)));
-        ui.SetInstanceText(plate, 1, "");
-        ui.SetInstanceText(plate, 5, done && !taken ? receive : "");  // "Receive rewards" at the right, with the button
-        ui.SetInstanceText(plate, 6, "");
-        ui.SetInstanceText(plate, 7, row.accolade ? row.accolade->name : "");  // the accolade's name on its plate
+        ui.SetInstanceText(plate, 5, done && !taken ? receive : "");
+        ui.SetInstanceText(plate, 7, row.accolade ? row.accolade->name : "");
         ui.SetMaterialClip(plate, "M_misgauge00", kGaugeU0 + (kGaugeU1 - kGaugeU0) * float(have) / float(need));
         ui.HideNode(plate, "status_icon00", !taken);          // COMPLETED: claimed
         ui.HideNode(plate, "status_icon01", !done || taken);  // GET!: ready to claim
@@ -167,9 +166,10 @@ void Apply(UiScreen& ui, const std::vector<Row>& rows, int top, int cursor, cons
         }
         ui.HideNode(plate, "reward_icon_frame00", !picture || !row.item_frame);
         ui.HideInstance(holder + "/common_uip0017_New00", seen.contains(row.m->id));
-        // shortcut: the button mark beside "Receive rewards" is hidden (the part shows ○; the English game shows ✕, and
-        // where it swaps the picture is not traced)
-        ui.HideInstance(holder + "/common_uip0051_ButtonCircle00", true);
+        // the button beside "Receive rewards" (instance 0x33, FUN_00112270): shown while ready to claim; its picture moves
+        // to ✕ (U 0.75) when ✕ is the Enter button, as on the English PS4 and in the port (pad Cross = Enter)
+        ui.HideInstance(holder + "/common_uip0051_ButtonCircle00", !done || taken);
+        ui.SetMaterialUv(holder + "/common_uip0051_ButtonCircle00", "but_squ00_M", 0.75f, 0);
     }
 }
 
@@ -186,6 +186,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         LogError("missions: {}", error);
         return true;
     }
+    ui.TextBoxesByName("uip0001_mission_plate00");
     const int language = lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0;
     std::vector<live::DressInfo> dresses;
     if (!live::LoadDressList(vfs, language, dresses, &error)) LogWarn("missions: costumes: {}", error);
@@ -284,6 +285,10 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     build();
     sort_tabs();
     show_member();
+    // her greeting (M26 T5, FUN_001040A0): voice line 0x319 on entry; whenever she is back to standing she plays
+    // 521 stand0 (FUN_00102CF0), and a member change starts it at once (FUN_00104600 -> FUN_000FEA60(0x209))
+    cri::CueSheet voice;
+    if (data.audio && cri::LoadCueSheet(vfs, "voice", voice, &error)) Speak(vfs, voice, *data.audio, nav, member, 0x319);
     int tab = 1, cursor = 0, top = 0;  // start on Group (the general missions)
     const auto claimable = [&] {
         std::array<int, kTabs> n{};
@@ -299,13 +304,13 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         }
         return any;
     };
-    const std::string receive = messages.Get(659), rewards = messages.Get(660);
+    const std::string receive = messages.Get(659), rewards = messages.Get(660), progress = messages.Get(658);
     // the cursor's mission is seen at once (FUN_00104B20 marks it before drawing its plate), so it shows no NEW
     const auto redraw = [&] {
         const std::vector<Row>& rows = tabs[size_t(tab)];
         if (data.save && cursor < int(rows.size())) data.save->seen.insert(rows[size_t(cursor)].m->id);
         ApplyTabs(ui, tab, claimable(), unseen(), rewards);
-        Apply(ui, rows, top, cursor, claimed, seen, receive);
+        Apply(ui, rows, top, cursor, claimed, seen, receive, progress);
     };
     redraw();
     SDL_SetWindowTitle(window, "SIF port - task list");
@@ -325,6 +330,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                     data.save->navigator[data.save->mode] = member;
                     LogInfo("missions: member {} (R2)", member);
                     build(), sort_tabs(), show_member();
+                    nav.Play(521);
                     cursor = top = 0;
                     redraw();
                 }
@@ -362,7 +368,9 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                     data.save->mode = 1 - member::Mode(member);
                     member = save::Current(*data.save);
                     LogInfo("missions: member {} (L2)", member);
+                    popup.Splash(renderer, vfs, lang, member);  // the member loading screen (FUN_00263570), as R2's
                     build(), sort_tabs(), show_member();
+                    nav.Play(521);
                     cursor = top = 0;
                     break;
                 case SDL_SCANCODE_END:  // R2 "Switch Members": the member box
@@ -379,6 +387,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         const uint64_t now = SDL_GetTicksNS();
         ui.Update(double(now - last) / 1e9);
         nav.Update(double(now - last) / 1e9);
+        if (nav.Motion() == member::kStandMotion) nav.Play(521);
         if (popup.IsOpen()) popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;

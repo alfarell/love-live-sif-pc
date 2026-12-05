@@ -34,6 +34,8 @@ public:
     Result Key(SDL_Scancode key);
     int Chosen() const { return chosen_; }
     int Focused() const;  // the member under the cursor
+    // Only the member loading splash, for a change made elsewhere (the Task List's L2, M26 T5); loads the popup once
+    void Splash(Renderer& renderer, const Vfs& vfs, const std::string& lang, int member);
     void Update(double seconds) {
         ui_.Update(seconds);
         splash_ = std::max(0.0, splash_ - seconds);
