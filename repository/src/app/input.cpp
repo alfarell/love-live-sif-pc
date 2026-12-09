@@ -5,6 +5,7 @@
 #include <sstream>
 #include <utility>
 
+#include "app/menu_sound.h"
 #include "app/route.h"
 #include "engine/core/log.h"
 
@@ -147,7 +148,24 @@ void Rumble(float large, float small, int frames) {
     SDL_free(ids);
 }
 
+static bool PollRaw(SDL_Event& e);
+
 bool PollEvent(SDL_Event& e) {
+    if (!PollRaw(e)) return false;
+    // the menus' key sounds (M27), not while typing a name
+    if (g_layout == PadLayout::Menu && e.type == SDL_EVENT_KEY_DOWN) {
+        bool typing = false;  // any window, as a route's window may not have the keyboard focus
+        int n = 0;
+        if (SDL_Window** windows = SDL_GetWindows(&n)) {
+            for (int i = 0; i < n; ++i) typing |= SDL_TextInputActive(windows[i]);
+            SDL_free(windows);
+        }
+        if (!typing) menu_sound::Key(e.key.scancode);
+    }
+    return true;
+}
+
+static bool PollRaw(SDL_Event& e) {
     if (route::Inject(e)) return true;  // a scripted route (M9) first
     if (!SDL_PollEvent(&e)) return false;
     if (e.type == SDL_EVENT_JOYSTICK_ADDED) {

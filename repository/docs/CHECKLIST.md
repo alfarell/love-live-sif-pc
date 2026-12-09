@@ -281,6 +281,12 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Task List:** your member greets you with a line on entry and keeps her welcoming pose; each plate reads "Progress have/need", and a completed mission shows ✕ "Receive rewards". L2 shows the member loading screen before the other group's member, as R2 does.
 - [x] **Selected panel:** on the right, "選択中" shows only on the row of the step being chosen (song, difficulty, stage, costume) and on none on Prepare. The stage's picture appears from the costume step on, and the costume's card and name on Prepare.
 
+## Menu sounds (M27; routes `missions_screen`, `member_choice`, `prepare_settings`, `medley_edit`)
+
+- [ ] **Key sounds:** in the menus, moving the cursor or the page (arrows, L1/R1, L2/R2), Enter, Back and □ each play a sound, as on the PS4. Compare which sound and how loud against the members' voices and the song previews.
+- [ ] **Screen sounds:** a pop-up plays a sound as it opens and another on Back or No; the top menu plays one as it opens and on L2 / R2; the member box as it opens and closes; on Prepare a greyed button gives the error sound, LIVE START its own and □ the booster's; claiming a Task List reward its own, and a mission that cannot be claimed the error sound. Note any screen where the PS4 plays a different sound or none.
+- [ ] **Typing:** typing a name (first start, Profile → Player's Name, Rename in Live Show Medley) makes no menu sounds.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________

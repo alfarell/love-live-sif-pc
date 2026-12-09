@@ -15,6 +15,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/result_screen.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
@@ -2162,6 +2163,10 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
 
 bool RunCalibration(SDL_Window* window, Renderer& renderer, AudioOutput& audio, AppSettings& settings, long max_frames) {
     route::SetScreen("calibrate");
+    menu_sound::Mute(true);  // a tap is a timing tap, not a menu key
+    struct Unmute {
+        ~Unmute() { menu_sound::Mute(false); }
+    } unmute;
     // click track: 2 s silence, then 24 clicks at 120 BPM (a 15 ms 1 kHz tone burst each)
     constexpr int kRate = 48000, kClicks = 24;
     constexpr double kFirst = 2000, kBeat = 500;

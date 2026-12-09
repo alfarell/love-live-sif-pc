@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "app/menu_sound.h"
 #include "engine/core/log.h"
 
 namespace sif {
@@ -32,6 +33,7 @@ void Popup::OpenMessage(int title, const std::string& text, const std::vector<in
     title_ = title, message_ = text, buttons_ = buttons, rows_.clear();
     focus_ = std::clamp(focus, 0, std::max(0, int(buttons.size()) - 1));
     open_ = true;
+    menu_sound::Play(menu_sound::kOpen);  // FUN_00257AC0 / FUN_002568E0
     Apply();
     ui_.Play("*", UiScreen::ClipName(1), false);  // "in"
 }
@@ -41,6 +43,7 @@ void Popup::OpenChoices(int title, const std::vector<std::string>& rows, int foc
     title_ = title, message_.clear(), buttons_.clear(), rows_ = rows;
     focus_ = std::clamp(focus, 0, std::max(0, int(rows.size()) - 1));
     open_ = true;
+    menu_sound::Play(menu_sound::kOpen);  // FUN_00257AC0 / FUN_002568E0
     Apply();
     ui_.Play("*", UiScreen::ClipName(1), false);
 }
@@ -95,9 +98,15 @@ int Popup::Key(SDL_Scancode key) {
         case SDL_SCANCODE_SPACE:
         case SDL_SCANCODE_RETURN:
             open_ = false;
+            // a two-button pop-up's No plays the closing sound (FUN_002571D0: (index != 1) * 4 + 0x59DA)
+            if (!rows && focus_ < n &&
+                (buttons_[size_t(focus_)] == kNo || buttons_[size_t(focus_)] == kCancel || buttons_[size_t(focus_)] == kBack)) {
+                menu_sound::Replace(menu_sound::kClose);
+            }
             return focus_;
         case SDL_SCANCODE_ESCAPE:
             open_ = false;
+            menu_sound::Replace(menu_sound::kClose);  // FUN_00258AF0: Back plays +0x1C4
             return kCancelled;
         default: break;
     }

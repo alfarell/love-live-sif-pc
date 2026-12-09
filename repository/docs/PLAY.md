@@ -115,7 +115,8 @@ Options → Control Settings changes the controller's lane buttons, separately f
   - the costume curtain; the live screen's tutorial picture;
   - the PS4 keyboard's own window for names (a plain text field); the autosave feather icon; the blur behind pop-ups.
 - **Task List:** the member's reply line after a claim. The online and matching missions do not count yet. Finale Focus launches count from this version on. Missions that count from history (photos taken, phrases heard, costumes shown) start counting with this version; older lives are counted once from the save's records.
-- **Not built either:** the menus' sound effects (only Prepare's error sound plays); Audio Output from Controller (sound from the DualShock's speaker, which the PC port cannot reach); the Options page's Like Display and language rows. View Live Show without photos goes straight back to the song select.
+- **Menu sounds:** the menus click on every key the way the game's default key table does (cursor and page moves, Enter, Back, other buttons), even on a key that screen does not use; pop-ups, Prepare, the Task List, the top menu and the member box play their own sounds; the result, Options and other screens' own sounds are not built yet.
+- **Not built either:** Audio Output from Controller (sound from the DualShock's speaker, which the PC port cannot reach); the Options page's Like Display and language rows. View Live Show without photos goes straight back to the song select.
 - **Live Show Medley:** others' Set Lists (online); the card strip for picking a song, costume or stage (Left/Right step through them instead); the special colours in your lists; the 3D member on the end screen; the interval view is Sunshine Arena's beach shot on every stage.
 - **Simplified:** some screen transitions, animations and small icons; a locked difficulty shows its padlock but is not darkened; the arcade CHALLENGE chart is open from the start (the game asks for A on EXTREME first).
 

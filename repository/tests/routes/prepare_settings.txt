@@ -43,6 +43,7 @@ key right
 wait 300ms
 key space
 expect log song select: prepare button 1 is disabled
+expect log sound: cue 23017
 wait 30s
 expect log voice 82
 shot prepare_idle_voice

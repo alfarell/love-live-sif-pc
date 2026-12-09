@@ -33,7 +33,8 @@ public:
     // touch it or the master clock; SDL mixes them and converts any rate and channels. The game plays them on their
     // own CRI player at volume 1.0 (analysis 202612061817). Up to kSounds at once; when all are busy the oldest is cut.
     static constexpr size_t kSounds = 4;
-    void PlaySound(const cri::Pcm& pcm);
+    int PlaySound(const cri::Pcm& pcm);  // the stream it plays on, or -1
+    void StopSound(int stream);          // cuts that stream's sound (a screen replacing a key's sound)
     bool SoundPlaying() const;
     int64_t FedFrames() const { return fed_frames_.load(); }  // frames of the voice handed to SDL so far
 

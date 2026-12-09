@@ -11,6 +11,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/menu_sound.h"
 #include "app/navigator.h"
 #include "app/options_screen.h"
 #include "app/popup.h"
@@ -617,7 +618,6 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     // 521 stand0, every 1800 frames (30 s) voice line 0x337 / 0x338 with 504 talk2; LIVE START says 0x31E / 0x321
     Navigator nav;
     cri::CueSheet voice;
-    cri::Pcm error_sound;  // sys cue 23017 lp5_se_017 (0x59E9): ○ on a disabled button
     bool sounds_loaded = false;
     float idle_frames = 0;  // the game's +0x46C
     profile::XorShift128 coin;
@@ -636,14 +636,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         idle_frames = 0;
         if (sounds_loaded || !audio) return;
         sounds_loaded = true;
-        cri::CueSheet sys;
         if (!cri::LoadCueSheet(vfs, "voice", voice, &error)) LogWarn("song select: voice: {}", error);
-        if (!cri::LoadCueSheet(vfs, "sys", sys, &error) || !cri::LoadCueMix(vfs, sys, 23017, 48000, 2, error_sound, &error)) {
-            LogWarn("song select: error sound: {}", error);
-        }
-    };
-    const auto play_error = [&] {
-        if (audio) audio->PlaySound(error_sound);
     };
     Step step = kSongStep;
     SongChoice choice;
@@ -694,19 +687,23 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         skills->save->boosters > 0) {
                         choice.booster = true;
                         LogInfo("song select: Wai-Wai! Booster used ({} left)", skills->save->boosters - 1);
+                        menu_sound::Replace(menu_sound::kBooster);
+                    } else if (step == kPrepareStep) {
+                        menu_sound::Replace(menu_sound::kNone);  // FUN_00176620 asks for □ only with a booster to use
                     }
                     break;
                 case SDL_SCANCODE_RETURN:
                 case SDL_SCANCODE_SPACE:
                     if (step == kDifficultyStep && Locked(mode, save, songs[size_t(current)].id, difficulty)) {
                         LogInfo("song select: difficulty {} is locked", difficulty);
+                        menu_sound::Replace(menu_sound::kError);
                         break;
                     }
                     if (step == kPrepareStep && view && e.key.scancode == SDL_SCANCODE_SPACE && prepare != 3) break;
                     if (step == kPrepareStep && !view && e.key.scancode == SDL_SCANCODE_SPACE &&
                         (prepare == 1 || (prepare == 2 && !skill_enabled()))) {
                         LogInfo("song select: prepare button {} is disabled", prepare);
-                        play_error();
+                        menu_sound::Replace(menu_sound::kError);
                         break;
                     }
                     if (step == kPrepareStep && e.key.scancode == SDL_SCANCODE_SPACE && prepare == 2) {
@@ -779,6 +776,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                         }
                         if (!costumes.empty()) choice.costume = live::CostumeFolder(costumes[size_t(costume)].id);
                         if (prepare_member && audio) Speak(vfs, voice, *audio, nav, played.member, coin.Below(2) ? 0x321 : 0x31E);
+                        if (step == kPrepareStep) menu_sound::Replace(menu_sound::kLiveStart);
                         fade.Leave(ui);
                     }
                     break;

@@ -10,6 +10,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/menu_sound.h"
 #include "app/navigator.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
@@ -354,6 +355,9 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                             // the list is sorted again and the cursor keeps its row (FUN_00104790 -> FUN_00104D70): a
                             // claimed mission goes down among the claimed ones
                             sort_tabs();
+                            menu_sound::Replace(menu_sound::kOpen);  // FUN_001041B0: 0x59DD on a claim
+                        } else {
+                            menu_sound::Replace(menu_sound::kError);  // not complete, or claimed already
                         }
                     }
                     break;

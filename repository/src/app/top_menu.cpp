@@ -14,6 +14,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/menu_sound.h"
 #include "app/navigator.h"
 #include "app/route.h"
 #include "engine/audio/audio_output.h"
@@ -264,6 +265,7 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
                int* chosen_mode, AudioOutput* audio, const std::array<Nameplate, 2>* plates, save::SaveData* save,
                const event::Data* events) {
     route::SetScreen("menu");
+    menu_sound::Play(menu_sound::kTopMenu);  // FUN_001AF580 / FUN_001B1110: lp5_se_001 as the top menu opens
     UiText text;
     std::string error;
     if (!text.Load(vfs, lang, &error)) LogWarn("top menu: text: {}", error);
@@ -400,11 +402,13 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             switch (e.key.scancode) {
                 case SDL_SCANCODE_ESCAPE: fade.Leave(ui); break;
                 case SDL_SCANCODE_HOME:  // L2 "Toggle Mode [µ's/Aqours]": the other mode's member at once
+                    menu_sound::Replace(menu_sound::kGroup);  // FUN_001B94C0: 0x59E0 on L2 / R2
                     s.mode = 1 - s.mode;
                     LogInfo("top menu: mode {} (L2), member {}", s.mode == 0 ? "µ's" : "Aqours", save::Current(s));
                     show();
                     continue;
                 case SDL_SCANCODE_END:  // R2 "Switch Members"
+                    menu_sound::Replace(menu_sound::kGroup);
                     popup.Open(renderer, vfs, lang, s.mode, save::Current(s));
                     continue;
                 case SDL_SCANCODE_T:

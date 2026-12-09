@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "app/menu_sound.h"
 #include "engine/core/log.h"
 #include "game/member/member.h"
 
@@ -102,6 +103,7 @@ bool MemberPopup::Open(Renderer& renderer, const Vfs& vfs, const std::string& la
     stage_ = Stage::List;
     Apply();
     LogInfo("member popup: open, mode {}", mode_);
+    menu_sound::Play(menu_sound::kMemberBox);  // FUN_0025CD70: 0x5A2A as the box opens
     return true;
 }
 
@@ -199,6 +201,8 @@ MemberPopup::Result MemberPopup::Key(SDL_Scancode key) {
     const int n = Count(mode_);
     switch (key) {
         case SDL_SCANCODE_ESCAPE:
+            // the box's key table has no Back sound; FUN_0025E050 plays 0x5A2B when it may close
+            menu_sound::Replace(first_ ? menu_sound::kNone : menu_sound::kMemberClose);
             if (first_) return Result::Open;  // the first member must be chosen
             stage_ = Stage::Closed;
             singers_.clear();

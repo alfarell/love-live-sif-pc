@@ -4,11 +4,13 @@
 # (Home) to the Aqours member and list, R2 (End) to the member box (analysis 202612050127-m25-screen-leftovers T3).
 # M26 T5: her greeting (voice 793) on entry, "Progress" before the numbers and ✕ beside "Receive rewards", the member
 # loading screen after L2 (analysis 202612051601-m26-prepare-and-settings)
+# M27 T3: the menu sounds: the top menu's, a claim's, the member box's (analysis 202612061803-m27-menu-sounds)
 #! seed plain
 #! visible
 timeout 120s
 expect screen title 30s
 press enter until menu 30s
+expect log sound: cue 23001
 wait 1500ms
 key right
 wait 400ms
@@ -29,6 +31,7 @@ wait 1500ms
 shot missions_new
 key enter
 expect log missions: claimed
+expect log sound: cue 23005
 wait 800ms
 shot missions_claimed
 key down

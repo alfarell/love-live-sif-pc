@@ -35,6 +35,7 @@
 #include "app/live_intro.h"
 #include "app/medley_live.h"
 #include "app/medley_screen.h"
+#include "app/menu_sound.h"
 #include "app/live_screen.h"
 #include "app/mission_screen.h"
 #include "app/options_screen.h"
@@ -415,6 +416,7 @@ int main(int argc, char** argv) {
     sif::AudioOutput audio;
     const bool audio_ok = audio.Open(settings.audio.buffer_frames, settings.audio.volume, &why);
     if (!audio_ok) sif::LogError("audio: {}", why);  // keep running without sound
+    if (audio_ok) sif::menu_sound::Init(&vfs, &audio);
 
     if (options.result_demo) {  // developer: the result screen with song 0010/04's autoplay values
         sif::LiveResult demo{10, 4, {583, 0, 0, 0, 0}, 583, 199220, true, false, 1.00001, 4};

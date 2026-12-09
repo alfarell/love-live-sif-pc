@@ -4,6 +4,7 @@
 # (Enter) Finish Editing saves; editing again, R1 (Page Down) Clear then Circle (Esc) asks "Discard edits and return to
 # list?"; Square opens Rename (PC keyboard) and Enter keeps it; the list starts (Back / OK), Esc ends the medley and
 # Cross (End) returns to the Set List screen. shadPS4 work/m16/shad f3, g0-g5 (R2)
+# M27 T3: the discard pop-up opens with its sound (analysis 202612061803-m27-menu-sounds)
 #! visible
 #! data medley_edit
 timeout 150s
@@ -76,6 +77,7 @@ wait 200ms
 key pagedown
 expect log medley edit: slot 1 cleared
 key esc
+expect log sound: cue 23005
 wait 600ms
 shot edit_discard
 key right
