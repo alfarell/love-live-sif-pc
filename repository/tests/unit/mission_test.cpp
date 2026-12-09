@@ -30,7 +30,31 @@ static const mission::Mission* ById(const mission::Missions& all, int id) {
     return nullptr;
 }
 
+// M27 T4: the member's reply to a claim (FUN_00104790), synthetic
+static void Replies() {
+    costume::Data items;
+    items.items = {{55, 2, {}}, {47, 7, {}}};  // an Aqours key item, an Aqours thread
+    const mission::Context c{nullptr, nullptr, &items, nullptr, nullptr};
+    save::SaveData s;
+    const auto reply = [&](int type, int id, int amount, bool coin = false) {
+        mission::Mission m;
+        m.reward_type = type, m.reward_id = id, m.reward_amount = amount;
+        const mission::Reply r = mission::ClaimReply(m, s, &c, coin);
+        return std::to_string(r.motion) + "/" + std::to_string(r.voice);
+    };
+    Check(reply(1, 3, 1) == "507/797" && reply(7, 31, 1) == "507/797", "skill card, costume: 797");
+    Check(reply(4, 1, 1) == "507/796" && reply(6, 2, 1) == "507/796" && reply(2, 55, 10) == "507/796",
+          "accolade, name plate, key item: 796");
+    Check(reply(2, 47, 4) == "507/794" && reply(2, 47, 4, true) == "507/795" && reply(3, 5003, 1) == "507/794",
+          "thread, booster: 794 or 795");
+    s.boosters = 9;
+    s.owned[{2, 47}] = 9998;
+    Check(reply(3, 5003, 1) == "503/761" && reply(2, 47, 1) == "507/794" && reply(2, 47, 2) == "503/762",
+          "over the cap: 761 for boosters, 762 past 9,999 items");
+}
+
 int main(int argc, char** argv) {
+    Replies();
     if (argc < 2) {
         std::printf("usage: sif_mission_test <CUSA24620 dump>\n");
         return 2;

@@ -98,6 +98,7 @@ struct Options {
     std::string ui, ui_hide, ui_hide_path;
     bool ui_centre = false;
     std::string lang = "en";
+    bool lang_given = false;  // --lang: wins over settings.ini's language
     sif::LiveOptions live_options;
 };
 
@@ -129,7 +130,7 @@ Options ParseOptions(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--ui-hide") && i + 1 < argc) o.ui_hide = argv[++i];
         else if (!std::strcmp(argv[i], "--ui-hide-path") && i + 1 < argc) o.ui_hide_path = argv[++i];
         else if (!std::strcmp(argv[i], "--ui-centre")) o.ui_centre = true;
-        else if (!std::strcmp(argv[i], "--lang") && i + 1 < argc) o.lang = argv[++i];
+        else if (!std::strcmp(argv[i], "--lang") && i + 1 < argc) o.lang = argv[++i], o.lang_given = true;
         else if (!std::strcmp(argv[i], "--stage") && i + 1 < argc) o.live_options.stage = argv[++i];
         else if (!std::strcmp(argv[i], "--costume") && i + 1 < argc) o.live_options.costume = argv[++i];
         else if (!std::strcmp(argv[i], "--member") && i + 1 < argc) o.live_options.member = int(std::strtol(argv[++i], nullptr, 10));
@@ -330,6 +331,10 @@ int main(int argc, char** argv) {
     const auto settings_path = options.data_dir / "settings.ini";
     sif::AppSettings settings;
     if (!sif::LoadAppSettings(settings_path, settings)) sif::LogInfo("settings: none yet, using defaults");
+    if (!options.lang_given && !settings.game.language.empty()) {  // Options -> Change Language (M27 T4)
+        options.lang = settings.game.language;
+        options.live_options.lang = options.lang == "jp" ? "" : options.lang;
+    }
     const auto apply_play_settings = [&] {  // Options and Prepare's pop-up change these
         options.live_options.note_speed = settings.play.note_speed;
         options.live_options.brightness = settings.play.brightness;
@@ -436,6 +441,7 @@ int main(int argc, char** argv) {
     }
     if (options.calibrate || options.live || options.title || options.menu || options.select) {
         int code = 0;
+    restart:  // Options -> Change Language comes back here: the game saves and returns to the title (message 754)
         // title -> top menu -> song select -> live -> result -> song select ...; Esc in the song select goes back to the
         // top menu, Esc there or closing the window ends. shortcut: every top-menu entry leads to the song select
         const std::string lang = options.lang == "jp" ? "" : options.lang;
@@ -516,6 +522,7 @@ int main(int argc, char** argv) {
                                                         has_cards ? &card_data : nullptr,
                                                         has_costumes ? &costume_data : nullptr, &owned, &missions};
             bool again = false;  // "Play Live Show Again" (M17 T4): the last song without the song select
+            bool relaunch = false;  // the language changed: everything is loaded again in it, from the title
             for (bool menu = !options.select; open;) {
                 if (menu) loading.Show(renderer);
                 if (menu) {
@@ -645,6 +652,12 @@ int main(int argc, char** argv) {
                         apply_play_settings();
                         if (!sif::SaveAppSettings(settings_path, settings)) {
                             sif::LogWarn("settings: cannot write {}", sif::os::PathToUtf8(settings_path));
+                        }
+                        if (!settings.game.language.empty() && settings.game.language != options.lang) {
+                            options.lang = settings.game.language;
+                            options.live_options.lang = options.lang == "jp" ? "" : options.lang;
+                            options.title = relaunch = true, open = false;
+                            sif::LogInfo("options: language {}, back to the title", options.lang);
                         }
                         continue;
                     }
@@ -919,6 +932,7 @@ int main(int argc, char** argv) {
                 menu = next == sif::kNextMenu;
             }
             loading.Release(renderer);
+            if (relaunch) goto restart;
         } else if (boot) {
             code = audio_ok ? 0 : 1;
         } else if (!audio_ok) {

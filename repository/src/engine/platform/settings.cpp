@@ -102,6 +102,7 @@ bool LoadAppSettings(const std::filesystem::path& path, AppSettings& out) {
     Read(v, "audio.buffer_frames", out.audio.buffer_frames);
     Read(v, "game.folder", out.game.folder);
     Read(v, "game.dlc_folder", out.game.dlc_folder);
+    Read(v, "game.language", out.game.language);
     Read(v, "timing.audio_offset_ms", out.timing.audio_offset_ms);
     Read(v, "timing.input_offset_ms", out.timing.input_offset_ms);
     Read(v, "play.note_speed", out.play.note_speed);
@@ -138,7 +139,8 @@ bool SaveAppSettings(const std::filesystem::path& path, const AppSettings& s) {
       << "\nfullscreen = " << s.display.fullscreen << "\nvsync = " << (s.display.vsync ? 1 : 0) << "\n\n";
     f << "[audio]\nvolume = " << s.audio.volume << "\noutput_device = \"" << s.audio.output_device
       << "\"\nbuffer_frames = " << s.audio.buffer_frames << "\n\n";
-    f << "[game]\nfolder = \"" << s.game.folder << "\"\ndlc_folder = \"" << s.game.dlc_folder << "\"\n\n";
+    f << "[game]\nfolder = \"" << s.game.folder << "\"\ndlc_folder = \"" << s.game.dlc_folder << "\"\nlanguage = \""
+      << s.game.language << "\"\n\n";
     f << "[timing]\naudio_offset_ms = " << s.timing.audio_offset_ms << "\ninput_offset_ms = " << s.timing.input_offset_ms
       << "\n\n";
     f << "[play]\nnote_speed = " << s.play.note_speed << "\nbrightness = " << s.play.brightness

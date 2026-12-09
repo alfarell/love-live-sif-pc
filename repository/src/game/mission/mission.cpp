@@ -162,6 +162,25 @@ bool Claim(const Mission& m, save::SaveData& save, const Context* context) {
     return true;
 }
 
+Reply ClaimReply(const Mission& m, const save::SaveData& save, const Context* context, bool coin) {
+    const int amount = std::max(1, m.reward_amount);
+    const auto owned = save.owned.find({m.reward_type, m.reward_id});
+    const bool over = m.reward_type == 3   ? save.boosters + amount > 9
+                      : m.reward_type == 2 ? (owned == save.owned.end() ? 0 : owned->second) + amount > 9999
+                                           : false;
+    if (over) return {503, m.reward_type == 3 ? 761 : 762};
+    const costume::Item* item = m.reward_type == 2 && context && context->costumes
+                                    ? costume::FindItem(*context->costumes, m.reward_id)
+                                    : nullptr;
+    switch (m.reward_type) {
+        case 1: case 7: return {507, 797};
+        case 4: case 5: case 6: return {507, 796};
+        case 2: if (item && (item->type == 1 || item->type == 2)) return {507, 796}; break;  // key items
+        default: break;
+    }
+    return {507, coin ? 795 : 794};
+}
+
 std::set<int> HrCostumes(const Missions& all, const save::SaveData& save, const dlc::Ownership* addons) {
     std::set<int> hr;
     for (const Mission& m : all.rows) {

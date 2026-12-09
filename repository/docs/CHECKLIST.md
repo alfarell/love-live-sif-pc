@@ -281,11 +281,13 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Task List:** your member greets you with a line on entry and keeps her welcoming pose; each plate reads "Progress have/need", and a completed mission shows ✕ "Receive rewards". L2 shows the member loading screen before the other group's member, as R2 does.
 - [x] **Selected panel:** on the right, "選択中" shows only on the row of the step being chosen (song, difficulty, stage, costume) and on none on Prepare. The stage's picture appears from the costume step on, and the costume's card and name on Prepare.
 
-## Menu sounds (M27; routes `missions_screen`, `member_choice`, `prepare_settings`, `medley_edit`)
+## Menu sounds (M27; routes `missions_screen`, `member_choice`, `prepare_settings`, `medley_edit`, `options_4_language`)
 
 - [ ] **Key sounds:** in the menus, moving the cursor or the page (arrows, L1/R1, L2/R2), Enter, Back and □ each play a sound, as on the PS4. Compare which sound and how loud against the members' voices and the song previews.
 - [ ] **Screen sounds:** a pop-up plays a sound as it opens and another on Back or No; the top menu plays one as it opens and on L2 / R2; the member box as it opens and closes; on Prepare a greyed button gives the error sound, LIVE START its own and □ the booster's; claiming a Task List reward its own, and a mission that cannot be claimed the error sound. Note any screen where the PS4 plays a different sound or none.
 - [ ] **Typing:** typing a name (first start, Profile → Player's Name, Rename in Live Show Medley) makes no menu sounds.
+- [ ] **Claim reply:** claiming a Task List reward makes your member answer with a line and a gesture: a skill card or costume, an accolade, frame or name plate, a key item, or another item or a booster each have their lines, as on the PS4. With 9 boosters held, claiming another booster gives a different line.
+- [ ] **Change Language:** Options → Game Settings has Change Language at the bottom (Japanese, English, Simplified and Traditional Chinese). Changing it and leaving asks "Save the settings and return to the title screen. Proceed?"; Yes starts again at the title, and the game is in that language from then on, also after a restart. No stays on the page.
 
 ---
 

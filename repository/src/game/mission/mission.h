@@ -93,6 +93,15 @@ Progress ProgressOf(const Mission& m, const save::SaveData& save, const Context*
 // Reward type 3 is the Wai-Wai! Booster (eboot FUN_001c7100 case 3; its id 5003 is the booster picture reward_5003):
 // it adds to save.boosters, capped at 9 (M14 F1).
 bool Claim(const Mission& m, save::SaveData& save, const Context* context = nullptr);
+// The member's reply to a claim (eboot FUN_00104790, M27 T4), read before Claim: a navigator motion and her voice
+// line number (Speak). Over the cap (boosters past 9, an item past 9,999: the reward pop-up's +0xB8) 503 talk1 with 761
+// (booster) or 762; otherwise 507 login with FUN_001C7080's line: skill card or costume 797, accolade, frame, name
+// plate or key item 796, another item or a booster 794 or 795 by `coin`.
+struct Reply {
+    int motion = 0;
+    int voice = 0;
+};
+Reply ClaimReply(const Mission& m, const save::SaveData& save, const Context* context, bool coin);
 // The costumes whose HR member cards the save owns (M24 T1, eboot FUN_00067530 callers): those a claimed mission
 // rewarded with type 7 (FUN_001C7100 case 7: the 66 "wear it 20 times" missions give its HR cards), and add-on costumes
 // (FUN_001EF950); 117 and 217 always together.

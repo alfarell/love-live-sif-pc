@@ -290,6 +290,9 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     // 521 stand0 (FUN_00102CF0), and a member change starts it at once (FUN_00104600 -> FUN_000FEA60(0x209))
     cri::CueSheet voice;
     if (data.audio && cri::LoadCueSheet(vfs, "voice", voice, &error)) Speak(vfs, voice, *data.audio, nav, member, 0x319);
+    // the claim reply's coin flip; shortcut: the eboot's own xorshift (seeded from 0x5EC3C0) is not followed, any coin
+    // will do for a 50/50 line
+    profile::XorShift128 coin;
     int tab = 1, cursor = 0, top = 0;  // start on Group (the general missions)
     const auto claimable = [&] {
         std::array<int, kTabs> n{};
@@ -349,6 +352,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                 case SDL_SCANCODE_SPACE:
                     if (cursor < n && data.save && !e.key.repeat) {
                         const mission::Mission& m = *tabs[size_t(tab)][size_t(cursor)].m;
+                        const mission::Reply reply = mission::ClaimReply(m, *data.save, data.context, coin.Below(2));
                         if (mission::Claim(m, *data.save, data.context)) {
                             LogInfo("missions: claimed {}: reward type {} id {} x{}", m.id, m.reward_type, m.reward_id,
                                     std::max(1, m.reward_amount));
@@ -356,6 +360,10 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                             // claimed mission goes down among the claimed ones
                             sort_tabs();
                             menu_sound::Replace(menu_sound::kOpen);  // FUN_001041B0: 0x59DD on a claim
+                            // her reply (FUN_00104790); the game says it after the reward pop-up, which the port does
+                            // not show
+                            nav.Play(reply.motion);
+                            if (data.audio) Speak(vfs, voice, *data.audio, nav, member, reply.voice);
                         } else {
                             menu_sound::Replace(menu_sound::kError);  // not complete, or claimed already
                         }

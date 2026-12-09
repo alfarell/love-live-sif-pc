@@ -1,0 +1,35 @@
+# M27 T4: Options -> Game Settings -> Change Language (the last row): English -> Simplified Chinese; leaving asks
+# "Save the settings and return to the title screen." (message 754, FUN_0011F960); Yes saves it in settings.ini and
+# the game starts again at the title in Chinese (analysis 202612061803-m27-menu-sounds)
+#! visible
+timeout 120s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key right
+wait 400ms
+key right
+wait 400ms
+key right
+wait 400ms
+key enter
+expect log top menu: entry 10
+expect screen options 20s
+wait 1500ms
+key up
+wait 300ms
+key right
+wait 300ms
+shot language_row
+key esc
+expect log sound: cue 23005
+wait 800ms
+shot language_confirm
+key enter
+expect log options: language cn chosen
+expect log options: language cn, back to the title
+expect screen title 30s
+press enter until menu 30s
+wait 2000ms
+shot language_menu
+expect nolog error

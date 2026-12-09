@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/popup.h"
 #include "app/route.h"
 #include "engine/audio/audio_output.h"
 #include "engine/core/log.h"
@@ -282,8 +283,8 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
 }
 
 // shortcut: the labels are the port's own English words where message.pac has none, and only the settings the port has
-// are shown; the other rows (more sound channels, Audio Output from Controller, "iine", language) and the two buttons
-// are hidden
+// are shown; the other rows (more sound channels, Audio Output from Controller, Like Display) and the two buttons are
+// hidden
 bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, AudioOutput& audio,
                 AppSettings& settings, OptionsPage page, long max_frames, const std::function<void()>& behind) {
     const bool popup = page == OptionsPage::kPrepare;
@@ -330,7 +331,10 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         // M26 T3: Rhythm Icon Speed, Timing, Live Show Background Brightness (733-736) and Rhythm Icon Button Display
         // (on/off). shortcut: Audio Output from Controller (715) plays sounds on the DualShock's speaker, which SDL does
         // not reach, so it is hidden with the Options page's Like Display boxes and language
-        for (const char* other : {"uil0045_gameOpt_voicePlate00", "uil0046_gameOpt_iinePlate00", "uil0047_gameOpt_languagePlate00"}) {
+        // M27 T4: Like Display Settings (716) shows the Likes other players send over the network (FUN_00267E50), so
+        // it has nothing to show offline. shortcut: hidden, with its pop-up (uil0048_gameOpt_Pop00); build it if a
+        // user wants the setting kept
+        for (const char* other : {"uil0045_gameOpt_voicePlate00", "uil0046_gameOpt_iinePlate00"}) {
             ui.HideInstance(root + "/" + other, true);
         }
         for (const char* plate : {"uil0041_gameOpt_speedPlate00", "uil0042_gameOpt_timingPlate00", "uil0043_gameOpt_brightnessPlate00"}) {
@@ -343,6 +347,10 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         rows[1].label = "Timing offset";
         rows[2].label = message(713, "Live Show Background Brightness");
         rows[3].label = message(714, "Rhythm Icon Button Display");
+        if (!popup) {  // M27 T4: Change Language (717; 738-741), on Options only (the pop-up layout has no such plate)
+            const std::string p = root + "/uil0047_gameOpt_languagePlate00";
+            rows.push_back({p + "/uip0002_opt_setplate00", p + "/uip0040_gameOpt_box00", message(717, "Change Language")});
+        }
         // the brightness picture: µ's (shortcut: the game shows the current group's and darkens it with the setting)
         ui.HideNode(root + "/uil0043_gameOpt_brightnessPlate00/uip0042_gameOpt_brightness00", "brightness_pic_aq", true);
     }
@@ -350,6 +358,13 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
     // the volume knob: clip a012 of the sound row, posed at the volume in percent (Hypothesis: 0-100 frames span it)
     if (sound) ui.Play(rows[0].plate, "a012", false, 1);
 
+    // the language row's choice, in the game's order (S+0x558BE, message files): Japanese, English, Simplified and
+    // Traditional Chinese
+    static constexpr const char* kLanguageCodes[4] = {"jp", "en", "cn", "tw"};
+    static constexpr const char* kLanguageNames[4] = {"Japanese", "English", "Simplified Chinese", "Traditional Chinese"};
+    int language_choice = language;
+    Popup confirm;  // a changed language: "Save the settings and return to the title screen." (754, FUN_0011F960)
+    if (!popup && !confirm.Load(renderer, vfs, lang)) LogWarn("options: the confirmation pop-up did not load");
     int focus = 0;
     const auto show = [&] {
         for (size_t i = 0; i < rows.size(); ++i) Focus(ui, rows[i], int(i) == focus);
@@ -366,6 +381,7 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
             SetText(ui, rows[1].box, 0, value);
             SetText(ui, rows[2].box, 0, message(733 + settings.play.brightness, kBrightNames[settings.play.brightness]));
             ShowOnOff(ui, rows[3].box, settings.play.button_marks, focus == 3);
+            if (rows.size() > 4) SetText(ui, rows[4].box, 0, message(738 + language_choice, kLanguageNames[language_choice]));
             // the preview (FUN_0012E310): notes with their button marks when on, plain when off
             const std::string preview = root + "/uil0044_gameOpt_judgeringPlate00/uip0043_gameOpt_judgering00";
             for (const char* node : {"note00_on", "note01_on"}) ui.HideNode(preview, node, !settings.play.button_marks);
@@ -383,6 +399,15 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false, closed = false;
             if (e.type != SDL_EVENT_KEY_DOWN || fade.leaving) continue;  // held arrows repeat
+            if (confirm.IsOpen()) {
+                const int r = e.key.repeat ? Popup::kOpen : confirm.Key(e.key.scancode);
+                if (r == 1) {  // Yes: saved by the caller, which goes back to the title
+                    settings.game.language = kLanguageCodes[language_choice];
+                    LogInfo("options: language {} chosen", settings.game.language);
+                    fade.Leave(ui);
+                }
+                continue;  // No: back on the page (the game's state 2)
+            }
             int step = 0;
             switch (e.key.scancode) {
                 case SDL_SCANCODE_UP: focus = (focus + int(rows.size()) - 1) % int(rows.size()); break;
@@ -395,6 +420,7 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
                 case SDL_SCANCODE_BACKSPACE:
                     if (e.key.repeat) break;
                     if (popup) open = false, closed = true;  // the pop-up closes at once: Prepare stays as it was
+                    else if (language_choice != language) confirm.OpenMessage(Popup::kConfirm, message(754, "Save the settings and return to the title screen."), {Popup::kNo, Popup::kYes}, 1);
                     else fade.Leave(ui);
                     break;
                 default: break;
@@ -410,6 +436,8 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
                 settings.play.brightness = std::clamp(settings.play.brightness + step, 0, 3);
             } else if (step && focus == 3) {
                 settings.play.button_marks = !settings.play.button_marks;
+            } else if (step && focus == 4) {
+                language_choice = std::clamp(language_choice + step, 0, 3);
             }
             show();
         }
@@ -424,9 +452,11 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
         if (behind) behind();
         if (popup) ui.DrawLayout(renderer, root, 1.0f, 960, 540);  // a pop-up layout is centred, as app/popup's
         else ui.DrawLayout(renderer, root, 1.0f);
+        confirm.Draw(renderer);
         if (!popup) fade.Draw(renderer);
         renderer.EndFrame();
     }
+    confirm.Release(renderer);
     ui.Release(renderer);
     if (closed) open = true;
     LogInfo("options: volume {:.2f}, note speed {}, timing offset {} ms, brightness {}, button marks {}",

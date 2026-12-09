@@ -24,6 +24,7 @@ struct AppSettings {
         // the user's own add-ons (extracted folders with sce_sys/param.sfo, or .pkg files); empty = the "Extracted"
         // and "DLC" folders next to the dump, if there are any
         std::string dlc_folder;
+        std::string language;  // en, cn, tw or jp (Options -> Change Language, M27); empty = en; --lang wins
     } game;
     struct Timing {
         int audio_offset_ms = 0;  // calibration: positive = notes later
