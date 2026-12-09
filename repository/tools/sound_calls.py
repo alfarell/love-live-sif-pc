@@ -89,9 +89,10 @@ def main():
 
 # --tables: the screens' key-sound tables. FUN_0028AC40(keys, table) copies a 16-entry table (two ymm loads of a
 # rodata table onto the stack, sometimes patched by immediate stores) into the key object; FUN_0028AB80 sets the
-# default (0x5FCBA0, decide 0x59DA, back 0x59DB). The entries by the copy order of FUN_0028AC40:
-SLOTS = ["OPTIONS 0x2", "0x1", "△? 0x100", "○ 0x200", "✕ 0x400", "□ 0x800", "L1 0x40", "R2 0x1000", "0x4000",
-         "R1 0x80", "L2 0x2000", "0x8000", "Left/Right", "Up/Down", "decide", "back"]
+# default (0x5FCBA0, decide 0x59DA, back 0x59DB). The entries by the copy order of FUN_0028AC40 (0x1000 = L2 and
+# 0x2000 = R2, M28 T1):
+SLOTS = ["OPTIONS 0x2", "0x1", "△? 0x100", "○ 0x200", "✕ 0x400", "□ 0x800", "L1 0x40", "L2 0x1000", "0x4000",
+         "R1 0x80", "R2 0x2000", "0x8000", "Left/Right", "Up/Down", "decide", "back"]
 YMM_LOAD = re.compile(r"^0x[0-9a-f]+\(%rip\), %ymm([01])\s+# 0x([0-9a-f]+) ")
 YMM_STORE = re.compile(r"^%ymm([01]), -0x([0-9a-f]+)\(%rbp\)$")
 RSI_LEA = re.compile(r"^-0x([0-9a-f]+)\(%rbp\), %rsi$")
