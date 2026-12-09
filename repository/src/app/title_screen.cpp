@@ -9,6 +9,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "engine/core/log.h"
@@ -102,6 +103,7 @@ bool RunTitle(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std:
                     SetSaveMessage(ui, messages.Get(692));
                 }
             } else if (IsConfirm(e) && !fade.leaving) {
+                if (on_title && after == 0) menu_sound::Replace(menu_sound::kStart);  // M27 T5: lp5_se_001, once
                 if (on_title && after == 0 && new_save) {
                     after = 1;
                     popup.OpenMessage(Popup::kSaveCreation, messages.Get(688), {Popup::kOk}, 0);

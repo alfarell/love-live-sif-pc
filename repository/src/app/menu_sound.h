@@ -16,7 +16,7 @@ namespace menu_sound {
 
 enum Cue {
     kNone = 0,
-    kTopMenu = 23001,  // the top menu opens (FUN_001AF580)
+    kStart = 23001,    // the title's "Press Any Key" (FUN_001B1110, with the title music fading out)
     kDecide = 23002,   // Enter
     kBack = 23003,     // Back
     kButton = 23004,   // another button that acts (□ ...)

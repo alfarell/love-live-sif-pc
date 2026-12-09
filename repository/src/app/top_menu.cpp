@@ -265,7 +265,6 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
                int* chosen_mode, AudioOutput* audio, const std::array<Nameplate, 2>* plates, save::SaveData* save,
                const event::Data* events) {
     route::SetScreen("menu");
-    menu_sound::Play(menu_sound::kTopMenu);  // FUN_001AF580 / FUN_001B1110: lp5_se_001 as the top menu opens
     UiText text;
     std::string error;
     if (!text.Load(vfs, lang, &error)) LogWarn("top menu: text: {}", error);
