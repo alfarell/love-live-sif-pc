@@ -1,12 +1,16 @@
-// Unit test for the CRI audio path. Synthetic: an ADX frame decodes as specified. With the CUSA24620 dump folder as
-// the first argument: every cue of MUSIC, VOICE and SYS resolves to a wave, and sample HCA/ADX waves decode to
-// their declared length with audio-like statistics (values from analysis/202610312004-m2-formats/).
+// Unit test for the CRI audio path. Synthetic: an ADX frame decodes as specified; menu sounds play on their own and
+// over a voice without moving its clock (SDL dummy driver). With the CUSA24620 dump folder as the first argument: every
+// cue of MUSIC, VOICE and SYS resolves to a wave, and sample HCA/ADX waves decode to their declared length with
+// audio-like statistics (values from analysis/202610312004-m2-formats/).
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include <SDL3/SDL.h>
+
+#include "engine/audio/audio_output.h"
 #include "engine/audio/cue_sheet.h"
 #include "engine/audio/decode.h"
 #include "engine/audio/sound_bank.h"
@@ -121,8 +125,45 @@ static void Real(const char* root) {
     Check(perfect.Frames() == 73134, "Perfect mix is as long as its longest layer (wave 46, 73,134 frames at 48 kHz)");
 }
 
+// M27: menu sounds on their own device, with SDL's dummy driver (it consumes audio in real time, without a speaker)
+static void MenuSounds() {
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    if (!SDL_Init(SDL_INIT_AUDIO)) {
+        Check(false, std::string("SDL dummy audio: ") + SDL_GetError());
+        return;
+    }
+    sif::AudioOutput out;
+    std::string error;
+    Check(out.Open(256, 1.0f, &error), "open: " + error);
+    const auto tone = [](int rate, int channels, int frames) {
+        sif::cri::Pcm p{rate, channels, {}};
+        for (int i = 0; i < frames * channels; ++i) p.samples.push_back(int16_t(8000 * std::sin(i * 0.05)));
+        return p;
+    };
+    const auto wait = [&](auto busy) {
+        for (int ms = 0; ms < 3000 && busy(); ms += 10) SDL_Delay(10);
+        return !busy();
+    };
+    const sif::cri::Pcm alone = tone(48000, 2, 4800);  // 0.1 s
+    out.PlaySound(alone);
+    Check(out.SoundPlaying() && !out.Playing() && out.FedFrames() == 0, "a sound plays with no voice");
+    Check(wait([&] { return out.SoundPlaying(); }), "the sound ends");
+
+    const sif::cri::Pcm voice = tone(48000, 1, 9600);  // 0.2 s
+    const sif::cri::Pcm other = tone(22050, 1, 2205);  // another rate and channels, 0.1 s
+    out.Play(voice);
+    out.PlaySound(other);
+    out.PlaySound(alone);
+    Check(out.SoundPlaying(), "two sounds over a voice, one in another format");
+    Check(wait([&] { return out.Playing() || out.SoundPlaying(); }), "voice and sounds end");
+    Check(out.FedFrames() == 9600, "the voice clock counts the voice's frames only: " + std::to_string(out.FedFrames()));
+    out.Close();
+    SDL_Quit();
+}
+
 int main(int argc, char** argv) {
     Synthetic();
+    MenuSounds();
     if (argc > 1) Real(argv[1]);
     std::printf("%s\n", failures ? "audio_test FAILED" : "audio_test ok");
     return failures ? 1 : 0;

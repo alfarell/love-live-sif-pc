@@ -642,9 +642,8 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
             LogWarn("song select: error sound: {}", error);
         }
     };
-    // shortcut: the port's menus play no other sound effect; this one plays as the voice (it stops a talk in progress)
     const auto play_error = [&] {
-        if (audio && !error_sound.samples.empty()) audio->Play(error_sound);
+        if (audio) audio->PlaySound(error_sound);
     };
     Step step = kSongStep;
     SongChoice choice;

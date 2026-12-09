@@ -29,6 +29,12 @@ public:
     static constexpr size_t kEffects = 8;
     void PlayEffect(const cri::Pcm* pcm);
     void StopEffects();
+    // Menu sounds (M27): on a second logical device beside the voice, so they play with or without a voice and never
+    // touch it or the master clock; SDL mixes them and converts any rate and channels. The game plays them on their
+    // own CRI player at volume 1.0 (analysis 202612061817). Up to kSounds at once; when all are busy the oldest is cut.
+    static constexpr size_t kSounds = 4;
+    void PlaySound(const cri::Pcm& pcm);
+    bool SoundPlaying() const;
     int64_t FedFrames() const { return fed_frames_.load(); }  // frames of the voice handed to SDL so far
 
     int DeviceRate() const { return device_rate_; }
@@ -45,6 +51,9 @@ private:
     static void Callback(void* self, SDL_AudioStream* stream, int additional, int total);
 
     SDL_AudioStream* stream_ = nullptr;
+    uint32_t sound_device_ = 0;  // SDL_AudioDeviceID of the menu sounds' logical device
+    std::array<SDL_AudioStream*, kSounds> sounds_{};
+    size_t next_sound_ = 0;
     cri::Pcm voice_;
     size_t cursor_ = 0;  // in samples (interleaved)
     struct Effect {

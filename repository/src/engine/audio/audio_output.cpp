@@ -10,6 +10,9 @@ namespace sif {
 
 void AudioOutput::SetVolume(float volume) {
     if (stream_) SDL_SetAudioStreamGain(stream_, volume);
+    for (SDL_AudioStream* s : sounds_) {
+        if (s) SDL_SetAudioStreamGain(s, volume);
+    }
 }
 
 bool AudioOutput::Open(int buffer_frames, float volume, std::string* error) {
@@ -28,12 +31,55 @@ bool AudioOutput::Open(int buffer_frames, float volume, std::string* error) {
     LogInfo("audio: device {} Hz, {} ch, buffer {} frames requested / {} granted = {:.2f} ms output latency",
             device.freq, device.channels, buffer_frames, device_frames_, DeviceLatencyMs());
     SDL_ResumeAudioStreamDevice(stream_);
+    // the menu sounds' own logical device: without it the port still runs, silent in the menus
+    sound_device_ = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    for (SDL_AudioStream*& s : sounds_) {
+        s = sound_device_ ? SDL_CreateAudioStream(&spec, &spec) : nullptr;
+        if (s) SDL_SetAudioStreamGain(s, volume);
+    }
+    if (!sound_device_ || !sounds_.back() || !SDL_BindAudioStreams(sound_device_, sounds_.data(), int(kSounds))) {
+        LogWarn("audio: no menu sound device: {}", SDL_GetError());
+    }
     return true;
 }
 
 void AudioOutput::Close() {
+    for (SDL_AudioStream*& s : sounds_) {
+        if (s) SDL_DestroyAudioStream(s);
+        s = nullptr;
+    }
+    if (sound_device_) SDL_CloseAudioDevice(sound_device_);
+    sound_device_ = 0;
     if (stream_) SDL_DestroyAudioStream(stream_);
     stream_ = nullptr;
+}
+
+void AudioOutput::PlaySound(const cri::Pcm& pcm) {
+    if (pcm.samples.empty() || pcm.channels <= 0 || pcm.rate <= 0) return;
+    // a free stream, else the next in turn (the oldest sound is cut)
+    size_t slot = next_sound_;
+    for (size_t i = 0; i < kSounds; ++i) {
+        SDL_AudioStream* s = sounds_[(next_sound_ + i) % kSounds];
+        if (s && SDL_GetAudioStreamQueued(s) == 0) {
+            slot = (next_sound_ + i) % kSounds;
+            break;
+        }
+    }
+    SDL_AudioStream* s = sounds_[slot];
+    if (!s) return;
+    next_sound_ = (slot + 1) % kSounds;
+    const SDL_AudioSpec src{SDL_AUDIO_S16, pcm.channels, pcm.rate};
+    SDL_ClearAudioStream(s);
+    SDL_SetAudioStreamFormat(s, &src, nullptr);
+    SDL_PutAudioStreamData(s, pcm.samples.data(), int(pcm.samples.size() * sizeof(int16_t)));
+    SDL_FlushAudioStream(s);  // the whole sound is queued: let the resampler hand out its tail
+}
+
+bool AudioOutput::SoundPlaying() const {
+    for (SDL_AudioStream* s : sounds_) {
+        if (s && SDL_GetAudioStreamQueued(s) > 0) return true;
+    }
+    return false;
 }
 
 void AudioOutput::Play(cri::Pcm pcm) {
