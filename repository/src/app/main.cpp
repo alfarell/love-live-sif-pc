@@ -570,7 +570,7 @@ int main(int argc, char** argv) {
                                 }
                                 loading.Show(renderer);
                                 open = !out.closed && sif::RunMedleyEnd(window, renderer, vfs, options.live_options.lang,
-                                                                        pick.run, options.frames, out);
+                                                                        pick.run, options.frames, out, &save);
                                 next = out.choice;
                             }
                         }

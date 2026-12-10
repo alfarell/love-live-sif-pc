@@ -60,6 +60,18 @@ struct StageInfo {
 // the 3xx records (variants reusing the 1xx models; Hypothesis: the stage_gimmick_ thumbnails) are left out.
 bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, std::string* error = nullptr);
 
+// Live Show Medley's interval shots (M29 T3; FUN_000B2C80, analysis/202612101223-m29-rewards-medley-and-faces/
+// 202612101257-analysis.md B3): s_stage_datas +0x44, five shots of 13 floats in the game's Y-up world: the eye (3), the
+// target (3), the field of view in degrees, then the eye's and the target's drift over the interval (3 + 3, in the
+// shot's camera axes: right, up, back). M16's s_medleyIntervalCameraAnimParams is loaded but never read by the game.
+struct IntervalShot {
+    std::array<float, 3> eye{}, target{};
+    float fov_deg = 15;
+    std::array<float, 3> eye_drift{}, target_drift{};
+};
+// The five shots of the stage whose folder is stNNN (`stage_model`; the 3xx variants are skipped); false if none.
+bool LoadIntervalShots(const Vfs& vfs, int stage_model, std::array<IntervalShot, 5>& out, std::string* error = nullptr);
+
 struct DressInfo {
     int id = 0;        // s_dress_datas +0x00: chr/cNN/dNNN/dNNN.pac, thumbnail ui/ui_dress_thumbnail.pac dress_thumb_NNNN
     std::string name;  // +0x08 + 8 x language

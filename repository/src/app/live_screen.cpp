@@ -523,6 +523,10 @@ std::string FindEntry(const Vfs& vfs, const std::string& folder, const std::stri
 // these are chosen to look like its shots
 struct CameraRig {
     int mode = 0;    // 0 MV (the song's camera), 1 Member, 2 View, 3 the medley's interval camera
+    // mode 3: the stage's interval shot (LiveOptions::medley_shot) and how far the interval has run (0..1)
+    bool has_shot = false;
+    live::IntervalShot shot;
+    float shot_t = 0;
     int member = 0;  // Member: index into LiveScene::dancers
     struct Orbit {
         float yaw = 0, pitch = 0, dist = 1, height = 0;  // radians, metres; height moves the look-at point up
@@ -542,6 +546,21 @@ struct CameraRig {
             o.yaw += h * 1.6f * dt;
             o.pitch = std::clamp(o.pitch + v * 1.0f * dt, -0.5f, 1.2f);
         }
+    }
+    // An interval shot at t (0..1 of its 300 frames, FUN_000B2C80): the eye and the target each drift by their offset in
+    // the shot's camera axes (back = eye - target, right = up x back, up = back x right). Game Y-up (x, y, z) is the
+    // port's Z-up (x, -z, y). shortcut: a linear drift; the game's camera animation (+0x4D4 .. +0x53C) is not traced
+    static Mat4 Interval(const live::IntervalShot& s, float t, float aspect) {
+        const Vec3 eye{s.eye[0], s.eye[1], s.eye[2]}, target{s.target[0], s.target[1], s.target[2]};
+        const Vec3 back = Normalize(eye - target), right = Normalize(Cross({0, 1, 0}, back)), up = Cross(back, right);
+        const auto drift = [&](Vec3 p, const std::array<float, 3>& d) {
+            return Vec3{p.x + t * (right.x * d[0] + up.x * d[1] + back.x * d[2]),
+                        p.y + t * (right.y * d[0] + up.y * d[1] + back.y * d[2]),
+                        p.z + t * (right.z * d[0] + up.z * d[1] + back.z * d[2])};
+        };
+        const auto port = [](Vec3 p) { return Vec3{p.x, -p.z, p.y}; };
+        return Perspective(s.fov_deg * 3.14159265f / 180.0f, aspect, 0.1f, 500.0f) *
+               LookAt(port(drift(eye, s.eye_drift)), port(drift(target, s.target_drift)), {0, 0, 1});
     }
     // `base`: added to the yaw (the followed member's facing, so yaw 0 is in front of her)
     static Mat4 Look(const Orbit& o, Vec3 target, float fov, float aspect, float base = 0) {
@@ -1088,11 +1107,10 @@ struct LiveScene {
             set_camera(CameraRig::Look(rig->member_orbit, head, 0.55f, aspect, facing));
         } else if (rig && rig->mode == 2) {
             set_camera(CameraRig::Look(rig->view_orbit, {0, 0, 1.0f}, 0.70f, aspect));
+        } else if (rig && rig->mode == 3 && rig->has_shot) {  // Live Show Medley's interval shot (M29 T3)
+            set_camera(CameraRig::Interval(rig->shot, rig->shot_t, aspect));
         } else if (rig && rig->mode == 3) {
-            // Live Show Medley's interval camera: in the game a shot of the stage's grounds away from the stage (st102:
-            // the red beach ball bg_beachBall001 at x -45.7 on the sand, the sea and the town; shadPS4
-            // work/m16/shad/next). shortcut: this one shot, chosen to look like it, on every stage; the game's base
-            // shot per stage is not traced and s_medleyIntervalCameraAnimParams (10 small drifts) is not used
+            // no shot for this stage: M16's beach shot on st102's grounds (shadPS4 work/m16/shad/next)
             set_camera(Perspective(0.55f, aspect, 0.1f, 500.0f) *
                                LookAt({-40.5f, 2.6f, 0.6f}, {-46.5f, 2.6f, -0.05f}, {0, 0, 1}));
         } else if (has_camera) {
@@ -1659,6 +1677,18 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
     CameraRig rig;           // View Live Show: rig.mode 0 MV, 1 Member, 2 View (R1 = Page Down cycles)
     double title_left = medley_title ? kMedleyTitleS : 0;  // Live Show Medley: the title band's time left (s)
     if (title_left > 0) rig.mode = 3;
+    if (title_left > 0 && opt.medley_shot >= 0 && opt.medley_shot < 5) {
+        std::array<live::IntervalShot, 5> shots;
+        int model = 0;
+        std::string error;
+        if (std::sscanf(opt.stage.c_str(), "st%d", &model) == 1 && live::LoadIntervalShots(vfs, model, shots, &error)) {
+            rig.has_shot = true;
+            rig.shot = shots[size_t(opt.medley_shot)];
+            LogInfo("live medley: interval shot {} of {}", opt.medley_shot, opt.stage);
+        } else {
+            LogWarn("live medley: interval shot: {}", error);
+        }
+    }
     int skip = 0;            // Live Show Medley: L1 -1, R1 +1 (LiveResult::skip)
     double played_ms = 0;
     std::vector<int> dancing;  // the members in the Member camera's order
@@ -1742,6 +1772,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         }
         if (title_left > 0) {  // the medley title: the dance waits at its start; then the music and the song's camera
             title_left -= frame_s;
+            rig.shot_t = float(std::clamp(1.0 - title_left / kMedleyTitleS, 0.0, 1.0));
             if (title_left <= 0) {
                 rig.mode = 0;
                 audio.Play(std::move(music));

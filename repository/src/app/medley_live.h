@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/medley/medley.h"
+#include "game/save/save.h"
 
 struct SDL_Window;
 
@@ -41,9 +42,10 @@ MedleyOutcome RunMedley(SDL_Window* window, Renderer& renderer, AudioOutput& aud
                         const AppSettings& settings, const LiveOptions& base, const MedleyRun& run, long max_frames);
 
 // "Live Show Medley: End the Live Show" (95_result uil0030_MedleyEndLayout00; shadPS4 work/m16/shad/end2): the list's
-// name and its songs as "NN.Song / Singers". Sets `out.choice`; false if the window was closed.
+// name and its songs as "NN.Song / Singers", and the list's group's navigator in 3D on the right (from `save`, in her
+// menu costume; none without a save). Sets `out.choice`; false if the window was closed.
 bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, const MedleyRun& run,
-                  long max_frames, MedleyOutcome& out);
+                  long max_frames, MedleyOutcome& out, const save::SaveData* save = nullptr);
 
 // One end-screen row: "01.Kimetayo Hand in Hand / Riko Sakurauchi Chika Takami You Watanabe"; a song of the whole
 // group shows the group's name. `member_names`: member id -> name.

@@ -234,6 +234,11 @@ static void Real(const char* root) {
     for (int n : {1, 2, 3, 4, 5, 6, 7, 9, 51, 52, 53}) {
         Check(vfs.Exists(MonitorMoviePath(vfs, n, 17)), "movie for monitor " + std::to_string(n) + " is in the dump");
     }
+    // M29 T3: the medley's interval shots, s_stage_datas +0x44 (st102: the first shot's eye, fov 15, its drift 3 back)
+    std::array<IntervalShot, 5> shots;
+    Check(LoadIntervalShots(vfs, 102, shots) && std::abs(shots[0].eye[0] + 27.03f) < 0.01f && shots[0].fov_deg == 15.0f &&
+              shots[0].eye_drift[2] == -3.0f && shots[4].eye[0] > 28.0f,
+          "interval shots read from stage_datas.bin (st102)");
     const WindowSet& w = song.windows;
     Check(w.press.early[0] == 40 && w.press.late[3] == 267 && w.release.late[3] == 333, "windows read from live_params.bin");
     Check(w.press_wide.early[0] == 60 && w.press_wide.late[3] == 287 && w.release_wide.late[3] == 353, "groups 2-3: the same +20 ms (Judge Support)");

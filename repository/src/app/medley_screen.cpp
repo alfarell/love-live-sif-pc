@@ -18,6 +18,7 @@
 #include "engine/ui/ui_screen.h"
 #include "engine/ui/ui_text.h"
 #include "game/live/song.h"
+#include "game/member/member.h"
 #include "game/text/messages.h"
 
 namespace sif {
@@ -35,7 +36,9 @@ constexpr menu_sound::Table kMedleyEditKeys{.up_down = menu_sound::kCursor, .ent
                                             .r1 = menu_sound::kSe067, .l2 = menu_sound::kDelete,
                                             .r2 = menu_sound::kInsert, .square = menu_sound::kButton};
 constexpr menu_sound::Table kMedleyPanelKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
-                                             .enter = menu_sound::kDecide, .back = menu_sound::kBack};
+                                             .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                             .l1 = menu_sound::kPage, .r1 = menu_sound::kPage,
+                                             .square = menu_sound::kButton};
 
 const std::string kRoot = "uil0050_MedleyLayout00";
 const std::string kSet = kRoot + "/uil0052_MedSetList00";
@@ -55,6 +58,12 @@ std::string Two(const std::string& prefix, int k) {
 std::string ListButton(int k) { return Two(kRoot + "/uil0051_MedPresetList00/uip0080_MedSelectBut00", k); }
 std::string Row(int k) { return Two(kSet + "/uip0081_MedSetListBut00", k); }
 std::string PopRow(int k) { return Two(kPop + "/uip0091_MedPopSelect00", k); }
+// The card strip under the panel: the song select's uil0013_MusicList00 (11 plates, _00 the focused one in the middle,
+// then 01 / 02 to its left and right, 03 / 04 ...; M29 T3, shadPS4 M29 T1 22_songs.png, 23_costumes.png)
+const std::string kStrip = kSelect + "/uil0013_MusicList00";
+constexpr int kStripPlates = 11, kStripPage = 7;  // shortcut: a page is the seven plates on screen (not traced)
+std::string StripPlate(int k) { return Two(kStrip + "/uil0030_SelectPlate00", k); }
+int StripOffset(int k) { return k == 0 ? 0 : (k % 2 ? -(k + 1) / 2 : k / 2); }
 
 int Language(const std::string& lang) { return lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0; }
 
@@ -258,17 +267,24 @@ struct Screen {
         ApplyPanel();
     }
 
-    // The Edit Slot / Change Stage panel (uil0056_MedSelectPop00). shortcut: the game picks a song, costume or stage
-    // from the card strip under it (uil0013_MusicList00, as the song select); here Left / Right on a row step through
-    // the choices and the strip is not shown
+    // The Edit Slot / Change Stage panel (uil0056_MedSelectPop00) and, on the Songs and Costumes rows, the card strip
+    // under it (FUN_001804E0: the song select's strip; M29 T3): Left / Right move one card, L1 / R1 a page, and the
+    // focused card is the slot's. shortcut: the Change Stage panel steps its stages without a strip (not seen);
+    // Filter / Sort (□ on the song row, uip0016_SortInfo00) is not built
     void ApplyPanel() {
         ui.HideInstance(kSelect, panel == 0);
+        const bool strip = panel == 1;
         for (const char* part : {"/uil0013_MusicList00", "/uil0017_MenuPage00", "/common_uip0201_ComBeltBG_Member01_00",
-                                 "/common_uip0201_ComBeltBG_Member01_01",
-                                 "/common_uip0052_ButtonSquare00", "/uip0016_SortInfo00"}) {
-            ui.HideInstance(kSelect + part, true);
+                                 "/common_uip0201_ComBeltBG_Member01_01"}) {
+            ui.HideInstance(kSelect + part, !strip);
         }
-        ui.HideInstance(kPop + "/uil0057_MedColorChange00", true);  // shortcut: "Change to special color" not built
+        for (const char* part : {"/common_uip0052_ButtonSquare00", "/uip0016_SortInfo00"}) ui.HideInstance(kSelect + part, true);
+        // "Change to special color" (639) / "Default" (638) over the costume row when its costume has a special colour;
+        // □ switches it (FUN_001804E0's branch for the costume row; Hypothesis: the key, by the help bar's □)
+        const bool colours = panel == 1 && panel_row == 1 && HasSpecial(slot.costume);
+        ui.HideInstance(kPop + "/uil0057_MedColorChange00", !colours);
+        if (colours) ui.SetInstanceText(kPop + "/uil0057_MedColorChange00", 0, messages.Get(slot.colour ? 638 : 639));
+        if (strip) ApplyStrip();
         if (panel == 0) return;
         ui.SetInstanceText(kPlate, 0, panel == 1 ? Format(messages.Get(632), {Num(line + 1, true)}) : messages.Get(633));
         ui.SetInstanceText(kPlate, 1, panel == 1 ? messages.Get(634) : messages.Get(636));
@@ -323,13 +339,76 @@ struct Screen {
         ui.HideNode(kPop + "/common_uip0005_SelectButton00", "button_bg00_off", true);
     }
 
+    // A costume with a special colour (_v1) for any member of the group (medley_live wears dNNN_vC where she has it)
+    bool HasSpecial(int costume) const {
+        if (costume < 0) return false;
+        for (int m = Group() == 0 ? 1 : 11; m <= (Group() == 0 ? 9 : 22); ++m) {
+            if (m != 20 && vfs.Exists(member::CostumePack(m, costume, true))) return true;
+        }
+        return false;
+    }
+    // The strip's cards around the row's value: covers and titles on the Songs row, costume pictures and names on the
+    // Costumes row; the counter "N/M" (uip0014_MusicNumber00 for songs, uip0049_CosNumber00 "N/M Sets" for costumes)
+    void ApplyStrip() {
+        const bool songs_row = panel_row == 0;
+        const std::vector<int> choices = songs_row ? SongChoices() : CostumeChoices();
+        const int n = int(choices.size()), current = songs_row ? slot.song : slot.costume;
+        const auto at = std::find(choices.begin(), choices.end(), current);
+        const int focus = at == choices.end() ? 0 : int(at - choices.begin());
+        for (int k = 0; k < kStripPlates; ++k) {
+            const std::string music = StripPlate(k) + "/uip0013_MusicSelect00", dress = StripPlate(k) + "/uip0045_CosSelect00";
+            for (const char* p : {"/common_uip0017_New00_00", "/common_uip0017_New00_01", "/uip0040_StageSelect00"}) {
+                ui.HideInstance(StripPlate(k) + p, true);
+            }
+            ui.HideInstance(music, !songs_row || n == 0);
+            ui.HideInstance(dress, songs_row || n == 0);
+            if (n == 0) continue;
+            const int id = choices[size_t(((focus + StripOffset(k)) % n + n) % n)];
+            if (songs_row) {
+                char cover[96];
+                std::snprintf(cover, sizeof(cover), "ui/ui_music_thumbnail.pac/texture.pac/cd_cover_%04d", id);
+                ui.SetMaterialTexture(music, "cd_cover00", cover);
+                const live::SongInfo* s = Song(id);
+                ui.SetInstanceText(music, 0, s ? s->title : "");
+                for (const char* node : {"lock_ribbon00", "lock_icon00", "drop_item_text00", "drop_item_list00", "difficulty_original",
+                                         "difficulty_ac", "cd_jacket_live00", "cd_jacket_live00_back", "cd_jacket_live00_line",
+                                         "select_bg_eff00"}) {
+                    ui.HideNode(music, node, true);
+                }
+                ui.HideNode(music, "select_bg00_on", k != 0);
+                ui.HideNode(music, "select_bg00_off", k == 0);
+            } else {
+                ui.SetMaterialTexture(dress, "cos_icon00_M", costume::ThumbPath(id));
+                ui.SetInstanceText(dress, 0, DressName(id));
+                for (const char* node : {"card_side00", "card_side00_line", "cos_lock_ribbon00", "lock_icon00",
+                                         "cos_select_bg00_eff00", "card_center00", "card_center00_line"}) {
+                    ui.HideNode(dress, node, true);
+                }
+                ui.HideNode(dress, "cos_select_bg00_on", k != 0);
+                ui.HideNode(dress, "cos_select_bg00_off", k == 0);
+            }
+        }
+        for (const char* p : {"/common_uip0002_InfoButton00_01", "/common_uip0006_ArrowLeft00_01", "/common_uip0007_ArrowRight00_01",
+                              "/uip0042_StageNumber00"}) {
+            ui.HideInstance(kStrip + p, true);
+        }
+        const std::string count = std::to_string(focus + 1) + "/" + std::to_string(n);
+        ui.HideInstance(kStrip + "/uip0014_MusicNumber00", !songs_row);
+        ui.HideInstance(kStrip + "/common_uip0002_InfoButton00_00", songs_row);  // OPTIONS Detail View on costumes
+        ui.HideInstance(kStrip + "/uip0049_CosNumber00", songs_row);
+        ui.SetInstanceNumber(kStrip + (songs_row ? "/uip0014_MusicNumber00" : "/uip0049_CosNumber00"), 0, count);
+        // "(You have N songs)": the songs the list can use. shortcut: the game's own count (4 of 53 in shadPS4) is not
+        // traced; the port offers owned songs only, so both numbers count them
+        if (songs_row) ui.SetInstanceNumber(kStrip + "/uip0014_MusicNumber00", 1, std::to_string(n));
+    }
+
     // Steps a panel row's value by `dir` through its choices
     void Step(int dir) {
         const auto step = [&](const std::vector<int>& choices, int current) {
             if (choices.empty()) return current;
             auto it = std::find(choices.begin(), choices.end(), current);
             long i = it == choices.end() ? (dir > 0 ? -1 : 0) : long(it - choices.begin());
-            i = (i + dir + long(choices.size())) % long(choices.size());
+            i = ((i + dir) % long(choices.size()) + long(choices.size())) % long(choices.size());
             return choices[size_t(i)];
         };
         if (panel == 2) {
@@ -476,6 +555,14 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
                         break;
                     case SDL_SCANCODE_LEFT: s.Step(-1); break;
                     case SDL_SCANCODE_RIGHT: s.Step(1); break;
+                    case SDL_SCANCODE_PAGEUP: if (s.panel == 1) s.Step(-kStripPage); break;
+                    case SDL_SCANCODE_PAGEDOWN: if (s.panel == 1) s.Step(kStripPage); break;
+                    case SDL_SCANCODE_Q:  // □ on the costume row: the next special colour (0 normal, 1 _v1)
+                        if (s.panel == 1 && s.panel_row == 1 && s.HasSpecial(s.slot.costume)) {
+                            s.slot.colour = (s.slot.colour + 1) % 2;
+                            LogInfo("medley edit: costume {} colour {}", s.slot.costume, s.slot.colour);
+                        }
+                        break;
                     case SDL_SCANCODE_SPACE:
                     case SDL_SCANCODE_RETURN:  // OK
                         if (s.panel == 1) {

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "app/input.h"
 #include "app/live_screen.h"
 #include "app/menu_sound.h"
+#include "app/navigator.h"
 #include "app/popup.h"
 #include "app/result_screen.h"
 #include "app/route.h"
@@ -61,6 +63,10 @@ MedleyOutcome RunMedley(SDL_Window* window, Renderer& renderer, AudioOutput& aud
     loading.Load(renderer, vfs, base.lang);
     std::vector<bool> failed(entries.size(), false);
     bool played = false;  // a song has played: the next one starts with the title
+    // the interval shots in a shuffled order, a new round when used up (FUN_000B2C80: the live's list +0x3F0, refilled by
+    // FUN_000B22B0). Hypothesis: the list is the five shots 0-4 shuffled (the refill is not read)
+    std::vector<int> shots;
+    std::mt19937 shuffle{std::random_device{}()};
     for (size_t i = 0; i < entries.size() && !out.closed;) {
         const medley::Entry& e = entries[i];
         LiveOptions opt = base;
@@ -89,6 +95,11 @@ MedleyOutcome RunMedley(SDL_Window* window, Renderer& renderer, AudioOutput& aud
         opt.medley_prev = next(i, -1) >= 0;
         opt.medley_next = next(i, 1) >= 0;
         opt.medley_title = played;  // the title between songs, not before the first
+        if (played) {
+            if (shots.empty()) shots = {0, 1, 2, 3, 4}, std::shuffle(shots.begin(), shots.end(), shuffle);
+            opt.medley_shot = shots.back();
+            shots.pop_back();
+        }
         opt.max_frames = max_frames;
         LogInfo("medley: song {} of {}: {:04d}, costume {}{}", i + 1, entries.size(), e.song, opt.costume,
                 e.colour ? ", colour " + std::to_string(e.colour) : std::string());
@@ -126,7 +137,7 @@ MedleyOutcome RunMedley(SDL_Window* window, Renderer& renderer, AudioOutput& aud
 }
 
 bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, const MedleyRun& run,
-                  long max_frames, MedleyOutcome& out) {
+                  long max_frames, MedleyOutcome& out, const save::SaveData* save) {
     route::SetScreen("medley_end");
     UiText text;
     std::string error;
@@ -144,9 +155,20 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
     ui.HideInstance(std::string(kEnd) + "/common_uil0110_ComBGGroup_Aqours00", !aqours);
     ui.HideNode(std::string(kEnd) + "/common_uip0008_GroupTab00", "select_group00", aqours);
     ui.HideNode(std::string(kEnd) + "/common_uip0008_GroupTab00", "select_group01", !aqours);
-    // shortcut: the navigator member in 3D on the right (uip0053_MedChara00, a render target) is not drawn, as on View
-    // Live Show's end screen
+    // the navigator of the list's group in 3D on the right, in her menu costume (shadPS4 M29 T1 s35_wait/0020: Riko on
+    // an Aqours list). The game draws her into uip0053_MedChara00's render target; the port draws her in 3D with the
+    // top menu's camera. shortcut: that camera, not the game's framing (not traced)
     ui.HideInstance(std::string(kEnd) + "/uip0053_MedChara00", true);
+    Navigator nav;
+    if (save) {
+        const int member = save::Navigator(*save, std::clamp(run.group, 0, 1));
+        const auto w = save->wear.find(member);
+        if (nav.Load(renderer, vfs, member, w == save->wear.end() ? -1 : w->second, save->special.contains(member), &error)) {
+            LogInfo("medley end: member {}", member);
+        } else {
+            LogWarn("medley end: member {}: {}", member, error);
+        }
+    }
     ui.SetInstanceText(kList + "/uip0052_MedSetListTitle00", 0, run.name);
     ui.SetInstanceText(std::string(kEnd) + "/common_uip0001_Ticker00", 0, messages.Get(426));  // "The Live Show has ended."
     // member names: messages 197-216 in the order µ's 1-9, Aqours 11-19, Saint Snow 21-22
@@ -211,6 +233,7 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
         const uint64_t now = SDL_GetTicksNS();
         if (end_cue > 0 && (end_cue -= double(now - last) / 1e9) <= 0) menu_sound::Play(menu_sound::kMedleyEnd);
         ui.Update(double(now - last) / 1e9);
+        nav.Update(double(now - last) / 1e9);
         menu.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
@@ -219,12 +242,15 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
             continue;
         }
         ui.DrawLayout(renderer, kEnd, 1.0f);
+        renderer.Use3D();
+        nav.Draw(renderer, Navigator::MenuCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
         menu.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
     ui.Release(renderer);
     menu.Release(renderer);
+    nav.Release(renderer);
     out.closed = out.closed || !open;
     return open;
 }

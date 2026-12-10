@@ -113,6 +113,24 @@ std::string MonitorMoviePath(const Vfs& vfs, int monitor, int stage_model) {
     return path;
 }
 
+bool LoadIntervalShots(const Vfs& vfs, int stage_model, std::array<IntervalShot, 5>& out, std::string* error) {
+    std::vector<uint8_t> file;
+    std::span<const uint8_t> stages;
+    if (!ReadTable(vfs, "common/common.pac/stage_common.pac/stage_datas.bin", "s_stage_datas", file, stages, error)) return false;
+    constexpr size_t kRecord = 0x148, kShots = 0x44, kShot = 0x34;
+    for (size_t r = 0; r + kRecord <= stages.size(); r += kRecord) {
+        const int id = At<int32_t>(stages, r), model = At<int32_t>(stages, r + 4);
+        if (model != stage_model || id <= 0 || id >= 300) continue;
+        for (size_t k = 0; k < out.size(); ++k) {
+            const size_t at = r + kShots + k * kShot;
+            const auto f = [&](size_t i) { return At<float>(stages, at + 4 * i); };
+            out[k] = {{f(0), f(1), f(2)}, {f(3), f(4), f(5)}, f(6), {f(7), f(8), f(9)}, {f(10), f(11), f(12)}};
+        }
+        return true;
+    }
+    return Fail(error, "no s_stage_datas record for stage " + std::to_string(stage_model));
+}
+
 bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, std::string* error) {
     out.clear();
     std::vector<uint8_t> file;
