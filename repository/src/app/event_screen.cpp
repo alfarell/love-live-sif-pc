@@ -7,6 +7,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/navigator.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
@@ -22,6 +23,10 @@
 
 namespace sif {
 namespace {
+
+// The birthday events (0xFF090's table, M28 T1: the default; Enter 0, from the code): the keys the screen uses
+constexpr menu_sound::Table kEventKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                       .enter = menu_sound::kDecide, .back = menu_sound::kBack};
 
 constexpr const char* kList = "uil0011_eve_bd_Layout01";
 constexpr const char* kPage = "uil0010_eve_bd_Layout00";
@@ -168,6 +173,7 @@ bool RunBirthdayEvents(SDL_Window* window, Renderer& renderer, const Vfs& vfs, c
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kEventKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

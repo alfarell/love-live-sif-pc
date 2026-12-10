@@ -10,6 +10,7 @@
 #include "app/fade.h"
 #include "app/first_start.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/route.h"
 #include "engine/core/log.h"
 #include "engine/formats/png.h"
@@ -22,6 +23,13 @@
 
 namespace sif {
 namespace {
+
+// The profile pages (0x13B860's table is the default for the keys the port uses; M28 T1)
+constexpr menu_sound::Table kProfileKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                         .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                         .l1 = menu_sound::kCursor, .r1 = menu_sound::kCursor};
+constexpr menu_sound::Table kProfileMenuKeys{.up_down = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                             .back = menu_sound::kBack};
 
 constexpr const char* kRoot = "uil0050_ProcEditLayout";
 // The list window's groups (uil0052_ProcEditWin00): instance name and slot count. Tabs 0-2 use the title, name and
@@ -138,6 +146,7 @@ bool RunProfile(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kProfileKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
@@ -277,6 +286,7 @@ int RunProfileMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kProfileMenuKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

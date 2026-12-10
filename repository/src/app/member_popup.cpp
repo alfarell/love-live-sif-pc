@@ -55,6 +55,13 @@ bool MemberPopup::Load(Renderer& renderer, const Vfs& vfs, const std::string& la
     return true;
 }
 
+namespace {
+// FUN_0025CD70's table (0x5FB2C0, M28 T1): L1 / R1 se078 for the group page; Enter and Back are 0 in the table (the
+// code plays them: Back 0x5A2B below). shortcut: the code's Enter sound is not traced; M27's se002 is kept.
+constexpr menu_sound::Table kBoxKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                     .enter = menu_sound::kDecide, .l1 = menu_sound::kTab, .r1 = menu_sound::kTab};
+}
+
 bool MemberPopup::OpenFirst(Renderer& renderer, const Vfs& vfs, const std::string& lang) {
     first_ = true;
     root_ = kFirst, top_ = root_ + "/common_uil0010_PopMemberTop00";
@@ -64,6 +71,7 @@ bool MemberPopup::OpenFirst(Renderer& renderer, const Vfs& vfs, const std::strin
     ui_.SetInstanceText(root_ + "/common_uip0001_Ticker00", 0, messages_.Get(489));
     mode_ = 0, focus_ = 0;
     stage_ = Stage::List;
+    menu_sound::Overlay(&kBoxKeys);
     Apply();
     LogInfo("member popup: first member, mode 0");
     return true;
@@ -101,6 +109,7 @@ bool MemberPopup::Open(Renderer& renderer, const Vfs& vfs, const std::string& la
     const int i = member::Index(current);
     focus_ = i >= First(mode_) && i < First(mode_) + Count(mode_) ? i - First(mode_) : 0;
     stage_ = Stage::List;
+    menu_sound::Overlay(&kBoxKeys);
     Apply();
     LogInfo("member popup: open, mode {}", mode_);
     menu_sound::Play(menu_sound::kMemberBox);  // FUN_0025CD70: 0x5A2A as the box opens
@@ -189,10 +198,14 @@ MemberPopup::Result MemberPopup::Key(SDL_Scancode key) {
             case SDL_SCANCODE_RETURN:
                 chosen_ = member::kAll[size_t(First(mode_) + focus_)];
                 stage_ = Stage::Closed;
+                menu_sound::Overlay(nullptr);
                 LogInfo("member popup: chose member {}", chosen_);
                 if (!first_) StartSplash(chosen_);  // shortcut: the first start's choice shows none (not seen in U2)
                 return Result::Chosen;
-            case SDL_SCANCODE_ESCAPE: stage_ = Stage::List; break;
+            case SDL_SCANCODE_ESCAPE:
+                menu_sound::Play(menu_sound::kBack);  // shortcut: the profile's Back sound is not traced; M27's se003
+                stage_ = Stage::List;
+                break;
             default: return Result::Open;
         }
         Apply();
@@ -205,6 +218,7 @@ MemberPopup::Result MemberPopup::Key(SDL_Scancode key) {
             menu_sound::Replace(first_ ? menu_sound::kNone : menu_sound::kMemberClose);
             if (first_) return Result::Open;  // the first member must be chosen
             stage_ = Stage::Closed;
+            menu_sound::Overlay(nullptr);
             singers_.clear();
             LogInfo("member popup: closed");
             return Result::Closed;

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "app/input.h"
+#include "app/menu_sound.h"
 
 static int failures = 0;
 static void Check(bool ok, const std::string& what) {
@@ -40,7 +41,36 @@ static void Press(SDL_Joystick* joy, SDL_GamepadButton b, SDL_Scancode want, con
     Check(k2 == want && !down, std::string(what) + ": release gives key-up " + std::to_string(int(k2)));
 }
 
+// M28 T2: the key-sound tables (app/menu_sound): the default, a screen's own (a key it leaves out is silent), a step's
+// switch, a pop-up's overlay, and the screen's end restoring the one before
+static void KeyTables() {
+    namespace ms = sif::menu_sound;
+    Check(ms::CueOf(SDL_SCANCODE_HOME) == ms::kCursor && ms::CueOf(SDL_SCANCODE_RETURN) == ms::kDecide,
+          "default table: L2 se015, Enter se002");
+    static constexpr ms::Table screen{.left_right = ms::kWheel, .enter = ms::kListEnter, .l2 = ms::kMode};
+    static constexpr ms::Table step{.enter = ms::kDecide};
+    static constexpr ms::Table popup{.back = ms::kClose};
+    {
+        ms::Scope keys(screen);
+        Check(ms::CueOf(SDL_SCANCODE_LEFT) == ms::kWheel && ms::CueOf(SDL_SCANCODE_HOME) == ms::kMode,
+              "a screen's table: its own sounds");
+        Check(ms::CueOf(SDL_SCANCODE_UP) == ms::kNone && ms::CueOf(SDL_SCANCODE_Q) == ms::kNone,
+              "a screen's table: keys it leaves out are silent");
+        ms::Overlay(&popup);
+        Check(ms::CueOf(SDL_SCANCODE_ESCAPE) == ms::kClose && ms::CueOf(SDL_SCANCODE_LEFT) == ms::kNone,
+              "a pop-up's overlay wins while open");
+        ms::Overlay(nullptr);
+        keys.Use(step);
+        Check(ms::CueOf(SDL_SCANCODE_LEFT) == ms::kNone && ms::CueOf(SDL_SCANCODE_SPACE) == ms::kDecide,
+              "a step switches the table");
+        ms::Overlay(&popup);  // left open when the screen ends
+    }
+    Check(ms::CueOf(SDL_SCANCODE_UP) == ms::kCursor && ms::CueOf(SDL_SCANCODE_ESCAPE) == ms::kBack,
+          "the screen's end: the default again, the overlay gone");
+}
+
 int main() {
+    KeyTables();
     if (!SDL_Init(SDL_INIT_GAMEPAD)) {
         std::printf("SDL_Init: %s\n", SDL_GetError());
         return 1;

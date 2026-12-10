@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "engine/audio/audio_output.h"
@@ -20,6 +21,20 @@
 
 namespace sif {
 namespace {
+
+// Options (M28 T1): the button page (0x121270) and the control page (0x1248F0: Left / Right se004) with the keys
+// they use; Game Settings (0x11DFA0) changes a value with se004; the sound page (0x127310) keeps Left / Right
+// silent and plays the volume sample se021 from the code. Enter and Back are 0 in these tables (the code's se002
+// / se003 kept).
+constexpr menu_sound::Table kButtonPageKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                            .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                            .triangle = menu_sound::kButton};
+constexpr menu_sound::Table kControlKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kButton,
+                                         .enter = menu_sound::kDecide, .back = menu_sound::kBack};
+constexpr menu_sound::Table kGameKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kButton,
+                                      .enter = menu_sound::kDecide, .back = menu_sound::kBack};
+constexpr menu_sound::Table kSoundKeys{.up_down = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                       .back = menu_sound::kBack};
 
 // A row: a label plate and a value, both by placed-part path. Sound rows are one part (uip0021_sound_param00:
 // boxes 0/1 label, 2/3 value, a volume gauge); game rows are a plate (uip0002_opt_setplate00: boxes 0/1) and a value
@@ -123,6 +138,7 @@ bool RunButtons(SDL_Window* window, Renderer& renderer, UiScreen& ui, AppSetting
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kButtonPageKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
@@ -232,6 +248,7 @@ bool RunControlSettings(SDL_Window* window, Renderer& renderer, UiScreen& ui, co
         ScreenFade fade;
         int chosen = -1;
         uint64_t last = SDL_GetTicksNS();
+        menu_sound::Scope keys(kControlKeys);
         for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
             SDL_Event e;
             while (PollEvent(e)) {
@@ -394,7 +411,9 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
     bool open = true, closed = false;  // closed: the pop-up was closed (the window stays open)
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kGameKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
+        keys.Use(sound ? kSoundKeys : kGameKeys);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false, closed = false;
@@ -428,6 +447,7 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
             if (step && sound) {
                 settings.audio.volume = std::clamp(std::round(settings.audio.volume * 20 + step) / 20, 0.0f, 1.0f);
                 audio.SetVolume(settings.audio.volume);
+                menu_sound::Play(menu_sound::kVolume);  // 0x127310's code plays se021 as the sample at the new volume
             } else if (step && focus == 0) {
                 settings.play.note_speed = std::clamp(settings.play.note_speed + step, 0, 4);
             } else if (step && focus == 1) {

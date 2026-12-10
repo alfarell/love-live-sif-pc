@@ -19,6 +19,8 @@ std::map<int, cri::Pcm> g_cache;  // decoded on first use
 int g_key_stream = -1;            // the stream of the last key sound, for Replace
 uint64_t g_key_ns = 0;
 bool g_mute = false;
+const Table* g_table = &kDefault;  // the current screen's (Scope)
+const Table* g_overlay = nullptr;  // an open pop-up's
 
 const cri::Pcm* Load(int cue) {
     if (auto it = g_cache.find(cue); it != g_cache.end()) return &it->second;
@@ -45,22 +47,41 @@ void Init(const Vfs* vfs, AudioOutput* audio) {
     g_audio = audio;
 }
 
-void Key(SDL_Scancode key) {
-    // the game's default key table (0x5FCBA0): directions, L1/R1, L2/R2 se015; Enter se002; Back se003; the other
-    // buttons se004. shortcut: the game plays a key's sound only on screens that use that key; the port plays it on
-    // every menu screen, so a key a screen ignores still clicks. Upgrade: screens that ignore keys say so via Replace.
-    Cue cue = kNone;
+Scope::Scope(const Table& table) : before_(g_table) { g_table = &table; }
+
+Scope::~Scope() {
+    g_table = before_;
+    g_overlay = nullptr;  // a pop-up still open when its screen ends
+}
+
+void Scope::Use(const Table& table) { g_table = &table; }
+
+void Overlay(const Table* table) { g_overlay = table; }
+
+Cue CueOf(SDL_Scancode key) {
+    const Table& t = g_overlay ? *g_overlay : *g_table;
     switch (key) {
-        case SDL_SCANCODE_UP: case SDL_SCANCODE_DOWN: case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT:
-        case SDL_SCANCODE_PAGEUP: case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_HOME: case SDL_SCANCODE_END:
-            cue = kCursor;
-            break;
-        case SDL_SCANCODE_SPACE: case SDL_SCANCODE_RETURN: cue = kDecide; break;
-        case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: cue = kBack; break;
-        case SDL_SCANCODE_Q: cue = kButton; break;
-        default: return;
+        case SDL_SCANCODE_UP: case SDL_SCANCODE_DOWN: return t.up_down;
+        case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT: return t.left_right;
+        case SDL_SCANCODE_SPACE: case SDL_SCANCODE_RETURN: return t.enter;
+        case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: return t.back;
+        case SDL_SCANCODE_PAGEUP: return t.l1;
+        case SDL_SCANCODE_PAGEDOWN: return t.r1;
+        case SDL_SCANCODE_HOME: case SDL_SCANCODE_TAB: return t.l2;
+        case SDL_SCANCODE_END: return t.r2;
+        case SDL_SCANCODE_Q: return t.square;
+        case SDL_SCANCODE_T: return t.triangle;
+        default: return kNone;
     }
+}
+
+void Key(SDL_Scancode key) {
+    const Cue cue = CueOf(key);
     if (g_mute) return;
+    if (cue == kNone) {  // a key this screen does not use: silent, and Replace must not cut an older sound
+        g_key_stream = -1;
+        return;
+    }
     g_key_stream = Start(cue);
     g_key_ns = SDL_GetTicksNS();
 }

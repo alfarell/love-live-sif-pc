@@ -8,6 +8,13 @@
 namespace sif {
 namespace {
 
+// The pop-ups' key tables (M28 T1): the two-button pop-up (FUN_002568E0, 0x5FAEC0) and the message pop-up
+// (FUN_00257AC0) move with se015 and go Back with se006 (+0x1C4); their Enter is 0 in the table, the code plays se002
+constexpr menu_sound::Table kButtonKeys{.left_right = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                        .back = menu_sound::kClose};
+constexpr menu_sound::Table kRowKeys{.up_down = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                     .back = menu_sound::kClose};
+
 constexpr const char* kTops[4] = {"uil0050_ComPopTop00", "uil0052_ComPopTop01", "uil0054_ComPopTop02", "uil0056_ComPopTop03"};
 constexpr const char* kPops[4] = {"uil0051_ComPop00", "uil0053_ComPop01", "uil0055_ComPop02", "uil0057_ComPop03"};
 constexpr const char* kTypes[4] = {"uip1010_ComPopType00", "uip1011_ComPopType01", "uip1012_ComPopType02", "uip1010_ComPopType00"};
@@ -34,6 +41,7 @@ void Popup::OpenMessage(int title, const std::string& text, const std::vector<in
     focus_ = std::clamp(focus, 0, std::max(0, int(buttons.size()) - 1));
     open_ = true;
     menu_sound::Play(menu_sound::kOpen);  // FUN_00257AC0 / FUN_002568E0
+    menu_sound::Overlay(&kButtonKeys);
     Apply();
     ui_.Play("*", UiScreen::ClipName(1), false);  // "in"
 }
@@ -44,6 +52,7 @@ void Popup::OpenChoices(int title, const std::vector<std::string>& rows, int foc
     focus_ = std::clamp(focus, 0, std::max(0, int(rows.size()) - 1));
     open_ = true;
     menu_sound::Play(menu_sound::kOpen);  // FUN_00257AC0 / FUN_002568E0
+    menu_sound::Overlay(&kRowKeys);
     Apply();
     ui_.Play("*", UiScreen::ClipName(1), false);
 }
@@ -98,15 +107,16 @@ int Popup::Key(SDL_Scancode key) {
         case SDL_SCANCODE_SPACE:
         case SDL_SCANCODE_RETURN:
             open_ = false;
+            menu_sound::Overlay(nullptr);
             // a two-button pop-up's No plays the closing sound (FUN_002571D0: (index != 1) * 4 + 0x59DA)
             if (!rows && focus_ < n &&
                 (buttons_[size_t(focus_)] == kNo || buttons_[size_t(focus_)] == kCancel || buttons_[size_t(focus_)] == kBack)) {
                 menu_sound::Replace(menu_sound::kClose);
             }
             return focus_;
-        case SDL_SCANCODE_ESCAPE:
+        case SDL_SCANCODE_ESCAPE:  // the table's Back: se006 (FUN_00258AF0 plays +0x1C4)
             open_ = false;
-            menu_sound::Replace(menu_sound::kClose);  // FUN_00258AF0: Back plays +0x1C4
+            menu_sound::Overlay(nullptr);
             return kCancelled;
         default: break;
     }

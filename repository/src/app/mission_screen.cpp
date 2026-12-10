@@ -27,6 +27,13 @@
 namespace sif {
 namespace {
 
+// The Task List's key table (FUN_00103070, 0x5EC380 patched; M28 T1): Left / Right (the tabs) se016, L1 / R1 se078,
+// L2 Toggle Mode se013, R2 se015 (then the member box's se082), □ Change Order se014
+constexpr menu_sound::Table kTaskKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kPage,
+                                      .enter = menu_sound::kDecide, .back = menu_sound::kBack, .l1 = menu_sound::kTab,
+                                      .r1 = menu_sound::kTab, .l2 = menu_sound::kMode, .r2 = menu_sound::kCursor,
+                                      .square = menu_sound::kOrder};
+
 constexpr const char* kRoot = "uil0001_MisLayout00";
 // uil0003_MisplateLayout00 places plates _00 .. _06; _00 sits above the list frame and _06 below it (the game scrolls
 // them through the frame's stencil), so the port fills the 5 inside: shortcut: whole-row steps, no smooth scroll
@@ -322,6 +329,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kTaskKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

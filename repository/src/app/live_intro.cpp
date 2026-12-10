@@ -8,6 +8,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
 #include "engine/audio/audio_output.h"
@@ -27,6 +28,9 @@
 namespace sif {
 
 namespace {
+
+// the live intro: Enter skips (M28 T1: the other keys are silent)
+constexpr menu_sound::Table kIntroKeys{.enter = menu_sound::kDecide};
 
 // The intro's two voices (eboot FUN_00271C30, vtable 0xC0D488): at open (FUN_00271C00 -> FUN_000B0940) the played
 // member's start line, then (state 9, FUN_000B1840) Shoutout's call. shortcut: the game draws both from its one shared
@@ -163,6 +167,7 @@ bool RunLiveIntro(SDL_Window* window, Renderer& renderer, AudioOutput& audio, co
     ScreenFade fade;
     const uint64_t start = SDL_GetTicksNS();
     uint64_t last = start;
+    menu_sound::Scope keys(kIntroKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

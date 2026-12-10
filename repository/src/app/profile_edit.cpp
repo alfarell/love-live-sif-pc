@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
 #include "engine/core/log.h"
@@ -24,6 +25,13 @@
 
 namespace sif {
 namespace {
+
+// Profile card editing (0x13E410: □ 0 and Enter / Back 0 in the table, the code's; M28 T1): the keys it uses,
+// default sounds
+constexpr menu_sound::Table kEditKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                      .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                      .l1 = menu_sound::kCursor, .r1 = menu_sound::kCursor,
+                                      .square = menu_sound::kButton};
 
 constexpr const char* kRoot = "uil0050_ProcEditLayout";
 const std::string kWin = std::string(kRoot) + "/uil0052_ProcEditWin00";
@@ -350,6 +358,7 @@ bool RunProfileEdit(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kEditKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

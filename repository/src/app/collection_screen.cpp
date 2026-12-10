@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/profile_card.h"
 #include "app/route.h"
 #include "engine/core/log.h"
@@ -25,6 +26,15 @@
 
 namespace sif {
 namespace {
+
+// The collections (0xD0490's table, M28 T1): L1 / R1 se078, L2 (Tab) Toggle Mode se013. The photo gallery's
+// table is not traced: the keys it uses with the default sounds.
+constexpr menu_sound::Table kGalleryKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                         .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                         .square = menu_sound::kButton};
+constexpr menu_sound::Table kCardKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                      .back = menu_sound::kBack, .l1 = menu_sound::kTab, .r1 = menu_sound::kTab,
+                                      .l2 = menu_sound::kMode};
 
 constexpr const char* kRoot = "uil0001_CollLayout00";
 const std::string kWin = std::string(kRoot) + "/uil0011_GalleryComWin00";
@@ -146,6 +156,7 @@ bool RunPhotoGallery(SDL_Window* window, Renderer& renderer, const Vfs& vfs, con
     bool open = true, changed = false;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kGalleryKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
@@ -333,6 +344,7 @@ bool RunMemberCards(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kCardKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

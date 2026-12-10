@@ -2,6 +2,7 @@
 # member?"; OK makes her the navigator in her room. L2 (Home) toggles to Aqours (Chika on a new save) and back; the
 # choice is kept in the save; the loading splash after the choice (M18 U3); each mode's nameplate (shadPS4 work/m13/shad/r2a.png, r2c.png, umi.png, l2a.png, r2aq.png)
 # M27 T3: the member box's opening and closing sounds and L2's (analysis 202612061803-m27-menu-sounds)
+# M28 T2: L2 Toggle Mode is 23013 and R2 is silent on the top menu (the box sounds itself); 23008 is not L2 / R2
 #! visible
 timeout 90s
 expect screen title 30s
@@ -11,6 +12,7 @@ wait 1500ms
 key end
 expect log member popup: open, mode 0
 expect log sound: cue 23082
+expect nolog sound: cue 23015
 wait 1500ms
 shot member_list
 key right
@@ -33,7 +35,7 @@ wait 2400ms
 shot member_umi
 key home
 expect log top menu: mode Aqours (L2), member 11
-expect log sound: cue 23008
+expect log sound: cue 23013
 expect log navigator: member 11 in
 wait 2500ms
 shot member_aqours
@@ -46,5 +48,6 @@ expect log member popup: closed
 expect log sound: cue 23083
 key home
 expect log navigator: member 4 in
+expect nolog sound: cue 23008
 expect nolog no room
 expect nolog error

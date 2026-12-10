@@ -32,6 +32,16 @@
 namespace sif {
 namespace {
 
+// FUN_001B94C0's key tables (M28 T1 §2): the wheel moves se007 (Left / Right), the list se009 (Up / Down), an entry
+// chosen se010_1 (the code's, as the table's Enter is 0), L2 Toggle Mode se013, R2 silent (the member box sounds
+// itself). shortcut: the game's Enter on the wheel (se008_1) opens the list, a step the port does not have; and its
+// Back opens a pop-up (0x17) where the port's Esc leaves at once, so Esc keeps the default se003.
+constexpr menu_sound::Table kMenuKeys{.up_down = menu_sound::kList, .left_right = menu_sound::kWheel,
+                                      .enter = menu_sound::kListEnter, .back = menu_sound::kBack,
+                                      .l2 = menu_sound::kMode};
+// the login bonus pop-up (FUN_0025B4F0: the default table, opened with se005) and the tutorial: OK only
+constexpr menu_sound::Table kLoginKeys{.enter = menu_sound::kDecide, .back = menu_sound::kBack};
+
 constexpr int kModes = 6;   // the wheel's modes (0x1BD2D0: indices taken mod 6)
 constexpr int kIcons = 8;   // placed wheel icons (TopMenu +0x388 ... +0x3C0)
 constexpr int kSwitch = 20; // ui_animation.bin: clip 20 "switch", posed at the label id on layer 1
@@ -208,6 +218,7 @@ struct LoginPopup {
         ui.SetMaterialUv(at + "uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK"
         ui.Play("*", UiScreen::ClipName(1), false);
         login = open = true;
+        menu_sound::Play(menu_sound::kOpen);  // 0x25BD89: se005 as it opens
         if (!tutorial) route::SetScreen("login_bonus");
         LogInfo("login bonus: pop-up, {} x{}", name, amount);
     }
@@ -378,7 +389,9 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     bool running = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kMenuKeys);
     for (long frame = 0; running && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
+        keys.Use(login.open ? kLoginKeys : kMenuKeys);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) running = false;
@@ -400,14 +413,12 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             const std::vector<int>& ids = kEntriesOfMode[size_t(mode)];
             switch (e.key.scancode) {
                 case SDL_SCANCODE_ESCAPE: fade.Leave(ui); break;
-                case SDL_SCANCODE_HOME:  // L2 "Toggle Mode [µ's/Aqours]": the other mode's member at once
-                    menu_sound::Replace(menu_sound::kGroup);  // FUN_001B94C0: 0x59E0 on L2 / R2
+                case SDL_SCANCODE_HOME:  // L2 "Toggle Mode [µ's/Aqours]": the other mode's member at once (se013)
                     s.mode = 1 - s.mode;
                     LogInfo("top menu: mode {} (L2), member {}", s.mode == 0 ? "µ's" : "Aqours", save::Current(s));
                     show();
                     continue;
-                case SDL_SCANCODE_END:  // R2 "Switch Members"
-                    menu_sound::Replace(menu_sound::kGroup);
+                case SDL_SCANCODE_END:  // R2 "Switch Members": the box plays its own se082
                     popup.Open(renderer, vfs, lang, s.mode, save::Current(s));
                     continue;
                 case SDL_SCANCODE_T:

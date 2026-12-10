@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
@@ -21,6 +22,10 @@
 
 namespace sif {
 namespace {
+
+// View Live Show's end screen: the keys it uses, default sounds (M28 T1)
+constexpr menu_sound::Table kViewEndKeys{.left_right = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                         .square = menu_sound::kButton};
 
 constexpr const char* kRoot = "uil0001_ResultTop00";
 constexpr const char* kLayout = "uil0001_ResultTop00/uil0002_ResultLayout00";
@@ -254,6 +259,7 @@ bool RunLiveViewEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kViewEndKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

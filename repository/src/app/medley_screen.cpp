@@ -10,6 +10,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "engine/core/log.h"
@@ -21,6 +22,20 @@
 
 namespace sif {
 namespace {
+
+// Live Show Medley (the 0x17DDF0 family, M28 T1). Slot editing is likely 0x17EA40's table, whose keys match its
+// actions: R1 Clear se067, R2 Insert se065, L2 Delete se066, □ and Enter se004; Back 0 (the code's). The list
+// and the slot panel: the keys they use, L2 Toggle Mode se013 as elsewhere. shortcut: the list's Enter se064 and
+// L1 / R1 se078 (0x17DDF0 ...) are not tied to a step; and Return (Finish Editing) plays se004 with Space.
+constexpr menu_sound::Table kMedleyListKeys{.up_down = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                            .back = menu_sound::kBack, .l1 = menu_sound::kCursor,
+                                            .r1 = menu_sound::kCursor, .l2 = menu_sound::kMode,
+                                            .square = menu_sound::kButton};
+constexpr menu_sound::Table kMedleyEditKeys{.up_down = menu_sound::kCursor, .enter = menu_sound::kButton,
+                                            .r1 = menu_sound::kSe067, .l2 = menu_sound::kDelete,
+                                            .r2 = menu_sound::kInsert, .square = menu_sound::kButton};
+constexpr menu_sound::Table kMedleyPanelKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                             .enter = menu_sound::kDecide, .back = menu_sound::kBack};
 
 const std::string kRoot = "uil0050_MedleyLayout00";
 const std::string kSet = kRoot + "/uil0052_MedSetList00";
@@ -389,7 +404,9 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kMedleyListKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
+        keys.Use(s.panel ? kMedleyPanelKeys : s.editing ? kMedleyEditKeys : kMedleyListKeys);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) {

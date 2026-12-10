@@ -10,6 +10,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/member_popup.h"
+#include "app/menu_sound.h"
 #include "app/navigator.h"
 #include "app/route.h"
 #include "engine/core/log.h"
@@ -22,6 +23,14 @@
 
 namespace sif {
 namespace {
+
+// Create / Change Costumes (0xEBBE0's table, M28 T1): L2 Toggle Mode se013, L1 and R2 se015; Enter is 0 in the table
+// (shortcut: the code's Enter sound is not traced; se002 kept). The materials page: its keys, default sounds.
+constexpr menu_sound::Table kMaterialKeys{.left_right = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                          .back = menu_sound::kBack};
+constexpr menu_sound::Table kCostumeKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                         .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                         .l1 = menu_sound::kCursor, .l2 = menu_sound::kMode, .r2 = menu_sound::kCursor};
 
 // The 34 slots of uil0030_MaterialListLayout00, as the game fills them (seen on its own screen in shadPS4, M7):
 // 6 key items, 16 threads (4 common, 12 of the group), 4 common cloths, 8 of the group's cloths.
@@ -76,6 +85,7 @@ bool RunMaterials(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kMaterialKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
@@ -306,6 +316,7 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kCostumeKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

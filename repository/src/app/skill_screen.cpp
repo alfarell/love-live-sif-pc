@@ -8,6 +8,7 @@
 
 #include "app/fade.h"
 #include "app/input.h"
+#include "app/menu_sound.h"
 #include "app/route.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
@@ -17,6 +18,15 @@
 
 namespace sif {
 namespace {
+
+// Skill Card Selection (0x1A4FF0, M28 T1): R1 Remove se067; the skill collection uses the collections' table
+// (0xD0490): L1 / R1 se078, L2 (Tab) Toggle Mode se013
+constexpr menu_sound::Table kSkillSelectKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                             .enter = menu_sound::kDecide, .back = menu_sound::kBack,
+                                             .r1 = menu_sound::kSe067};
+constexpr menu_sound::Table kSkillCollectionKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kCursor,
+                                                 .back = menu_sound::kBack, .l1 = menu_sound::kTab,
+                                                 .r1 = menu_sound::kTab, .l2 = menu_sound::kMode};
 
 int Language(const std::string& lang) { return lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0; }
 
@@ -191,6 +201,7 @@ bool RunSkillSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kSkillSelectKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {
@@ -361,6 +372,7 @@ bool RunSkillCollection(SDL_Window* window, Renderer& renderer, const Vfs& vfs, 
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kSkillCollectionKeys);
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         SDL_Event e;
         while (PollEvent(e)) {

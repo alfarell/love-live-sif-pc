@@ -29,6 +29,14 @@
 namespace sif {
 namespace {
 
+// The song select's key tables (FUN_0016EB30 ... 0x173B00, M28 T1): moves se015, Enter (0 in the table) se002 from the
+// code, Back se003. The port's steps use Left / Right, Enter and Back only; Prepare adds □ (the code picks the sound).
+// shortcut: the song list's L1 / R1 (se016) and Prepare's likely Back se006 (0x1945A0) wait for the keys and a trace.
+constexpr menu_sound::Table kSelectKeys{.left_right = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                        .back = menu_sound::kBack};
+constexpr menu_sound::Table kPrepareKeys{.left_right = menu_sound::kCursor, .enter = menu_sound::kDecide,
+                                         .back = menu_sound::kBack, .square = menu_sound::kButton};
+
 using live::CostumesFor;
 using live::DressInfo;
 using live::LoadDressList;
@@ -644,7 +652,9 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     ScreenFade fade;
     Apply(ui, mode, songs, current, step, difficulty, stages, stage, costumes, costume, save, art);
     uint64_t last = SDL_GetTicksNS();
+    menu_sound::Scope keys(kSelectKeys);
     for (long frame = 0; running && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
+        keys.Use(step == kPrepareStep ? kPrepareKeys : kSelectKeys);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) running = false, choice.closed = true;
