@@ -383,6 +383,18 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         }
     };
     show();
+    if (save) {  // M28 T3: entering, the room's day / night cue when the time of day changed since the last visit
+        const std::time_t t = std::time(nullptr);
+        std::tm local{};
+        localtime_s(&local, &t);
+        const bool was_night = save::Marked(s, "night", 0);
+        if (const menu_sound::Cue cue = menu_sound::DayNight(was_night, local.tm_hour, member::Index(save::Current(s)));
+            cue != menu_sound::kNone) {
+            menu_sound::Play(cue);
+            if (was_night) s.sets.erase("night");
+            else save::Mark(s, "night", 0);
+        }
+    }
     MemberPopup popup;
     std::mt19937 random{std::random_device{}()};
     int chosen = -1;

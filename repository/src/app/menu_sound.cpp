@@ -88,6 +88,20 @@ void Key(SDL_Scancode key) {
 
 void Play(Cue cue) { Start(cue); }
 
+Cue RankCue(int rank) {
+    static constexpr Cue kRank[7] = {Cue(23038), Cue(23038), Cue(23038), Cue(23037), Cue(23036), Cue(23035), Cue(23034)};
+    return rank >= 0 && rank < 7 ? kRank[rank] : kNone;
+}
+
+Cue DayNight(bool was_night, int hour, int member_index) {
+    static constexpr int kClass[20] = {1, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 2, 1, 1, 1};  // 0x5F41D0
+    static constexpr Cue kNight[3] = {Cue(23099), Cue(23098), Cue(23099)};                         // 0x5F433C
+    const bool night = hour < 6 || hour >= 18;
+    if (night == was_night) return kNone;
+    if (!night) return kDay;
+    return member_index >= 0 && member_index < 20 ? kNight[kClass[member_index]] : kNone;
+}
+
 void Mute(bool mute) { g_mute = mute; }
 
 void Replace(Cue cue) {

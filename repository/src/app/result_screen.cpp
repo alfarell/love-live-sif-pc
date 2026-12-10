@@ -3,9 +3,11 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app/fade.h"
@@ -411,14 +413,34 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         FillRewards(ui, r, *items, messages);
         ShowCard(ui, r, *items, messages, language, lang, focus);
         ui.Play("*", UiScreen::ClipName(1), false);
+        // 0x1655E0: se045 when the page has rewards. shortcut: the game reveals them one by one (se044 each, with her
+        // voice), then counts the items (se039) and fills the level gauge (se047, se048); the port shows the page at once
+        if (!r.skills.empty() || !r.materials.empty()) menu_sound::Play(menu_sound::kRewards);
         std::string cards;
         for (const LiveResult::Skill& s : r.skills) cards += " " + std::to_string(s.card);
         LogInfo("result: items obtained: {} skill cards{}, {} materials", r.skills.size(), cards, r.materials.size());
     };
+    // the score page's sounds on the game's schedule (FUN_0015E4D0: steps at 0x5F0340's frames, 60 per second): the
+    // score window se030 (190), a NEW mark se033 (260), FULL COMBO se031 or ALL PERFECT se032 (290; the live's flags:
+    // a non-Perfect clears ALL PERFECT, a Good, Bad or Miss FULL COMBO), the rank (390). shortcut: the port's FULL
+    // COMBO ignores the skills that keep the combo (0xAF650 kinds 1 and 0x26)
+    const bool any_new = news.score || news.combo || news.rate;
+    const bool full_combo = r.counts[2] + r.counts[3] + r.counts[4] == 0, all_perfect = full_combo && r.counts[1] == 0;
+    const std::array<std::pair<int, menu_sound::Cue>, 4> steps = {{
+        {190, menu_sound::kResultIn},
+        {260, any_new ? menu_sound::kNewRecord : menu_sound::kNone},
+        {290, all_perfect ? menu_sound::kAllPerfect : full_combo ? menu_sound::kFullCombo : menu_sound::kNone},
+        {390, menu_sound::RankCue(r.rank)},
+    }};
+    size_t step = 0;
     bool open = true;
     ScreenFade fade;
-    uint64_t last = SDL_GetTicksNS();
+    const uint64_t opened = SDL_GetTicksNS();
+    uint64_t last = opened;
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
+        for (; !rewards && step < steps.size() && double(SDL_GetTicksNS() - opened) / 1e9 * 60 >= steps[step].first; ++step) {
+            menu_sound::Play(steps[step].second);
+        }
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false;
@@ -432,6 +454,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             }
             const bool left = e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_LEFT;
             const bool right = e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_RIGHT;
+            if (!rewards) menu_sound::Replace(menu_sound::kResultNext);  // FUN_0015E470: leaving the score page
             if (items && !rewards) {
                 turn_page();
             } else if (rewards && (left || right)) {

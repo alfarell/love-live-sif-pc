@@ -67,6 +67,13 @@ static void KeyTables() {
     }
     Check(ms::CueOf(SDL_SCANCODE_UP) == ms::kCursor && ms::CueOf(SDL_SCANCODE_ESCAPE) == ms::kBack,
           "the screen's end: the default again, the overlay gone");
+    // M28 T3: the result's rank cue and the top menu's day / night cue
+    Check(ms::RankCue(0) == 23038 && ms::RankCue(3) == 23037 && ms::RankCue(6) == 23034 && ms::RankCue(7) == ms::kNone,
+          "rank cues: D se038, A se037, SSS se034");
+    Check(ms::DayNight(false, 12, 0) == ms::kNone && ms::DayNight(true, 3, 0) == ms::kNone, "day / night: no change");
+    Check(ms::DayNight(true, 6, 0) == ms::kDay && ms::DayNight(false, 18, 0) == 23098 &&
+              ms::DayNight(false, 5, 1) == 23099,
+          "day / night: 6:00 turns day (se100); 18:00 and 5:00 turn night by the member's class (se098 / se099)");
 }
 
 int main() {

@@ -116,7 +116,8 @@ inline int Current(const SaveData& data) { return Navigator(data, data.mode); }
 //   sets:     keys (key items ever held, kind 11), talk.M (phrases of M heard), menu.M (costumes M wore on the top
 //             menu), view_costumes, card_costumes, special (costumes played in a special colour), camera_photo
 //             (members photographed in the Member camera), medley_songs / medley_costumes (songs and costumes of
-//             finished medleys, kinds 37/47; costumes as medley::MissionCostume; M16)
+//             finished medleys, kinds 37/47; costumes as medley::MissionCostume; M16), night (0: the top menu was last
+//             entered at night, the game's S+0x575; M28)
 inline int Count(const SaveData& s, const std::string& key) {
     const auto it = s.counters.find(key);
     return it == s.counters.end() ? 0 : it->second;

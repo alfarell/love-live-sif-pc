@@ -1,5 +1,7 @@
 # career 1: menu -> Play -> song select -> song, difficulty, stage, costume -> a full live (autoplay) -> result -> Items Obtained (one skill card) ->
 # "What will you do next?" Return to Song Selection (M17 T4); back to the song select; the save records the play
+# M28 T3: the result's sounds: the score window 23030, ALL PERFECT 23032 (autoplay), the rank cue, leaving 23091,
+# and the rewards page's 23045
 #! data career
 #! args --autoplay
 timeout 300s
@@ -30,10 +32,15 @@ expect screen result 200s
 expect log live end: ALL PERFECT, LIVE CLEAR
 expect log live result: Perfect
 expect log played 1 times
-wait 2s
+wait 7s
+expect log sound: cue 23030
+expect log sound: cue 23032
+expect nolog sound: cue 23031
 shot career_result
 key enter
+expect log sound: cue 23091
 expect screen result_items 20s
+expect log sound: cue 23045
 expect log skill card: 
 expect log result: items obtained: 1 skill cards
 expect log friendship: member 1 +811 (0 -> 811), level 1 -> 4

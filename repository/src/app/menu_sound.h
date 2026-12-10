@@ -33,6 +33,13 @@ enum Cue {
     kPage = 23016,         // Task List Left / Right (the tabs)
     kError = 23017,        // a refused Enter
     kLiveStart = 23020,
+    kResultIn = 23030,     // the result's score window comes in (0x1632A0)
+    kFullCombo = 23031,    // the result's FULL COMBO mark (0x161440, the live's flag bit 1)
+    kAllPerfect = 23032,   // the result's ALL PERFECT mark (bit 0)
+    kNewRecord = 23033,    // a result NEW mark (0x163850)
+    kRewards = 23045,      // the result's rewards page shows rewards (0x1655E0)
+    kResultNext = 23091,   // Enter leaves the result's score page (FUN_0015E2E0)
+    kDay = 23100,          // the top menu: the room turns day (FUN_001B94C0 state 0)
     kVolume = 23021,       // Options: the volume sample as it changes (0x127310's code; its Left / Right are silent)
     kInsert = 23065,       // medley slot editing: R2 Insert (0x17EA40's table)
     kDelete = 23066,       // medley slot editing: L2 Delete
@@ -67,6 +74,14 @@ private:
     const Table* before_;
 };
 void Overlay(const Table* table);  // a pop-up's table while it is open; nullptr when it closes
+
+// The result's rank cue (0x166D90: 0x5F0970 by the rank, D C B A S SS SSS -> se038 se038 se038 se037 se036 se035 se034;
+// hypothesis: its index is the port's rank order)
+Cue RankCue(int rank);
+// The top menu's cue on entering (FUN_001B94C0 state 0, asm 0x1BA464): day is 6:00-17:59 (hypothesis: the menu's byte
+// +0x130 is the local hour); against the save's "it was night" flag (S+0x575): turning night plays the member's cue
+// (0x5F433C[0x5F41D0[member index]]: se099 or se098), turning day se100; kNone when nothing changed
+Cue DayNight(bool was_night, int hour, int member_index);
 
 void Init(const Vfs* vfs, AudioOutput* audio);  // without it every call is a no-op (unit tests, no audio)
 Cue CueOf(SDL_Scancode key);  // the sound the current table gives a key (kNone: silent)
