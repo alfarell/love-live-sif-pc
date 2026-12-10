@@ -1,5 +1,5 @@
 # career 3 (same save, two finished lives): Event -> Task List; claim, tabs, paging; then L2 and the Aqours list (M15 Q5)
-# M28 T4: the claim's reward pop-up is closed with OK before the tabs
+# M28 T4: the claim's reward pop-up is closed with OK before the tabs; T5: L1 / R1 switch the tab (23078), Left / Right page
 #! data career
 timeout 120s
 expect screen title 30s
@@ -28,11 +28,12 @@ wait 800ms
 key enter
 expect log missions: reward pop-up: closed
 wait 800ms
+key pagedown
+expect log sound: cue 23078
+wait 800ms
 key right
 wait 800ms
-key pagedown
-wait 800ms
-key left
+key pageup
 wait 800ms
 key esc
 expect screen menu 20s
@@ -57,7 +58,7 @@ expect screen missions 20s
 expect log missions: member 11:
 wait 1500ms
 shot missions_aqours
-key left
+key pageup
 wait 800ms
 shot missions_aqours_member
 key esc

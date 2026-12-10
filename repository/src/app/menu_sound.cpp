@@ -31,6 +31,10 @@ const cri::Pcm* Load(int cue) {
     }
     cri::Pcm& pcm = g_cache[cue];  // an empty entry also stands for a cue that failed, so it is tried once
     if (!cri::LoadCueMix(*g_vfs, g_sys, cue, 48000, 2, pcm, &error)) LogWarn("sound: cue {}: {}", cue, error);
+    // M28 T5: the user heard the menu sounds a bit louder than on the PS4 against the voices; -3 dB. shortcut: the
+    // game's own level for its menu sounds (the CRI player's category volume) is not traced; tune by ear if needed
+    constexpr float kGain = 0.7f;
+    for (int16_t& v : pcm.samples) v = int16_t(float(v) * kGain);
     return &pcm;
 }
 

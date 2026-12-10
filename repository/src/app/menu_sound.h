@@ -30,7 +30,7 @@ enum Cue {
     kMode = 23013,         // L2 "Toggle Mode"
     kOrder = 23014,        // Task List □ "Change Order"
     kCursor = 23015,       // cursor and page moves
-    kPage = 23016,         // Task List Left / Right (the tabs)
+    kPage = 23016,         // Task List Left / Right (5 rows)
     kError = 23017,        // a refused Enter
     kLiveStart = 23020,
     kResultIn = 23030,     // the result's score window comes in (0x1632A0)

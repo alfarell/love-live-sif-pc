@@ -29,7 +29,7 @@
 namespace sif {
 namespace {
 
-// The Task List's key table (FUN_00103070, 0x5EC380 patched; M28 T1): Left / Right (the tabs) se016, L1 / R1 se078,
+// The Task List's key table (FUN_00103070, 0x5EC380 patched; M28 T1): Left / Right (5 rows) se016, L1 / R1 (the tabs) se078,
 // L2 Toggle Mode se013, R2 se015 (then the member box's se082), □ Change Order se014
 constexpr menu_sound::Table kTaskKeys{.up_down = menu_sound::kCursor, .left_right = menu_sound::kPage,
                                       .enter = menu_sound::kDecide, .back = menu_sound::kBack, .l1 = menu_sound::kTab,
@@ -446,8 +446,10 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                 case SDL_SCANCODE_ESCAPE: fade.Leave(ui); break;
                 case SDL_SCANCODE_UP: cursor = std::max(0, cursor - 1); break;
                 case SDL_SCANCODE_DOWN: cursor = std::min(std::max(0, n - 1), cursor + 1); break;
-                case SDL_SCANCODE_PAGEUP: cursor = std::max(0, cursor - kPlates); break;
-                case SDL_SCANCODE_PAGEDOWN: cursor = std::min(std::max(0, n - 1), cursor + kPlates); break;
+                // FUN_001041B0 (M28 T5): Left / Right move 5 rows, L1 / R1 switch the tab (the port had them the other
+                // way round, so the tab played Left / Right's se016 instead of L1 / R1's se078)
+                case SDL_SCANCODE_LEFT: cursor = std::max(0, cursor - kPlates); break;
+                case SDL_SCANCODE_RIGHT: cursor = std::min(std::max(0, n - 1), cursor + kPlates); break;
                 case SDL_SCANCODE_RETURN:
                 case SDL_SCANCODE_SPACE:
                     if (cursor < n && data.save && !e.key.repeat) {
@@ -496,8 +498,8 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                 case SDL_SCANCODE_END:  // R2 "Switch Members": the member box
                     if (!e.key.repeat && data.save) popup.Open(renderer, vfs, lang, data.save->mode, member);
                     break;
-                case SDL_SCANCODE_LEFT: tab = (tab + kTabs - 1) % kTabs; break;
-                case SDL_SCANCODE_RIGHT: tab = (tab + 1) % kTabs; break;
+                case SDL_SCANCODE_PAGEUP: tab = (tab + kTabs - 1) % kTabs; break;
+                case SDL_SCANCODE_PAGEDOWN: tab = (tab + 1) % kTabs; break;
                 default: break;
             }
             if (tab != old_tab) cursor = top = 0;
