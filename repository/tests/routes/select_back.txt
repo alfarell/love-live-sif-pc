@@ -1,4 +1,8 @@
 # Esc goes back one step in the song select, and from the song list back to the top menu
+# M29 T4: a new save's first Play Live Show (AC) shows tutorial 1 (the live screen and "Play Live Show(AC) is a game mode
+# that requires a high degree of difficulty."); OK closes it
+#! tutorial
+#! visible
 timeout 90s
 expect screen title 30s
 press enter until menu 30s
@@ -8,6 +12,11 @@ wait 600ms
 key enter
 expect screen select 20s
 expect log Play Live Show (AC)
+expect log tutorial: pop-up 1
+wait 1000ms
+shot tutorial_1
+key enter
+expect log tutorial: closed
 wait 1500ms
 shot select_song
 key right

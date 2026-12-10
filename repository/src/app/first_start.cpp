@@ -146,6 +146,9 @@ bool RunFirstStart(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const
     route::SetScreen("first_member");
     MemberPopup popup;
     if (!popup.OpenFirst(renderer, vfs, lang)) return true;  // no layout: keep the new-game members
+    // her loading splash after the choice (M29 T4: FUN_0013D320 loads the chosen member under the splash, FUN_00263570;
+    // Hypothesis: that is the first start's screen, not seen in shadPS4), from 00_common as on the menus
+    MemberPopup splash;
     Navigator nav;
     int shown = 0;
     bool open = true, chosen = false;
@@ -171,11 +174,15 @@ bool RunFirstStart(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const
                 chosen = true;
                 save::Mark(save, "tutorial_due", 0);  // the first top menu shows the tutorial picture (M18 U3)
                 LogInfo("first member: {}, mode {}", m, save.mode);
-                fade.leaving = true, fade.t = 0;  // the popup has no "out" clips to play
+                splash.Splash(renderer, vfs, lang, m);
+                last = SDL_GetTicksNS();  // its 00_common load must not use up the splash
             }
         }
+        // after the choice her loading splash plays, then the screen fades out (no "out" clips to play)
+        if (chosen && !splash.IsOpen() && !fade.leaving) fade.leaving = true, fade.t = 0;
         const uint64_t now = SDL_GetTicksNS();
         popup.Update(double(now - last) / 1e9);
+        if (splash.IsOpen()) splash.Update(double(now - last) / 1e9);
         nav.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
@@ -183,15 +190,19 @@ bool RunFirstStart(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const
             SDL_Delay(5);
             continue;
         }
-        popup.Draw(renderer);
-        renderer.Use3D();
-        nav.Draw(renderer, Navigator::CostumeCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
-        popup.DrawTicker(renderer);
+        if (!chosen) {
+            popup.Draw(renderer);
+            renderer.Use3D();
+            nav.Draw(renderer, Navigator::CostumeCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+            popup.DrawTicker(renderer);
+        }
+        splash.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
     nav.Release(renderer);
     popup.Release(renderer);
+    splash.Release(renderer);
     return chosen;
 }
 

@@ -32,6 +32,17 @@ struct MouthKey {
     float weight = 0;
 };
 std::vector<MouthKey> MouthKeys(const Vfs& vfs, int member, int64_t voice_id);
+// A navigator motion's face (M29 T4; analysis/202612101223-m29-rewards-medley-and-faces/): its timeline
+// (chr/cNN/cNN.pac/timeline.pac mot_NN_<name>_<number>_<name>.btlb, beside the motion) has tag 0x09 keys
+// (u32 frame, u32 1, then u32 preset, u32 100, u32 4, f32 1.0): from `frame` the face is s_facial_preset_datas
+// `preset` (0: none), as the live's tag 0x0A (game/live/face.h). E.g. Honoka's idle 010: 74 at 60, 64 at 85, 0 at
+// 98; her talk1: 74 (the closed-eye smile) at 2. Hypothesis: the payload's 100 / 4 / 1.0 are the weight %, the blend
+// frames and the speed, by the live key's shape; shortcut: only the first track's keys (the second holds the end's
+// reset), cut over at once
+struct FaceKey {
+    int frame = 0, preset = 0;
+};
+std::vector<FaceKey> MotionFaceKeys(const Vfs& vfs, const std::string& motion_path);
 // The mouth shape weights (index 1-7; 0 unused) `frames` after the voice started: each key cross-fades from the
 // weights before it to its own shape over its blend frames.
 std::array<float, 8> MouthAt(const std::vector<MouthKey>& keys, float frames);

@@ -16,6 +16,10 @@ constexpr const char* kFirst = "uil0051_selectMember00";  // ui2/01_title
 // com_load_mem00_<member>; M18 U1, U2 shadPS4 work/m18/shad/splash/). The game keeps it until the member is loaded,
 // 0.3-0.5 s in shadPS4. shortcut: a fixed time with a short fade out, and the port loads her before its first frame
 constexpr const char* kSplash = "uip0072_ChrChangeSplash00";
+// the shared loader's word over its picture (FUN_00261B40: every mode shows it; shadPS4 M29 T1): 00_common's
+// uil0002_LoadingLayout00, which places uip0070_Loading00 bottom right
+constexpr const char* kLoadingLayout = "uil0002_LoadingLayout00";
+constexpr const char* kLoadingWord = "uil0002_LoadingLayout00/uip0070_Loading01";
 constexpr double kSplashSeconds = 0.5, kSplashFade = 0.15;
 // the popup's parts below its top instance
 const std::string kList = "/uil0011_PopMemberSelect00";
@@ -185,6 +189,7 @@ void MemberPopup::StartSplash(int member) {
         return;
     }
     ui_.Play(kSplash, UiScreen::ClipName(1), false);
+    ui_.Play(kLoadingWord, UiScreen::ClipName(1), true);  // its dots count up (shadPS4 M29 T1 s08_splash)
     splash_ = kSplashSeconds;
     LogInfo("member popup: loading splash, member {}", member);
 }
@@ -200,7 +205,9 @@ MemberPopup::Result MemberPopup::Key(SDL_Scancode key) {
                 stage_ = Stage::Closed;
                 menu_sound::Overlay(nullptr);
                 LogInfo("member popup: chose member {}", chosen_);
-                if (!first_) StartSplash(chosen_);  // shortcut: the first start's choice shows none (not seen in U2)
+                // the loading splash; the first start's box (01_title) has no splash part: first_start.cpp shows it with
+                // a second box (Splash)
+                if (!first_) StartSplash(chosen_);
                 return Result::Chosen;
             case SDL_SCANCODE_ESCAPE:
                 menu_sound::Play(menu_sound::kBack);  // shortcut: the profile's Back sound is not traced; M27's se003
@@ -253,7 +260,9 @@ MemberPopup::Result MemberPopup::Key(SDL_Scancode key) {
 
 void MemberPopup::Draw(Renderer& renderer) {
     if (splash_ > 0) {
-        ui_.DrawPart(renderer, kSplash, 0, 0, float(std::min(1.0, splash_ / kSplashFade)));
+        const float alpha = float(std::min(1.0, splash_ / kSplashFade));
+        ui_.DrawPart(renderer, kSplash, 0, 0, alpha);
+        ui_.DrawLayout(renderer, kLoadingLayout, alpha);  // "Loading." bottom right, as on every loader (M29 T4)
         return;
     }
     if (stage_ == Stage::Closed) return;

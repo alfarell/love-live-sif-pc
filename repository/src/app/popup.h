@@ -52,4 +52,24 @@ private:
     int focus_ = 0;
 };
 
+// A tutorial picture (00_common uil0066_TutorialPop00; eboot FUN_002823D0 -> FUN_00282440): info00_M is ui/ui_tutorial
+// tutorial_<index>_0G_T (G = 1 in Aqours mode), its title00 node shown for tutorial 1 only, and OK. The top menu's
+// tutorial 0 has its own (top_menu.cpp LoginPopup, before the login bonus); this one is the song select's tutorial 1
+// (M29 T4).
+class TutorialPopup {
+public:
+    bool Open(Renderer& renderer, const Vfs& vfs, const std::string& lang, int index, int mode);
+    bool IsOpen() const { return open_; }
+    // Space / Return / Esc close it (OK); every key is taken while it is open
+    void Key(SDL_Scancode key);
+    void Update(double seconds) { ui_.Update(seconds); }
+    void Draw(Renderer& renderer) const;
+    void Release(Renderer& renderer) { ui_.Release(renderer); }
+
+private:
+    UiText text_;
+    UiScreen ui_;
+    bool loaded_ = false, open_ = false;
+};
+
 }

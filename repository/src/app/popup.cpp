@@ -1,6 +1,7 @@
 #include "app/popup.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "app/menu_sound.h"
 #include "engine/core/log.h"
@@ -126,6 +127,44 @@ int Popup::Key(SDL_Scancode key) {
 
 void Popup::Draw(Renderer& renderer) const {
     if (open_) ui_.DrawLayout(renderer, Top(), 1.0f, 960, 540);
+}
+
+bool TutorialPopup::Open(Renderer& renderer, const Vfs& vfs, const std::string& lang, int index, int mode) {
+    std::string error;
+    if (!loaded_) {
+        if (!text_.Load(vfs, lang, &error)) LogWarn("tutorial: text: {}", error);
+        if (!ui_.Load(renderer, vfs, "ui2/00_common", lang, &error, &text_)) {
+            LogWarn("tutorial: {}", error);
+            return false;
+        }
+        loaded_ = true;
+    }
+    const std::string part = "uil0066_TutorialPop00/uip1022_TutPop00";
+    const std::string suffix = lang.empty() || lang == "jp" ? "" : "_" + lang;  // the base package is Japanese
+    char name[48];
+    std::snprintf(name, sizeof(name), "tutorial_%03d_0%d_T", index, mode == 1 ? 1 : 0);
+    const std::string pic = "ui/ui_tutorial" + suffix + ".pac/texture.pac/" + name;
+    if (!ui_.SetMaterialTexture(part, "info00_M", pic)) {
+        LogWarn("tutorial: no {}", pic);
+        return false;
+    }
+    ui_.HideNode(part, "title00", index != 1);
+    ui_.SetMaterialUv("uil0066_TutorialPop00/uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK"
+    ui_.Play("*", UiScreen::ClipName(1), false);
+    open_ = true;
+    LogInfo("tutorial: pop-up {}, {}", index, mode == 1 ? "Aqours" : "µ's");
+    return true;
+}
+
+void TutorialPopup::Key(SDL_Scancode key) {
+    if (key == SDL_SCANCODE_SPACE || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_ESCAPE) {
+        open_ = false;
+        LogInfo("tutorial: closed");
+    }
+}
+
+void TutorialPopup::Draw(Renderer& renderer) const {
+    if (open_) ui_.DrawLayout(renderer, "uil0066_TutorialPop00", 1.0f, 960, 540);
 }
 
 }

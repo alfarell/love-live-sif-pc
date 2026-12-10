@@ -165,9 +165,14 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     // draws her in 3D instead (Navigator) and keeps the part's "Trying It On" plate (fitting_mark00) in front of her
     const std::string chara = create + "/uip0002_CosChara00", hint = create + "/common_uip0014_OpeButton00";
     ui.HideNode(chara, "model_character00", true);
-    // shortcut: the curtain is not on the game's screen while a member stands there (N2); when it closes (likely
-    // between members) is not traced, so it is not drawn
-    ui.HideInstance(create + "/uip0018_CosCurtain00", true);
+    // the curtain (uip0018_CosCurtain00): closed over her while a newly focused costume loads, then gone (shadPS4 M29 T1
+    // s11_cos_right: about a quarter second). Hidden in the layout and drawn over her while `curtain` runs.
+    // shortcut: the port loads the model at once, so the curtain stands for a fixed time after it; its open / close
+    // clips are not played
+    const std::string curtain_part = create + "/uip0018_CosCurtain00";
+    ui.HideInstance(curtain_part, true);
+    constexpr double kCurtainS = 0.25;
+    double curtain = 0;
     Messages messages;
     if (!messages.Load(vfs, language, &error)) LogWarn("costumes: messages: {}", error);
     // its box 0 is _text00 by name (in mesh order the untextured model_character00 quad would be box 0)
@@ -275,6 +280,7 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         ui.HideNode(chara, "fitting_mark00", dress == worn);
         if (m != dressed_member || dress != dressed || special != dressed_special) {
             const bool same_member = m == dressed_member;
+            if (dressed_member >= 0) curtain = kCurtainS;  // not on the screen's first member
             if (nav.Load(renderer, vfs, m, dress, special, &error)) {
                 if (same_member) nav.Play(518);  // dresschk: she looks at the new costume
             } else {
@@ -419,6 +425,8 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         ui.Update(double(now - last) / 1e9);
         if (asking >= 0) ask.Update(double(now - last) / 1e9);
         nav.Update(double(now - last) / 1e9);
+        // at most a frame per step: the model's blocking load must not use up the curtain before it is drawn
+        curtain = std::max(0.0, curtain - std::min(double(now - last) / 1e9, 1.0 / 30));
         if (popup.IsOpen()) popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
@@ -436,6 +444,11 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             if (plate) {
                 ui.HideNode(chara, "fitting_mark00", false);
                 ui.DrawInstance(renderer, chara, 1.0f);
+            }
+            if (curtain > 0) {
+                ui.HideInstance(curtain_part, false);
+                ui.DrawInstance(renderer, curtain_part, 1.0f);
+                ui.HideInstance(curtain_part, true);
             }
         }
         ui.HideNode(chara, "fitting_mark00", !plate);

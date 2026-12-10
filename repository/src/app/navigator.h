@@ -56,6 +56,7 @@ private:
         int number = 0;
         std::vector<uint8_t> file;
         bmar::Motion motion;
+        std::vector<talk::FaceKey> faces;  // its timeline's face presets (tag 0x09)
     };
     const Clip* Get(int number);
     void Start(int number);
@@ -72,6 +73,7 @@ private:
     const Clip* face_ = nullptr;
     const Clip* default_ = nullptr;  // facial 0: the closed neutral mouth, held under everything (M18 U5)
     const Clip* blink_ = nullptr;    // facial 100 while a blink plays
+    int preset_ = 0;                 // the playing motion's face preset now (s_facial_preset_datas; 0 none)
     float frame_ = 0;
     float blink_frame_ = 0;
     float blink_wait_ = 0;  // frames to the next blink

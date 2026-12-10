@@ -76,6 +76,23 @@ int Motion(const Vfs& vfs, int member, int id) {
     return int(FindEvent(f, 0x0514, 8));  // payload (motion, 0); M7 took this for the voice
 }
 
+std::vector<FaceKey> MotionFaceKeys(const Vfs& vfs, const std::string& motion_path) {
+    std::string path = motion_path;
+    const size_t folder = path.find("/motion.pac/"), dot = path.rfind('.');
+    if (folder == std::string::npos || dot == std::string::npos) return {};
+    path = path.substr(0, folder) + "/timeline.pac/" + path.substr(folder + 12, dot - folder - 12) + ".btlb";
+    std::vector<uint8_t> f;
+    if (!vfs.Read(path, f) || f.size() < 4 || std::memcmp(f.data(), "BTL", 3) != 0) return {};
+    std::vector<FaceKey> out;
+    for (size_t o = 8; o + 28 <= f.size(); o += 4) {
+        if (U32(f, o) != (16u << 16 | 0x09) || U32(f, o + 4) != 0) continue;
+        const FaceKey k{int(U32(f, o - 8)), int(U32(f, o + 8))};
+        if (!out.empty() && k.frame < out.back().frame) break;  // the next track: the reset at the end
+        out.push_back(k);
+    }
+    return out;
+}
+
 std::vector<MouthKey> MouthKeys(const Vfs& vfs, int member, int64_t voice_id) {
     std::vector<MouthKey> keys;
     char folder[48], prefix[16], suffix[16];

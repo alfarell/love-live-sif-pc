@@ -33,6 +33,11 @@ int main(int argc, char** argv) {
     Check(keys.size() > 10 && keys[0].frame == 0 && keys[0].shape == 0 && keys[1].frame == 7 && keys[1].shape == 1 &&
               keys[1].blend == 4 && keys[1].weight == 1.0f,
           "voice 10707 mouth keys: close at 0, a at 7 over 4 frames");
+    // M29 T4: a navigator motion's face presets (tag 0x09 in its timeline), first track only
+    const auto idle = talk::MotionFaceKeys(vfs, "chr/c01/c01.pac/motion.pac/mot_01_honoka_010_idle");
+    Check(idle.size() == 5 && idle[0].frame == 60 && idle[0].preset == 74 && idle[1].preset == 64 && idle[4].frame == 210 &&
+              idle[4].preset == 0,
+          "Honoka idle 010 face keys: 74 at 60, 64, 0, 73, 0 at 210");
     const auto half = talk::MouthAt(keys, 9), full = talk::MouthAt(keys, 11);
     Check(half[1] == 0.5f && full[1] == 1.0f, "MouthAt: a half open at frame 9, open at 11");
     const auto rules = talk::LoadRules(vfs);

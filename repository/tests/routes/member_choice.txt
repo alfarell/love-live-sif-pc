@@ -28,6 +28,8 @@ shot member_profile
 key space
 expect log member popup: chose member 4
 expect log member popup: loading splash, member 4
+wait 150ms
+shot member_splash_loading
 expect log navigator: member 4 in
 expect log sound: cue 23089
 wait 100ms

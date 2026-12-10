@@ -653,12 +653,24 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     Apply(ui, mode, songs, current, step, difficulty, stages, stage, costumes, costume, save, art);
     uint64_t last = SDL_GetTicksNS();
     menu_sound::Scope keys(kSelectKeys);
+    // Tutorial 1 (M29 T4; eboot 0x16FBF7): on entering Play Live Show (AC) (the game's mode +0x1AC = 1; its picture's
+    // text is about that mode) while its flag is unset (bit 1 of S+0x8FC98, FUN_00075690(1)). The port's flag is the
+    // save's set "tutorial_seen" id 1. shortcut: a save that has played lives already (from before M29) takes it as seen
+    TutorialPopup tutorial;
+    if (!mode.home && !mode.view && skills && skills->save && !save::Marked(*skills->save, "tutorial_seen", 1)) {
+        save::Mark(*skills->save, "tutorial_seen", 1);
+        if (skills->save->records.empty()) tutorial.Open(renderer, vfs, lang, 1, skills->save->mode);
+    }
     for (long frame = 0; running && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         keys.Use(step == kPrepareStep ? kPrepareKeys : kSelectKeys);
         SDL_Event e;
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) running = false, choice.closed = true;
             if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat || fade.leaving) continue;
+            if (tutorial.IsOpen()) {
+                tutorial.Key(e.key.scancode);
+                continue;
+            }
             if (confirm.IsOpen()) {
                 const int r = confirm.Key(e.key.scancode);
                 if (r == 1) singers.OpenSingers(renderer, vfs, lang, save ? save->mode : 0, songs[size_t(current)].members);
@@ -825,6 +837,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         ui.Update(double(now - last) / 1e9);
         confirm.Update(double(now - last) / 1e9);
         singers.Update(double(now - last) / 1e9);
+        tutorial.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         if (step == kPrepareStep && prepare_member) {
             nav.Update(double(now - last) / 1e9);
@@ -852,10 +865,12 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         if (step == kCostumeStep && !costumes.empty()) ui.DrawLayout(renderer, kCostumeLayout, 1.0f);
         confirm.Draw(renderer);
         singers.Draw(renderer);
+        tutorial.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
     confirm.Release(renderer);
+    tutorial.Release(renderer);
     singers.Release(renderer);
     nav.Release(renderer);
     ui.Release(renderer);

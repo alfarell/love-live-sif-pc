@@ -1,6 +1,7 @@
 # M17 T3: the first start on an empty data folder (shadPS4 work/m17/shad f00-f09): the autosave notice, the title,
 # "Save data creation", the online notice, the name entry (PC keyboard), "Confirm Name" (Back goes back to typing, then
 # OK), "Choose a Member" full screen (µ's on Honoka; R1 to Aqours, Riko, her profile, OK), then the login bonus pop-up (M17 T6) and the top menu with her
+# M29 T4: her loading splash after the choice (FUN_0013D320; Hypothesis)
 #! fresh
 #! visible
 #! data first_start
@@ -50,6 +51,9 @@ wait 800ms
 shot first_member_profile
 key enter
 expect log first member: 12, mode 1
+expect log member popup: loading splash, member 12
+wait 200ms
+shot first_member_splash
 expect screen tutorial 30s
 expect log tutorial: pop-up 0, Aqours
 wait 1500ms

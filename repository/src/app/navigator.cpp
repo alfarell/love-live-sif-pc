@@ -8,6 +8,7 @@
 #include "engine/core/log.h"
 #include "engine/fs/vfs.h"
 #include "engine/render/renderer.h"
+#include "game/live/face.h"
 
 namespace sif {
 namespace {
@@ -22,6 +23,17 @@ std::string FirstEntry(const Vfs& vfs, const std::string& folder, const std::str
 }
 
 int test_face = -1;  // --face
+// s_facial_preset_datas, read once (the live's table, game/live/face)
+const live::FacePresets& Presets(const Vfs& vfs) {
+    static live::FacePresets presets;
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        std::string error;
+        if (!live::LoadFacePresets(vfs, presets, &error)) LogWarn("navigator: face presets: {}", error);
+    }
+    return presets;
+}
 constexpr int kFacialBase = 100000;  // facial clips' keys in clips_
 // blinks (FUN_0002b760, U1 §5): clip 100 after 300 frames, then every 60-300 frames
 constexpr int kBlinkClip = 100, kFirstBlink = 300, kBlinkMin = 60, kBlinkMax = 300;
@@ -72,6 +84,9 @@ const Navigator::Clip* Navigator::Get(int number) {
     if (path.empty() || !vfs_->Read(path, c->file, &error) || !bmar::ParseMotion(c->file, c->motion, &error)) {
         LogWarn("navigator: member {} motion {}: {}", member_, number, path.empty() ? "none" : error);
         c->motion = {};
+    } else {
+        c->faces = talk::MotionFaceKeys(*vfs_, path);
+        if (!c->faces.empty()) LogInfo("navigator: motion {}: {} face keys", number, c->faces.size());
     }
     clips_.push_back(std::move(c));
     return clips_.back()->motion.frames > 0 ? clips_.back().get() : nullptr;
@@ -122,6 +137,14 @@ void Navigator::Update(double seconds) {
         blink_ = Facial(kBlinkClip), blink_frame_ = 0;
         LogInfo("navigator: blink");
     }
+    if (playing_) {  // the motion's face preset at this frame (tag 0x09)
+        int preset = 0;
+        for (const talk::FaceKey& k : playing_->faces) {
+            if (float(k.frame) <= frame_) preset = k.preset;
+        }
+        if (preset != preset_) LogInfo("navigator: face preset {}", preset);
+        preset_ = preset;
+    }
     const bool standing = playing_->number == member::kStandMotion;
     // shortcut: clips switch at once; the game blends over s_common_param field 2 (60 frames)
     if (standing) {
@@ -161,6 +184,14 @@ void Navigator::Draw(Renderer& renderer, const Mat4& view_proj) {
     std::vector<bmar::Layer> layers;
     if (playing_) layers.push_back({&playing_->motion, frame_});
     if (default_) layers.push_back({&default_->motion, default_->motion.frames});
+    if (preset_ > 0) {  // the preset's facial clips at their last frame and preset weights
+        const auto it = Presets(*vfs_).find(preset_);
+        if (it != Presets(*vfs_).end()) {
+            for (const live::FaceClip& f : it->second) {
+                if (const Clip* clip = Facial(f.clip)) layers.push_back({&clip->motion, clip->motion.frames, f.weight});
+            }
+        }
+    }
     if (face_) layers.push_back({&face_->motion, face_->motion.frames});
     if (blink_) layers.push_back({&blink_->motion, blink_frame_});
     std::vector<std::pair<int, float>> shapes;
