@@ -298,6 +298,19 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Reward pop-up:** claiming a Task List reward shows "Achievement Reward" with the reward's picture and name; OK closes it and then your member answers.
 - [x] **Save settings:** leaving Options → Game Settings asks "Save settings and return to Main Menu?"; Yes leaves, No stays on the page.
 
+## Rewards, medley, faces and loading (M29; routes `career_1_play`, `medley_edit`, `medley_live`, `member_choice`, `try_on`, `select_back`, `first_start_1`)
+
+- [x] **Items Obtained:** after a live the page fills in turn: your member's line, each skill card with its sound (new, level up or max level), the standard materials under a running sound, each key material with its own, her second line, then the Friendship gauge filling with a sound per level and a line at the first. Keys wait until it is done. Compare the pace with the PS4.
+- [x] **Result sounds:** a sound as the score page appears; on a live that raises the member's emblem rank, a sound at the end of the score page; after an R2 member change on the top menu, a short sound as she arrives; the medley's end screen has its sound.
+- [x] **FULL COMBO with a skill:** a Good under Combo Support (or Judge Support+) keeps FULL COMBO in the live, the result and the records.
+- [x] **Medley interval:** between songs the camera shows one of the stage's own views (on Sunshine Arena: the rig and balloons, behind the screens, the sea and hills, the beach) and drifts a little; the views change from song to song.
+- [x] **Medley end screen:** your member of the list's group stands on the right in 3D.
+- [x] **Edit Slot:** the card strip shows under the panel for Songs and Costumes, with the counter; Left/Right move one card, L1/R1 a page. On a costume with a special colour, □ switches it ("Change to special color" / "Default").
+- [x] **Loading splash:** after a member change the splash shows "Loading..." at the bottom right; the first start's member choice shows it too.
+- [x] **Costume curtain:** on Create/Change Costumes, each time you move to another costume the yellow curtain slides closed over her, she changes behind it, and it opens on the new costume.
+- [x] **Faces:** on the top menu her face changes during idles and some talks (smiles, closed eyes) as on the PS4.
+- [x] **Tutorial 1:** a new save's first Play Live Show (AC) shows the "high degree of difficulty" picture; OK closes it, and it does not come back.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
