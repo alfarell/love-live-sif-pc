@@ -289,6 +289,15 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Claim reply:** claiming a Task List reward makes your member answer with a line and a gesture: a skill card or costume, an accolade, frame or name plate, a key item, or another item or a booster each have their lines, as on the PS4. With 9 boosters held, claiming another booster gives a different line.
 - [x] **Change Language:** Options → Game Settings has Change Language at the bottom (Japanese, English, Simplified and Traditional Chinese). Changing it and leaving asks "Save the settings and return to the title screen. Proceed?"; Yes starts again at the title, and the game is in that language from then on, also after a restart. No stays on the page.
 
+## Sound leftovers (M28; routes `options_1_change`, `member_choice`, `missions_screen`, `career_1_play`, `career_3_missions`)
+
+- [x] **Silent keys:** on each screen, a key that does nothing there makes no sound (for example □ or L1 on the top menu, Up/Down on the song select).
+- [x] **Top menu:** Left/Right (the wheel), Up/Down (the list) and choosing an entry each have their own sound; L2 "Toggle Mode" plays a sound and R2 only the member box's. Entering the top menu at night after a daytime visit (or the other way round) plays a short room sound once.
+- [x] **Screen key sounds:** the Task List's tabs (L1/R1), pages of 5 (Left/Right), □ "Change Order" and L2; the collections' L1/R1 and L2; Live Show Medley's slot editing (R1 Clear, R2 Insert, L2 Delete); Options → Sound plays the volume as you change it, Game Settings' values click. Compare each with the PS4.
+- [x] **Result:** after a live, the score window, a NEW record, FULL COMBO / ALL PERFECT and the rank each play their sound in turn, at about the PS4's timing; leaving the score page and the Items Obtained page with rewards have their own.
+- [x] **Reward pop-up:** claiming a Task List reward shows "Achievement Reward" with the reward's picture and name; OK closes it and then your member answers.
+- [x] **Save settings:** leaving Options → Game Settings asks "Save settings and return to Main Menu?"; Yes leaves, No stays on the page.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
