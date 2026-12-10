@@ -13,14 +13,18 @@ The one canonical set of instructions for anyone (person or agent) working in th
 
 ## 2. Folders
 
-| Path | Role | Access |
+Everything the project uses lives inside this folder (the project root, wherever it is cloned). The game and the references sit under `work/`, which git ignores, so nothing depends on one PC's drive letters. `repository/docs/SETUP.md` says how to set them up.
+
+| Path (from the project root) | Role | Access |
 |---|---|---|
-| `E:\Projects\Software Reverse Engineering\Love Live SIF (PS4)` (this folder) | Main project: instructions, analysis, plans, our code | Read/write |
-| `D:\Games\PS4\Love Live School Idol Festival` | Game assets: PKG `Love.Live.School.Idol.Festival-CUSA24620.v1.02.pkg`, the DLC folder, the game dump with `eboot.bin` under `CUSA24620`, extracted DLC under `Extracted` | **Read-only** |
-| `D:\Games\PS4\PT\pt-pc-engine` | Reference repository: the P.T. port to PC | **Read-only** |
-| `D:\Games\PS4\PT\pt-pc-game` | The user's own P.T. copy (pt-pc's input): PKG `PS4_P.T._Playable_Teaser_Silent_Hills_Demo_CUSA01127.pkg` and dump `CUSA01127` with `eboot.bin`. Used to compare against SIF and to check pt-pc's docs | **Read-only** |
-| `D:\Games\PS4\shadPS4` | shadPS4 emulator source (GPL-2.0): the reference for PS4 system-library behaviour and NID names (`src/core/aerolib/aerolib.inl`) | **Read-only** |
-| `D:\Games\PS4\shadPS4\Build\x64-Clang-Release\shadps4.exe` | The user's own shadPS4 build (VS 2026), which renders the game's 3D models correctly. Used for every shadPS4 run (section 7) | **Read-only** (run only) |
+| `.` (this folder) | Main project: instructions, analysis, plans, our code | Read/write |
+| `work/game/` | Game assets: the game dump with `eboot.bin` under `CUSA24620`, the DLC folder `DLC`, extracted DLC under `Extracted`, `savedata`, and optionally the PKG `Love.Live.School.Idol.Festival-CUSA24620.v1.02.pkg` | **Read-only** |
+| `work/ref/pt-pc-engine/` | Reference repository: the P.T. port to PC | **Read-only** |
+| `work/ref/pt-pc-game/` | The user's own P.T. copy (pt-pc's input): PKG `PS4_P.T._Playable_Teaser_Silent_Hills_Demo_CUSA01127.pkg` and dump `CUSA01127` with `eboot.bin`. Used to compare against SIF and to check pt-pc's docs | **Read-only** |
+| `work/ref/shadPS4/` | shadPS4 emulator source (GPL-2.0): the reference for PS4 system-library behaviour and NID names (`src/core/aerolib/aerolib.inl`) | **Read-only** |
+| `work/ref/shadPS4/Build/x64-Clang-Release/shadps4.exe` | The user's own shadPS4 build (VS 2026), which renders the game's 3D models correctly. Used for every shadPS4 run (section 7) | **Read-only** (run only) |
+
+Analysis and plan files written before 2026-12-10 name the old places: `D:\Games\PS4\Love Live School Idol Festival` is now `work/game`; `D:\Games\PS4\PT\*` and `D:\Games\PS4\shadPS4` are now under `work/ref`.
 
 Inside the main folder:
 
@@ -29,16 +33,16 @@ Inside the main folder:
 | `analysis/` | Findings: pt-pc, SIF (formats, eboot, behaviour), comparisons |
 | `plan/` | Roadmap, milestone plans, decision records |
 | `repository/` | Our code and tools (the git-tracked port). Its `README.md` maps the code; `docs/` holds `BUILD.md`, `PLAY.md`, `CHECKLIST.md` and the format specs |
-| `work/` | Not committed: builds, extracted and derived files, test output, helper scripts (`work/scripts/`) |
+| `work/` | Not committed: the game and references (`work/game/`, `work/ref/`), builds, extracted and derived files, test output. Only the helper scripts in `work/scripts/` are committed |
 
 ## 3. Rules
 
-1. Never modify, move or delete files in the assets folder, pt-pc, the P.T. game folder or shadPS4. In the pt-pc and shadPS4 git checkouts use only read commands (`git --no-optional-locks` with `log`, `show`, `ls-files`).
+1. Never modify, move or delete files in `work/game/` or `work/ref/` (the game, pt-pc, the P.T. game folder, shadPS4). In the pt-pc and shadPS4 git checkouts use only read commands (`git --no-optional-locks` with `log`, `show`, `ls-files`).
 2. **Evidence over assumption.** Read the actual files before drawing conclusions; use general PS4 knowledge only to decide where to look. Cite file paths (and the function or line where useful). Label guesses as guesses, and state blockers and open questions plainly.
 3. Work on the files in place on the user's computer. Don't copy large binaries around.
 4. Put findings in `analysis/`, plans and decisions in `plan/`, code and tools in `repository/`. Large derived or extracted files go in `work/`, never in `repository/` and never next to the originals.
 5. Keep game-specific code apart from generic code (`engine/` for PS4 and PC things, `formats/` for SIF's file formats, `game/` for SIF's rules).
-6. Ask before bulk extraction, anything that writes outside this folder, or installing heavy toolchains.
+6. Ask before bulk extraction, anything that writes outside this folder, or installing heavy toolchains. Use paths relative to the project root in scripts and docs, never one PC's absolute paths.
 7. **Legal:** no game assets, `eboot.bin`, keys or other proprietary material in the repository or any shared output; the port loads data from the user's own dump at run time. Work only with the user's own legally obtained dumps. No help obtaining or sharing pirated content, keys or firmware, and no circumventing online services, anti-cheat or licensing checks; online features stay offline. No shadPS4 (GPL) code in `repository/` while on approach A.
 
 Prefer small tools that give reproducible output (for example a script that lists the eboot's imports) over one-off manual inspection, and keep them in `repository/tools/`.
@@ -73,10 +77,10 @@ plan/
 - **Building:** the user's steps are in `repository/docs/BUILD.md`. In sessions, `work/scripts/build_debug.bat` and `work/scripts/build_release.bat`, run from `repository/`.
 - **Rebuild Release too.** The user tests `work/build/release/sif.exe`, so after code changes rebuild both builds before asking for a test. Each build logs to `<exe folder>/data/sif.log` unless `--data` is given.
 - **Tests:**
-  - **unit tests:** `work/build/debug/sif_*_test.exe "<dump>"`;
-  - **routes:** scripted runs of the game, `py -3.14 -I repository/tools/routes.py --exe ... --game ... [--only ...] [--shots] --out ...`. A hidden window does not draw, so use `--shots` when drawing matters.
+  - **unit tests:** `work/build/debug/sif_*_test.exe work/game/CUSA24620`;
+  - **routes:** scripted runs of the game, `py -3.14 -I repository/tools/routes.py --exe ... [--game ...] [--only ...] [--shots] --out ...` (`--game` defaults to `work/game/CUSA24620`). A hidden window does not draw, so use `--shots` when drawing matters.
 - **The full suite** (all unit tests, and all routes in Debug and Release) runs once, at a plan's close step, not after every step. During steps, build both and run only the test or capture the change needs, and note in the step's analysis that the full suite is left for the close.
-- **Always preset the game folder** for test runs, so the first-run folder dialog never appears. Use `sh work/scripts/run_sif.sh DATA_DIR [args]`; `routes.py --game` does this already.
+- **Always preset the game folder** for test runs, so the first-run folder dialog never appears. Use `sh work/scripts/run_sif.sh DATA_DIR [args]` (it uses `work/game/CUSA24620`); `routes.py` does this already.
 
 ## 7. shadPS4 runs (the reference for the game's real behaviour)
 

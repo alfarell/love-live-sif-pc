@@ -20,6 +20,7 @@ No game assets, `eboot.bin`, extracted files or keys are stored here. The port r
 
 ## Build and play
 
+- [docs/SETUP.md](docs/SETUP.md): set up the project folder on a PC: the game in `work/game/`, the references in `work/ref/`.
 - [docs/BUILD.md](docs/BUILD.md): tools, the two build commands, common errors.
 - [docs/PLAY.md](docs/PLAY.md): what you need (your own CUSA24620 dump), first start, controls, settings, what is not built yet, and the command line.
 - [docs/CHECKLIST.md](docs/CHECKLIST.md): the release checklist, a person's check of every screen.

@@ -13,6 +13,7 @@ The roadmap `plan/202610311831-sif-port-roadmap/202610311831-plan.md` has the de
 
 ## Try it
 
+- [repository/docs/SETUP.md](repository/docs/SETUP.md): set up the whole project folder on a PC, including where the game and the references go (`work/game/`, `work/ref/`).
 - [repository/docs/BUILD.md](repository/docs/BUILD.md): build `sif.exe` on Windows.
 - [repository/docs/PLAY.md](repository/docs/PLAY.md): what you need (your own CUSA24620 dump), controls, settings, the command line, and what is not built yet.
 
@@ -23,7 +24,7 @@ The roadmap `plan/202610311831-sif-port-roadmap/202610311831-plan.md` has the de
 | `repository/` | The port's code, tools and docs ([repository/README.md](repository/README.md)) |
 | `analysis/` | Findings: how pt-pc works, the game's formats and behaviour, comparisons |
 | `plan/` | Roadmap, milestone plans, decisions |
-| `work/` | Local builds and extracted data (not committed) |
+| `work/` | Not committed: the game (`work/game/`), the references (`work/ref/`), local builds and extracted data. Only `work/scripts/` is committed |
 
 ## Documents
 
