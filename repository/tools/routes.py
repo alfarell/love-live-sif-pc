@@ -1,7 +1,7 @@
 """Run the port's scripted routes (M9): every tests/routes/*.txt through `sif.exe --route`, each in a fresh data folder,
 and print a pass/fail table. Exit code 0 = all passed, 1 = a route failed or could not run.
 
-Usage: py -3.14 -I tools/routes.py --exe <sif.exe> --game <your CUSA24620 dump> [--only NAME ...] [--shots] [--out DIR]
+Usage: py -3.14 -I tools/routes.py --exe <sif.exe> [--game <your CUSA24620 dump, default ../work/game/CUSA24620>] [--only NAME ...] [--shots] [--out DIR]
 
   --only NAME   run only these routes (file names without .txt); default all, in name order
   --shots       run with a visible window so `shot` commands save real pictures (a hidden window's are black);
@@ -71,7 +71,7 @@ def result_line(log: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--exe", required=True)
-    ap.add_argument("--game", required=True)
+    ap.add_argument("--game", default=str(REPO.parent / "work" / "game" / "CUSA24620"))
     ap.add_argument("--only", nargs="*", default=[])
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--out", default=str(REPO.parent / "work" / "routes"))

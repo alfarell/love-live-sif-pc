@@ -2,7 +2,9 @@
 .vscode/
 
 # derived binaries and extracted data stay local (INSTRUCTIONS.md rule 4)
-work/
+work/*
+# ...except the helper scripts, which have no device paths (repository/docs/SETUP.md)
+!work/scripts/
 # Python bytecode caches
 __pycache__/
 *.pyc
