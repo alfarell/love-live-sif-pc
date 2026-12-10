@@ -19,7 +19,9 @@
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
+#include "game/card/card.h"
 #include "game/costume/costume.h"
+#include "game/live/song.h"
 #include "game/member/member.h"
 #include "game/profile/profile.h"
 #include "game/text/messages.h"
@@ -133,6 +135,86 @@ void RewardPicture(Row& row, const MissionData& data, const std::string& lang, i
         }
         default: break;
     }
+}
+
+// The reward pop-up after a claim (FUN_00115F20 / FUN_00115FC0, M28 T4): 00_common's uil0061_Mispop00 "Achievement
+// Reward", opened with se005, with the reward's picture (the row's, RewardPicture) and its name, "x amount" under an
+// item or a booster; OK closes it and then she replies (FUN_00104790 step 1). shortcut: frames and name plates show no
+// name, and accolades and name plates no picture (the game fills ctg03_uip0004_Title00 / ctg03_uip0005_NamePlate00,
+// not traced); over the cap the game adds message 916, which the user's message.pac (816 messages) does not have.
+struct RewardPopup {
+    UiText text;  // must outlive `ui`
+    UiScreen ui;
+    bool open = false;
+    mission::Reply reply;  // said when it closes
+    static constexpr const char* kLayout = "uil0061_Mispop00";
+    static constexpr const char* kPanel = "uil0061_Mispop00/uip1013_ComPopType03";
+    // its key table (0x5ECD80): Enter is 0 (the code's se002 kept), Back se003
+    static constexpr menu_sound::Table kKeys{.enter = menu_sound::kDecide, .back = menu_sound::kBack};
+
+    void Open(Renderer& renderer, const Vfs& vfs, const std::string& lang, const Row& row, const std::string& name,
+              mission::Reply r) {
+        std::string error;
+        if (!ui.Layouts().size() && (!text.Load(vfs, lang, &error) ||
+                                     !ui.Load(renderer, vfs, "ui2/00_common", lang, &error, &text))) {
+            LogWarn("missions: reward pop-up: {}", error);
+            return;
+        }
+        for (const char* node : {"reward_iconAframe00", "reward_iconA00", "reward_iconB00", "reward_iconC00",
+                                 "reward_booster00"}) {
+            ui.HideNode(kPanel, node, true);
+        }
+        const bool booster = row.m->reward_type == 3;
+        const std::string node = booster ? "reward_booster00" : row.node ? row.node : "";
+        if (node == "reward_iconA00" || node == "reward_iconB00" || booster) {
+            const std::string material = booster ? "reward_booster00_M" : "M_" + node;
+            if (ui.SetMaterialTexture(kPanel, material, row.picture)) ui.HideNode(kPanel, node, false);
+            else LogWarn("missions: reward pop-up: no picture {}", row.picture);
+            if (row.item_frame && !booster) ui.HideNode(kPanel, "reward_iconAframe00", false);
+        }
+        ui.HideInstance(std::string(kLayout) + "/ctg03_uip0004_Title00", true);
+        ui.HideInstance(std::string(kLayout) + "/ctg03_uip0005_NamePlate00", true);
+        const int amount = std::max(1, row.m->reward_amount);
+        ui.SetInstanceText(kPanel, 0, row.m->reward_type == 2 || booster ? name + "\nx" + std::to_string(amount) : name);
+        ui.SetMaterialUv(std::string(kLayout) + "/uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK"
+        ui.Play("*", UiScreen::ClipName(1), false);
+        menu_sound::Overlay(&kKeys);
+        open = true, reply = r;
+        LogInfo("missions: reward pop-up: {} x{}", name, amount);
+    }
+    void Close() {
+        open = false;
+        menu_sound::Overlay(nullptr);
+        LogInfo("missions: reward pop-up: closed");
+    }
+};
+
+// The reward's name for the pop-up (FUN_00115FC0 by reward type)
+std::string RewardName(const Row& row, const MissionData& data, const Messages& messages,
+                       const std::vector<live::DressInfo>& dresses, int language) {
+    const mission::Mission& m = *row.m;
+    const mission::Context* c = data.context;
+    switch (m.reward_type) {
+        case 1:
+            if (const card::SkillCard* k = c && c->cards ? card::FindSkill(*c->cards, m.reward_id) : nullptr) {
+                return k->name[size_t(language)];
+            }
+            break;
+        case 2:
+            if (const costume::Item* i = c && c->costumes ? costume::FindItem(*c->costumes, m.reward_id) : nullptr) {
+                return i->name[size_t(language)];
+            }
+            break;
+        case 3: return messages.Get(552);  // "Wai-Wai! Booster", as the login bonus
+        case 4: return row.accolade ? row.accolade->name : "";
+        case 7:
+            for (const live::DressInfo& d : dresses) {
+                if (d.id == m.reward_id) return d.name;
+            }
+            break;
+        default: break;
+    }
+    return "";
 }
 
 // `seen`: missions without a NEW mark (M25 T3: the mission manager's seen set; the cursor marks them).
@@ -326,6 +408,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     redraw();
     SDL_SetWindowTitle(window, "SIF port - task list");
     MemberPopup popup;
+    RewardPopup reward;
     bool open = true;
     ScreenFade fade;
     uint64_t last = SDL_GetTicksNS();
@@ -335,6 +418,15 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false;
             if (e.type != SDL_EVENT_KEY_DOWN || fade.leaving) continue;
+            if (reward.open) {  // OK (Cross / Circle) closes it; then her reply (FUN_00104790 step 1)
+                const SDL_Scancode k = e.key.scancode;
+                if (!e.key.repeat && (k == SDL_SCANCODE_RETURN || k == SDL_SCANCODE_SPACE || k == SDL_SCANCODE_ESCAPE)) {
+                    reward.Close();
+                    nav.Play(reward.reply.motion);
+                    if (data.audio) Speak(vfs, voice, *data.audio, nav, member, reward.reply.voice);
+                }
+                continue;
+            }
             if (popup.IsOpen()) {  // R2's member box takes the keys while open
                 if (popup.Key(e.key.scancode) == MemberPopup::Result::Chosen && popup.Chosen() != member && data.save) {
                     member = popup.Chosen();
@@ -367,11 +459,19 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
                             // the list is sorted again and the cursor keeps its row (FUN_00104790 -> FUN_00104D70): a
                             // claimed mission goes down among the claimed ones
                             sort_tabs();
-                            menu_sound::Replace(menu_sound::kOpen);  // FUN_001041B0: 0x59DD on a claim
-                            // her reply (FUN_00104790); the game says it after the reward pop-up, which the port does
-                            // not show
-                            nav.Play(reply.motion);
-                            if (data.audio) Speak(vfs, voice, *data.audio, nav, member, reply.voice);
+                            menu_sound::Replace(menu_sound::kOpen);  // FUN_00115FC0: 0x59DD as the reward pop-up opens
+                            const Row* claimed = nullptr;
+                            for (const Row& r : tabs[size_t(tab)]) {
+                                if (r.m == &m) claimed = &r;
+                            }
+                            if (claimed) {
+                                reward.Open(renderer, vfs, lang, *claimed,
+                                            RewardName(*claimed, data, messages, dresses, language), reply);
+                            }
+                            if (!reward.open) {  // no pop-up: she replies at once
+                                nav.Play(reply.motion);
+                                if (data.audio) Speak(vfs, voice, *data.audio, nav, member, reply.voice);
+                            }
                         } else {
                             menu_sound::Replace(menu_sound::kError);  // not complete, or claimed already
                         }
@@ -409,6 +509,7 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         nav.Update(double(now - last) / 1e9);
         if (nav.Motion() == member::kStandMotion) nav.Play(521);
         if (popup.IsOpen()) popup.Update(double(now - last) / 1e9);
+        if (reward.open) reward.ui.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
         if (!renderer.BeginFrame()) {
@@ -419,9 +520,11 @@ bool RunMissions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         renderer.Use3D();
         nav.Draw(renderer, Navigator::CostumeCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
         popup.Draw(renderer);
+        if (reward.open) reward.ui.DrawLayout(renderer, RewardPopup::kLayout, 1.0f);  // centred already, unlike ComPop
         fade.Draw(renderer);
         renderer.EndFrame();
     }
+    reward.ui.Release(renderer);
     popup.Release(renderer);
     nav.Release(renderer);
     ui.Release(renderer);

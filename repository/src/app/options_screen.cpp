@@ -420,9 +420,11 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
             if (e.type != SDL_EVENT_KEY_DOWN || fade.leaving) continue;  // held arrows repeat
             if (confirm.IsOpen()) {
                 const int r = e.key.repeat ? Popup::kOpen : confirm.Key(e.key.scancode);
-                if (r == 1) {  // Yes: saved by the caller, which goes back to the title
-                    settings.game.language = kLanguageCodes[language_choice];
-                    LogInfo("options: language {} chosen", settings.game.language);
+                if (r == 1) {  // Yes: saved by the caller, which goes back to the title (754) or the menu (743)
+                    if (language_choice != language) {
+                        settings.game.language = kLanguageCodes[language_choice];
+                        LogInfo("options: language {} chosen", settings.game.language);
+                    }
                     fade.Leave(ui);
                 }
                 continue;  // No: back on the page (the game's state 2)
@@ -439,7 +441,13 @@ bool RunOptions(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const st
                 case SDL_SCANCODE_BACKSPACE:
                     if (e.key.repeat) break;
                     if (popup) open = false, closed = true;  // the pop-up closes at once: Prepare stays as it was
+                    // FUN_0011F960: Game Settings asks before leaving, 754 when the language changed, else 743 (M28 T4).
+                    // shortcut: the sound page's leaving (0x127310) is not traced and leaves at once
                     else if (language_choice != language) confirm.OpenMessage(Popup::kConfirm, message(754, "Save the settings and return to the title screen."), {Popup::kNo, Popup::kYes}, 1);
+                    else if (!sound) {
+                        confirm.OpenMessage(Popup::kConfirm, message(743, "Save settings and return to Main Menu?"), {Popup::kNo, Popup::kYes}, 1);
+                        LogInfo("options: 743 save and return?");
+                    }
                     else fade.Leave(ui);
                     break;
                 default: break;

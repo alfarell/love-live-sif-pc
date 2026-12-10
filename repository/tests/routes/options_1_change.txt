@@ -3,6 +3,7 @@
 # by options_2 and played by options_3 in the same data folder)
 # M28 T2: the per-screen key sounds: the top menu's wheel 23007, list 23009 and entry 23010; the sound page's volume
 # sample 23021 with its Left / Right otherwise silent; Game Settings' value change 23004
+# M28 T4: leaving Game Settings asks "Save settings and return to Main Menu?" (743); Yes (focused) leaves
 #! data options
 timeout 90s
 expect screen title 30s
@@ -63,6 +64,10 @@ key right
 wait 300ms
 shot options_game
 key esc
+expect log options: 743 save and return?
+wait 800ms
+shot options_save
+key enter
 expect log note speed A Bit Fast
 expect log brightness Medium Bright, button marks off
 expect log sound: cue 23004
