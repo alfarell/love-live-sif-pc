@@ -74,6 +74,9 @@ static void KeyTables() {
     Check(ms::DayNight(true, 6, 0) == ms::kDay && ms::DayNight(false, 18, 0) == 23098 &&
               ms::DayNight(false, 5, 1) == 23099,
           "day / night: 6:00 turns day (se100); 18:00 and 5:00 turn night by the member's class (se098 / se099)");
+    // M29 T2: the arrival cue after the member splash, by class (0x5F4220)
+    Check(ms::Arrival(0) == 23089 && ms::Arrival(1) == 23088 && ms::Arrival(5) == 23090 && ms::Arrival(20) == ms::kNone,
+          "arrival: class 1 se089, class 0 se088, class 2 se090");
 }
 
 int main() {

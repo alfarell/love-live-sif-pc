@@ -2,6 +2,8 @@
 # "What will you do next?" Return to Song Selection (M17 T4); back to the song select; the save records the play
 # M28 T3: the result's sounds: the score window 23030, ALL PERFECT 23032 (autoplay), the rank cue, leaving 23091,
 # and the rewards page's 23045
+# M29 T2: se084 as the score page is built; the Items Obtained reveal: her line 810 (0x32A), the card in (se039),
+# the gauge (se047, se048 at each level, her line 87-89), then the keys
 #! data career
 #! args --autoplay
 timeout 300s
@@ -33,6 +35,7 @@ expect log live end: ALL PERFECT, LIVE CLEAR
 expect log live result: Perfect
 expect log played 1 times
 wait 7s
+expect log sound: cue 23084
 expect log sound: cue 23030
 expect log sound: cue 23032
 expect nolog sound: cue 23031
@@ -40,11 +43,18 @@ shot career_result
 key enter
 expect log sound: cue 23091
 expect screen result_items 20s
-expect log sound: cue 23045
 expect log skill card: 
 expect log result: items obtained: 1 skill cards
 expect log friendship: member 1 +811 (0 -> 811), level 1 -> 4
-wait 1500ms
+wait 300ms
+shot career_items_reveal
+expect log voice 810: vo_
+expect log sound: cue 23039
+expect log sound: cue 23047
+expect log sound: cue 23048
+expect log voice 8
+expect log result: reveal done
+wait 300ms
 shot career_items
 key enter
 expect log what next: open

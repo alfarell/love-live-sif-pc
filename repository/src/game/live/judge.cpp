@@ -136,6 +136,7 @@ void Judge::Record(int note, bool release, Grade grade, double offset, double t)
     // Starting Combo Support ends at a combo break, one use per break (eboot 0xAF760(..., 0x11, 1))
     if (!keep && SkillActive(card::kStartingComboSupport, t)) Use(card::kStartingComboSupport, t);
     combo = keep ? combo + 1 : 0;
+    if (!keep) full_combo = false;
     if (combo > max_combo) max_combo = combo;
     // a hit skill note fires its slot's timed skill for its duration from the hit (eboot 0xAF350, 0xAEF80)
     if (!release && grade != Grade::Miss && n.skill >= 0) {

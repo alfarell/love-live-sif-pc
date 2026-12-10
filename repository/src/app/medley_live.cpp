@@ -10,6 +10,7 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/live_screen.h"
+#include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/result_screen.h"
 #include "app/route.h"
@@ -177,6 +178,8 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
     // the arrow to the second column: only with more than 10 songs (shortcut: from the layout, not traced)
     ui.HideInstance(kList + "/uip0054_MedListArrow00", n <= 10);
     ui.Play("*", UiScreen::ClipName(1), false);  // "in"
+    // se096 as the screen's in-animation ends (FUN_001588E0 state 1). shortcut: a fixed 0.5 s, the clip's end is not read
+    double end_cue = 0.5;
     SDL_SetWindowTitle(window, "SIF port - Live Show Medley: end the live show");
     LogInfo("medley end: '{}', {} songs", run.name, n);
     // OPTIONS (Enter) "Display Menu": "What will you do next?" with 570, 571 and 566 (shadPS4 e1); Cross (Space) "End"
@@ -206,6 +209,7 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
             fade.Leave(ui);
         }
         const uint64_t now = SDL_GetTicksNS();
+        if (end_cue > 0 && (end_cue -= double(now - last) / 1e9) <= 0) menu_sound::Play(menu_sound::kMedleyEnd);
         ui.Update(double(now - last) / 1e9);
         menu.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);

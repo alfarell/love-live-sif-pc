@@ -16,6 +16,7 @@ struct SDL_Window;
 
 namespace sif {
 
+class AudioOutput;
 class Renderer;
 class Vfs;
 
@@ -28,6 +29,7 @@ struct LiveResult {
     bool closed = false;    // the window was closed
     double clear_rate = 0;  // score / maximum score
     int rank = 0;           // 0 D, 1 C, 2 B, 3 A, 4 S, 5 SS, 6 SSS (the result atlas's order)
+    bool full_combo = false;  // no combo break (live::Judge::full_combo: a Good a skill keeps does not break it)
     std::string costume;    // the costume worn, "dNNN" ("" = the base model)
     int skip = 0;           // Live Show Medley: -1 L1 (previous song), +1 R1 (next song), 0 otherwise
     double played_ms = 0;   // a viewed live: how far the music played
@@ -59,6 +61,7 @@ struct ResultItems {
     const costume::Data* costumes = nullptr;
     const save::SaveData* save = nullptr;  // after the live's gains
     const friendship::Tables* friendship = nullptr;  // M14: the Friendship panel's levels
+    AudioOutput* audio = nullptr;                    // M29: her voice lines on the page (none without)
 };
 
 // View Live Show's "End the Live Show" (M12 P4d; shadPS4 work/m12/shad2/v12-v13): the song, stage and member card,

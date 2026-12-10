@@ -27,7 +27,7 @@ expect screen result 200s
 wait 1500ms
 key enter
 expect screen result_items 20s
-wait 1000ms
+expect log result: reveal done
 key enter
 expect log what next: open
 wait 1000ms
@@ -47,7 +47,8 @@ expect log played 2 times
 wait 1500ms
 key enter
 expect screen result_items 20s
-wait 1000ms
+# the first page's "reveal done" is already in the log: wait out this one's reveal (its keys wait until it is done)
+wait 9s
 key enter
 expect log what next: open
 wait 800ms

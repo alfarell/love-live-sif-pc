@@ -1,5 +1,6 @@
 #include "app/menu_sound.h"
 
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -38,10 +39,10 @@ const cri::Pcm* Load(int cue) {
     return &pcm;
 }
 
-int Start(int cue) {
+int Start(int cue, int repeats = 1) {
     if (!g_audio || !g_vfs || cue == kNone) return -1;
     LogInfo("sound: cue {}", cue);
-    return g_audio->PlaySound(*Load(cue));
+    return g_audio->PlaySound(*Load(cue), repeats);
 }
 
 }
@@ -90,15 +91,33 @@ void Key(SDL_Scancode key) {
     g_key_ns = SDL_GetTicksNS();
 }
 
-void Play(Cue cue) { Start(cue); }
+int Play(Cue cue) { return Start(cue); }
+
+int Loop(Cue cue, double seconds) {
+    if (!g_audio || !g_vfs || cue == kNone) return -1;
+    const cri::Pcm& pcm = *Load(cue);
+    const double length = pcm.rate ? double(pcm.Frames()) / pcm.rate : 0;
+    return Start(cue, length > 0 ? int(std::ceil(seconds / length)) + 1 : 1);
+}
+
+void Stop(int stream) {
+    if (g_audio && stream >= 0) g_audio->StopSound(stream);
+}
 
 Cue RankCue(int rank) {
     static constexpr Cue kRank[7] = {Cue(23038), Cue(23038), Cue(23038), Cue(23037), Cue(23036), Cue(23035), Cue(23034)};
     return rank >= 0 && rank < 7 ? kRank[rank] : kNone;
 }
 
+namespace {
+constexpr int kClass[20] = {1, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 2, 1, 1, 1};  // 0x5F41D0, by member index
+}
+
+Cue Arrival(int member_index) {
+    return member_index >= 0 && member_index < 20 ? Cue(kArrival + kClass[member_index]) : kNone;  // 0x5F4220
+}
+
 Cue DayNight(bool was_night, int hour, int member_index) {
-    static constexpr int kClass[20] = {1, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 2, 1, 1, 1};  // 0x5F41D0
     static constexpr Cue kNight[3] = {Cue(23099), Cue(23098), Cue(23099)};                         // 0x5F433C
     const bool night = hour < 6 || hour >= 18;
     if (night == was_night) return kNone;

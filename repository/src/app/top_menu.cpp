@@ -396,6 +396,9 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         }
     }
     MemberPopup popup;
+    // a member chosen with R2: her arrival cue plays as the loading splash ends (FUN_001B8FB0 states 5-6). Hypothesis:
+    // the game's path to that state is this member change; shortcut: the menu does not wait for the cue to end (state 7)
+    bool arriving = false;
     std::mt19937 random{std::random_device{}()};
     int chosen = -1;
     bool running = true;
@@ -419,6 +422,7 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
                     s.mode = member::Mode(m);
                     s.navigator[s.mode] = m;
                     show();  // the popup draws the loading splash over her for a moment (M18 U3)
+                    arriving = true;
                 }
                 continue;
             }
@@ -458,6 +462,10 @@ int RunTopMenu(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         ui.Update(double(now - last) / 1e9);
         nav.Update(double(now - last) / 1e9);
         if (popup.IsOpen()) popup.Update(double(now - last) / 1e9);
+        if (arriving && !popup.IsOpen()) {
+            menu_sound::Play(menu_sound::Arrival(member::Index(save::Current(s))));
+            arriving = false;
+        }
         if (login.open) login.ui.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;

@@ -35,7 +35,7 @@ expect log boosters: one used, 2 left
 expect log birthday: member 1 +20 points (20 of 1000)
 key enter
 expect screen result_items 20s
-wait 1500ms
+expect log result: reveal done
 shot boosters_items
 key enter
 expect log what next: open

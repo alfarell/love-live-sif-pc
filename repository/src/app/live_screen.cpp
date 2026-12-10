@@ -2100,8 +2100,8 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         }
         if (!opt.view && judge.Finished() && !end_ticks) {
             end_ticks = SDL_GetTicksNS();
-            const bool full_combo = judge.counts[2] + judge.counts[3] + judge.counts[4] == 0;  // as main.cpp's records
-            award = full_combo ? (judge.counts[1] == 0 ? 1 : 0) : -1;
+            const bool all_perfect = judge.counts[1] + judge.counts[2] + judge.counts[3] + judge.counts[4] == 0;
+            award = all_perfect ? 1 : judge.full_combo ? 0 : -1;
             const double music_left = audible_end_ms - audio.PlayheadMs(end_ticks);
             clear_at = std::max(award >= 0 ? kAwardToClear : 0.0, music_left);
             LogInfo("live end: {}LIVE CLEAR in {:.1f} s", award == 1 ? "ALL PERFECT, " : award == 0 ? "FULL COMBO, " : "",
@@ -2151,6 +2151,7 @@ int RunLive(SDL_Window* window, Renderer& renderer, AudioOutput& audio, const Vf
         *result = {opt.song, opt.variant, {}, judge.max_combo, judge.FinalScore(), opt.view ? view_ending : judge.Finished(),
                    closed, judge.ClearRate(true), judge.Rank(true)};
         result->skip = skip;
+        result->full_combo = judge.full_combo;
         result->played_ms = std::max(0.0, played_ms);
         std::copy(judge.counts.begin(), judge.counts.end(), result->counts.begin());
         result->costume = dressed.costume;

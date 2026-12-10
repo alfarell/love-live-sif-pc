@@ -119,6 +119,9 @@ public:
     bool SkillActive(int kind, double t) const;
     std::array<int, kGrades> counts{};
     int combo = 0, max_combo = 0;
+    // FULL COMBO (the live's flag bit 1, eboot 0xAA10A): cleared by a combo break, so a Good that Combo Support or Judge
+    // Support+ keeps does not clear it (FUN_000AF650 kinds 1 and 0x26). ALL PERFECT is counts alone (any non-Perfect)
+    bool full_combo = true;
     double score = 0;  // game points: judgements plus hold ticks (see judge.cpp)
     int icons = 0;       // icon notes pressed better than Miss. shortcut: a missed icon only leaves its letter unlit;
                          // whether it alone cancels the finale is unknown (G0 Q5)

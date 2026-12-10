@@ -86,5 +86,7 @@ bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigat
 // Voice line `number` of the member (talk::VoiceBase + number, e.g. 798 = vo_ps_001_098 for Honoka) with its mouth keys
 // and no motion: the game's FUN_00019280(nav, number) (Prepare, M26 T1). False when the cue is missing.
 bool Speak(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int number);
+// The same line on a screen with no 3D member (the result's Items Obtained, M29 T2): the voice alone.
+bool SpeakVoice(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, int member, int number);
 
 }

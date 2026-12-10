@@ -220,6 +220,12 @@ bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigat
 }
 
 bool Speak(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int number) {
+    if (!SpeakVoice(vfs, voice, audio, member, number)) return false;
+    nav.Mouth(talk::MouthKeys(vfs, member, talk::VoiceBase(member) + number));
+    return true;
+}
+
+bool SpeakVoice(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, int member, int number) {
     const int64_t voice_id = talk::VoiceBase(member) + number;
     const std::string cue(voice.CueNameById(voice_id));
     cri::Pcm pcm;
@@ -230,7 +236,6 @@ bool Speak(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navig
     }
     LogInfo("voice {}: {} ({})", number, cue, voice_id);
     audio.Play(std::move(pcm));
-    nav.Mouth(talk::MouthKeys(vfs, member, voice_id));
     return true;
 }
 

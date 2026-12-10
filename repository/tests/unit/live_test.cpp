@@ -180,6 +180,9 @@ static void Skills() {
     Check(grade(j, 2) == Grade::Perfect, "Judge Plus: Great -> Perfect");
     j = play({{0, 11002, 1, 5000, 82}}, true, 150);
     Check(grade(j, 2) == Grade::Good && j.combo == 0 && j.max_combo == 3, "Combo Support: a Good keeps the combo while active");
+    // M29 T2: FULL COMBO is cleared by a combo break only (the live's flag bit 1)
+    j = play({}, true, 150);
+    Check(!j.full_combo, "FULL COMBO: a Good with no skill breaks the combo and clears it");
     j = play({{0, 11009, 38, 5000, 82}}, true, 160);
     Check(grade(j, 2) == Grade::Good && j.max_combo == 3, "Judge Support +: wide windows, and a Good keeps the combo");
     // Starting Combo Support: wide windows from the start until the first combo break
@@ -239,6 +242,7 @@ static void Real(const char* root) {
         std::printf("offset %+5.0f ms: P %d  Gr %d  Go %d  B %d  M %d  max combo %d  score %.0f\n", off, j.counts[0],
                     j.counts[1], j.counts[2], j.counts[3], j.counts[4], j.max_combo, j.score);
         Check(j.Finished(), "autoplay finishes");
+        Check(j.full_combo == (j.counts[2] + j.counts[3] + j.counts[4] == 0), "FULL COMBO: set unless a Good, Bad or Miss broke the combo");
     }
     const Judge p = Autoplay(song.chart, w, 0, 0, song.rules);
     Check(p.counts[1] + p.counts[2] + p.counts[3] + p.counts[4] == 0, "song 0010 autoplay: all Perfect");

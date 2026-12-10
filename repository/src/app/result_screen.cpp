@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,9 +14,11 @@
 #include "app/fade.h"
 #include "app/input.h"
 #include "app/menu_sound.h"
+#include "app/navigator.h"
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
+#include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
@@ -61,17 +64,14 @@ std::string LevelText(const Messages& m, int level, int max_level) {
     return s;
 }
 
-// Items Obtained: one icon per skill card (uil0011_RewNomalList00), the materials split into key materials (two
-// slots) and standard ones (16) with "x amount" and the new total (uil0012_RewMaterialList00).
-// shortcut: profile cards and badges are never dropped by the port
-void FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m) {
-    // Friendship (M14 F4; shadPS4 work/m14/shad/items): "Friendship Points Obtained 197", "Lv. 1", the bar and
-    // "To Next Level 197/ 250" (the new total and the next level's total)
+// Friendship (M14 F4; shadPS4 work/m14/shad/items): "Friendship Points Obtained 197", "Lv. 1", the bar and
+// "To Next Level 197/ 250" at `total` points (the gauge runs from the old total to the new one)
+void ShowFriendship(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m, int total) {
     const std::string level = kReward + "/uip0010_PlayerLevel00";
     const bool bond = items.friendship && r.friendship.member;
     ui.HideInstance(level, !bond);
     if (bond) {
-        const int total = r.friendship.before + r.friendship.gained, lv = friendship::LevelOf(*items.friendship, total);
+        const int lv = friendship::LevelOf(*items.friendship, total);
         const int from = friendship::PointsFor(*items.friendship, lv), to = friendship::PointsFor(*items.friendship, lv + 1);
         ui.SetInstanceNumber(level, 0, std::to_string(lv));
         ui.HideNode(level, "lv_text01", true);  // shortcut: a second "Lv." picture; the game shows one (its use is not traced)
@@ -85,6 +85,19 @@ void FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, co
         const float fill = to > from ? std::clamp(float(total - from) / float(to - from), 0.0f, 1.0f) : 1.0f;
         ui.SetMaterialClip(level, "level_meter00_M", 0.155f + 0.69f * fill);
     }
+}
+
+// The parts the reveal shows one by one, in their order on the page
+struct RevealParts {
+    std::vector<std::string> icons, standard, keys;
+};
+
+// Items Obtained: one icon per skill card (uil0011_RewNomalList00), the materials split into key materials (two
+// slots) and standard ones (16) with "x amount" and the new total (uil0012_RewMaterialList00).
+// shortcut: profile cards and badges are never dropped by the port
+RevealParts FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m) {
+    RevealParts parts;
+    ShowFriendship(ui, r, items, m, r.friendship.before + r.friendship.gained);
     const std::string list = kReward + "/uil0011_RewNomalList00";
     ui.HideInstance(list + "/common_uip0007_ArrowRight00", true);
     ui.HideInstance(list + "/common_uip0006_ArrowLeft00", true);
@@ -92,6 +105,7 @@ void FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, co
     for (int k = 0; k < kIcons; ++k) {
         ui.HideInstance(IconPath(k), k >= int(r.skills.size()));
         ui.HideNode(IconPath(k), "icon_frame00_eff", true);
+        if (k < int(r.skills.size())) parts.icons.push_back(IconPath(k));
     }
     const std::string mats = kReward + "/uil0012_RewMaterialList00";
     ui.SetInstanceText(mats + "/uip0012_RewMaterialWin00", 0, m.Get(548));  // [Key Materials]
@@ -106,10 +120,108 @@ void FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, co
         if (i) ui.SetMaterialTexture(row, "icon_materiai00_M", costume::IconPath(*i));
         ui.SetInstanceNumber(row, 0, "x" + std::to_string(amount));  // "x1 (17)": the gain and the new total
         if (items.save) ui.SetInstanceNumber(row, 1, "(" + std::to_string(costume::ItemCount(*items.save, item)) + ")");
+        (key ? parts.keys : parts.standard).push_back(row);
     }
     for (int k = keys; k < kKeySlots; ++k) ui.HideInstance(mats + Two("/common_uip0018_MaterialChange00_%02d", k), true);
     for (int k = standard; k < kStandardSlots; ++k) ui.HideInstance(mats + Two("/common_uip0019_MaterialChange01_%02d", k), true);
+    return parts;
 }
+
+// The sound a skill card plays as it comes in (FUN_00166190: the item row's old and new levels)
+menu_sound::Cue ItemCue(const LiveResult::Skill& s, const card::SkillCard* c) {
+    if (s.level_before == 0 || s.level_before == s.level) return menu_sound::kItemNew;
+    return c && s.level >= c->max_level ? menu_sound::kItemMax : menu_sound::kItemLevel;
+}
+
+// The Items Obtained page's reveal (FUN_0015A3A0 and its panels; analysis/202612101223-m29-rewards-medley-and-faces/
+// 202612101257-analysis.md A1): her line 0x32A as the page is in; the skill cards one by one (ItemCue); the standard
+// materials one by one under the looping se045; the key materials with se044 each; her line 0x32C (0x32B without key
+// materials); then the Friendship gauge runs from the old total to the new one in 100 frames (0x5F066C) under the
+// looping se047, se048 at each level and her line 87-89 at the first. Keys wait until it is done (the page's state 3).
+// shortcut: each item waits a fixed time (kItem ...), not its part's own in-animation, which is not timed
+struct Reveal {
+    static constexpr double kPageIn = 0.5, kItem = 0.4, kStandardItem = 0.15, kKeyItem = 0.5, kGaugeFrames = 100;
+    enum Step { kIn, kItems, kStandard, kKeys, kGauge, kDone };
+    UiScreen* ui = nullptr;
+    const LiveResult* r = nullptr;
+    const ResultItems* items = nullptr;
+    const Messages* m = nullptr;
+    std::function<void(int)> say;  // her voice line by number
+    RevealParts parts;
+    Step step = kDone;
+    size_t next = 0;
+    double wait = 0, frames = 0;
+    int loop = -1, level = 0;
+    bool spoke = false;
+
+    bool Done() const { return step == kDone; }
+    void Start(RevealParts p) {
+        parts = std::move(p);
+        for (const auto* list : {&parts.icons, &parts.standard, &parts.keys}) {
+            for (const std::string& part : *list) ui->HideInstance(part, true);
+        }
+        ShowFriendship(*ui, *r, *items, *m, r->friendship.before);  // the gauge starts at the old total
+        step = kIn, wait = kPageIn, next = 0;
+    }
+    ~Reveal() { menu_sound::Stop(loop); }
+    void Update(double dt) {
+        if (step == kDone) return;
+        if (step == kGauge) return Gauge(dt);
+        if ((wait -= dt) > 0) return;
+        if (step == kIn) {
+            say(0x32A);
+            step = kItems;
+        }
+        if (step == kItems) {
+            if (next < parts.icons.size()) {
+                const LiveResult::Skill& s = r->skills[next];
+                ui->HideInstance(parts.icons[next++], false);
+                menu_sound::Play(ItemCue(s, items->cards ? card::FindSkill(*items->cards, s.card) : nullptr));
+                wait = kItem;
+                return;
+            }
+            step = kStandard, next = 0;
+            if (!parts.standard.empty()) menu_sound::Stop(loop), loop = menu_sound::Loop(menu_sound::kRewards, kStandardItem * double(parts.standard.size()) + 1);
+        }
+        if (step == kStandard) {
+            if (next < parts.standard.size()) {
+                ui->HideInstance(parts.standard[next++], false);
+                wait = kStandardItem;
+                return;
+            }
+            menu_sound::Stop(loop), loop = -1;
+            step = kKeys, next = 0;
+        }
+        if (next < parts.keys.size()) {
+            ui->HideInstance(parts.keys[next++], false);
+            menu_sound::Play(menu_sound::kKeyMaterial);
+            wait = kKeyItem;
+            return;
+        }
+        say(parts.keys.empty() ? 0x32B : 0x32C);
+        if (!items->friendship || !r->friendship.member) return Finish();
+        step = kGauge, frames = 0;
+        level = friendship::LevelOf(*items->friendship, r->friendship.before);
+        ShowFriendship(*ui, *r, *items, *m, r->friendship.before);
+        loop = menu_sound::Loop(menu_sound::kGauge, kGaugeFrames / 60 + 1);
+    }
+    void Gauge(double dt) {
+        frames = std::min(kGaugeFrames, frames + dt * 60);
+        const int total = r->friendship.before + int(double(r->friendship.gained) * frames / kGaugeFrames);
+        if (const int lv = friendship::LevelOf(*items->friendship, total); lv > level) {
+            level = lv;
+            menu_sound::Play(menu_sound::kLevelUp);
+            if (!spoke) say(87 + int(SDL_rand(3))), spoke = true;  // 0x57 + rand x 3 (0x5F0664, 0x5F0668)
+        }
+        ShowFriendship(*ui, *r, *items, *m, total);
+        if (frames >= kGaugeFrames) Finish();
+    }
+    void Finish() {
+        menu_sound::Stop(loop), loop = -1;
+        step = kDone;
+        LogInfo("result: reveal done");
+    }
+};
 
 // The focused skill card: its picture (uil0013_RewPreview00), "Skill Card", and member, skill and level (message
 // 560; a duplicate shows "old → new", message 554).
@@ -344,8 +456,8 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     for (const char* material : {"score_rate_M", "score_rate_eff_M"}) {
         ui.SetMaterialUv(rank, material, 0.25f * float(r.rank % 4), 0.5f * float(r.rank / 4));
     }
-    // the FULL COMBO banner: only when nothing broke the combo (Good, Bad and Miss do)
-    if (r.counts[2] + r.counts[3] + r.counts[4] > 0) ui.HideInstance(std::string(kLayout) + "/uip0004_ComboResult00", true);
+    // the FULL COMBO banner: only when nothing broke the combo (Good, Bad and Miss do, unless a skill kept it)
+    if (!r.full_combo) ui.HideInstance(std::string(kLayout) + "/uip0004_ComboResult00", true);
     // "NEW" by the score, max combo and clear rate rows (Hypothesis: New_00..02 follow the rows top to bottom)
     const bool is_new[3] = {news.score, news.combo, news.rate};
     for (int k = 0; k < 3; ++k) {
@@ -396,6 +508,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     for (int box = 1; box < 5; ++box) ui.SetInstanceText(song_data, box, "");
     ui.HideNode(song_data, "old_rate00", true);
     ui.Play("*", UiScreen::ClipName(1), false);  // "in"
+    menu_sound::Play(menu_sound::kResultOpen);    // FUN_0015CDE0's end, as the score page is built
     SDL_SetWindowTitle(window, "SIF port - result");
     LogInfo("result: song {:04d}/{:02d}, score {:.0f}, max combo {}, clear rate {}, rank {}", r.song, r.variant, r.score,
             r.max_combo, rate, r.rank);
@@ -405,32 +518,48 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     if (next) box.popup.Load(renderer, vfs, lang);
     bool rewards = false;  // the Items Obtained page is showing
     int focus = 0;
+    cri::CueSheet voice;
+    const bool speaks = items && items->audio && r.friendship.member && cri::LoadCueSheet(vfs, "voice", voice, &error);
+    Reveal reveal;
+    reveal.ui = &ui, reveal.r = &r, reveal.items = items, reveal.m = &messages;
+    reveal.say = [&](int number) {
+        if (speaks) SpeakVoice(vfs, voice, *items->audio, r.friendship.member, number);
+    };
+    // the keys are silent while the reveal runs (the page's states 0-2 ask for none)
+    static constexpr menu_sound::Table kSilent{};
+    menu_sound::Scope keys(menu_sound::kDefault);
     const auto turn_page = [&] {
         rewards = true;
         route::SetScreen("result_items");
         ui.HideInstance(kLayout, true);
         ui.SetMaterialUv(std::string(kRoot) + "/uip0001_ResuitTitle00", "title_page00_M", 0.5f, 0);  // "Items Obtained"
-        FillRewards(ui, r, *items, messages);
+        reveal.Start(FillRewards(ui, r, *items, messages));
+        keys.Use(kSilent);
         ShowCard(ui, r, *items, messages, language, lang, focus);
         ui.Play("*", UiScreen::ClipName(1), false);
-        // 0x1655E0: se045 when the page has rewards. shortcut: the game reveals them one by one (se044 each, with her
-        // voice), then counts the items (se039) and fills the level gauge (se047, se048); the port shows the page at once
-        if (!r.skills.empty() || !r.materials.empty()) menu_sound::Play(menu_sound::kRewards);
         std::string cards;
         for (const LiveResult::Skill& s : r.skills) cards += " " + std::to_string(s.card);
         LogInfo("result: items obtained: {} skill cards{}, {} materials", r.skills.size(), cards, r.materials.size());
     };
     // the score page's sounds on the game's schedule (FUN_0015E4D0: steps at 0x5F0340's frames, 60 per second): the
     // score window se030 (190), a NEW mark se033 (260), FULL COMBO se031 or ALL PERFECT se032 (290; the live's flags:
-    // a non-Perfect clears ALL PERFECT, a Good, Bad or Miss FULL COMBO), the rank (390). shortcut: the port's FULL
-    // COMBO ignores the skills that keep the combo (0xAF650 kinds 1 and 0x26)
+    // a non-Perfect clears ALL PERFECT, a combo break FULL COMBO), the rank (390), a Friendship badge se079 (490).
+    // Hypothesis: the step-5 badge (FUN_0000F3D0's rows crossing their mark) is the member's emblem rank going up;
+    // shortcut: its pop-up with the 3D medal (FUN_001608A0) is not shown, only its sound plays
     const bool any_new = news.score || news.combo || news.rate;
-    const bool full_combo = r.counts[2] + r.counts[3] + r.counts[4] == 0, all_perfect = full_combo && r.counts[1] == 0;
-    const std::array<std::pair<int, menu_sound::Cue>, 4> steps = {{
+    const bool all_perfect = r.counts[1] + r.counts[2] + r.counts[3] + r.counts[4] == 0;
+    bool badge = false;
+    if (items && items->friendship && r.friendship.member) {
+        const friendship::Tables& t = *items->friendship;
+        badge = friendship::EmblemRank(t, friendship::LevelOf(t, r.friendship.before + r.friendship.gained)) >
+                friendship::EmblemRank(t, friendship::LevelOf(t, r.friendship.before));
+    }
+    const std::array<std::pair<int, menu_sound::Cue>, 5> steps = {{
         {190, menu_sound::kResultIn},
         {260, any_new ? menu_sound::kNewRecord : menu_sound::kNone},
-        {290, all_perfect ? menu_sound::kAllPerfect : full_combo ? menu_sound::kFullCombo : menu_sound::kNone},
+        {290, all_perfect ? menu_sound::kAllPerfect : r.full_combo ? menu_sound::kFullCombo : menu_sound::kNone},
         {390, menu_sound::RankCue(r.rank)},
+        {490, badge ? menu_sound::kBadge : menu_sound::kNone},
     }};
     size_t step = 0;
     bool open = true;
@@ -445,7 +574,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         while (PollEvent(e)) {
             if (e.type == SDL_EVENT_QUIT) open = false;
             if (!((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)) continue;
-            if (fade.leaving) continue;
+            if (fade.leaving || (rewards && !reveal.Done())) continue;
             if (box.popup.IsOpen()) {
                 if (e.type == SDL_EVENT_KEY_DOWN) {
                     if (const int c = box.Key(e.key.scancode)) *next = c, fade.Leave(ui);
@@ -472,6 +601,10 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         ui.Update(double(now - last) / 1e9);
         box.popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
+        if (!reveal.Done()) {
+            reveal.Update(double(now - last) / 1e9);
+            if (reveal.Done()) keys.Use(menu_sound::kDefault);
+        }
         last = now;
         if (!renderer.BeginFrame()) {
             SDL_Delay(5);

@@ -817,7 +817,7 @@ int main(int argc, char** argv) {
                 sif::save::NewBests news;
                 if (code == 0 && !result.closed && result.finished) {
                     loading.Show(renderer);
-                    const bool full_combo = result.counts[2] + result.counts[3] + result.counts[4] == 0;
+                    const bool full_combo = result.full_combo;
                     const sif::save::SaveData before = save;
                     const int costume = result.costume.size() == 4 && result.costume[0] == 'd'
                                             ? std::atoi(result.costume.c_str() + 1) : -1;
@@ -923,7 +923,7 @@ int main(int argc, char** argv) {
                     LogNewMissions(missions, accolades, songs, dresses, language, before, save, &mission_context);
                 }
                 const sif::ResultItems result_items{has_cards ? &card_data : nullptr, has_costumes ? &costume_data : nullptr, &save,
-                                                    has_friendship ? &friendship_data : nullptr};
+                                                    has_friendship ? &friendship_data : nullptr, &audio};
                 open = code == 0 && !result.closed &&
                        (!result.finished || view_mode ||
                         sif::RunResult(window, renderer, vfs, options.live_options.lang, result, options.frames, news,

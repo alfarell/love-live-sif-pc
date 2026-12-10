@@ -54,7 +54,7 @@ void AudioOutput::Close() {
     stream_ = nullptr;
 }
 
-int AudioOutput::PlaySound(const cri::Pcm& pcm) {
+int AudioOutput::PlaySound(const cri::Pcm& pcm, int repeats) {
     if (pcm.samples.empty() || pcm.channels <= 0 || pcm.rate <= 0) return -1;
     // a free stream, else the next in turn (the oldest sound is cut)
     size_t slot = next_sound_;
@@ -71,7 +71,7 @@ int AudioOutput::PlaySound(const cri::Pcm& pcm) {
     const SDL_AudioSpec src{SDL_AUDIO_S16, pcm.channels, pcm.rate};
     SDL_ClearAudioStream(s);
     SDL_SetAudioStreamFormat(s, &src, nullptr);
-    SDL_PutAudioStreamData(s, pcm.samples.data(), int(pcm.samples.size() * sizeof(int16_t)));
+    for (int k = 0; k < std::max(1, repeats); ++k) SDL_PutAudioStreamData(s, pcm.samples.data(), int(pcm.samples.size() * sizeof(int16_t)));
     SDL_FlushAudioStream(s);  // the whole sound is queued: let the resampler hand out its tail
     return int(slot);
 }

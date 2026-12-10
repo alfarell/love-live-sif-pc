@@ -79,6 +79,7 @@ expect screen medley_end 200s
 expect log medley end: finished
 expect log missions: medley
 expect log medley end: row 02.Kimetayo Hand in Hand /
+expect log sound: cue 23096
 wait 1500ms
 shot medley_end
 key enter

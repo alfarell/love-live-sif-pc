@@ -29,6 +29,7 @@ key space
 expect log member popup: chose member 4
 expect log member popup: loading splash, member 4
 expect log navigator: member 4 in
+expect log sound: cue 23089
 wait 100ms
 shot member_splash
 wait 2400ms

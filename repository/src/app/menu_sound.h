@@ -37,7 +37,17 @@ enum Cue {
     kFullCombo = 23031,    // the result's FULL COMBO mark (0x161440, the live's flag bit 1)
     kAllPerfect = 23032,   // the result's ALL PERFECT mark (bit 0)
     kNewRecord = 23033,    // a result NEW mark (0x163850)
-    kRewards = 23045,      // the result's rewards page shows rewards (0x1655E0)
+    kItemNew = 23039,      // Items Obtained: an item comes in (a new or unchanged skill card, a badge, a booster)
+    kKeyMaterial = 23044,  // Items Obtained: a key material comes in (0x165460)
+    kRewards = 23045,      // Items Obtained: loops while the standard materials come in (0x1655E0)
+    kItemMax = 23046,      // Items Obtained: a skill card reaches its max level
+    kGauge = 23047,        // Items Obtained: loops while the Friendship gauge fills (0x162870)
+    kLevelUp = 23048,      // Items Obtained: the gauge passes a Friendship level (0x162480)
+    kBadge = 23079,        // the score page's step 5: a Friendship emblem rank reached (0x160900)
+    kResultOpen = 23084,   // the result's score page is built (0x15CDE0)
+    kArrival = 23088,      // the top menu: the member arrives after her splash, + her class (0x5F4220: 23088-23090)
+    kItemLevel = 23095,    // Items Obtained: a skill card levels up
+    kMedleyEnd = 23096,    // the medley end screen is in (FUN_001588E0)
     kResultNext = 23091,   // Enter leaves the result's score page (FUN_0015E2E0)
     kDay = 23100,          // the top menu: the room turns day (FUN_001B94C0 state 0)
     kVolume = 23021,       // Options: the volume sample as it changes (0x127310's code; its Left / Right are silent)
@@ -82,11 +92,18 @@ Cue RankCue(int rank);
 // +0x130 is the local hour); against the save's "it was night" flag (S+0x575): turning night plays the member's cue
 // (0x5F433C[0x5F41D0[member index]]: se099 or se098), turning day se100; kNone when nothing changed
 Cue DayNight(bool was_night, int hour, int member_index);
+// The top menu's cue as the member arrives after her loading splash (FUN_001B8FB0 state 6): se088 / se089 / se090 by
+// her class (0x5F4220[0x5F41D0[member index]]); kNone for an unknown index
+Cue Arrival(int member_index);
 
 void Init(const Vfs* vfs, AudioOutput* audio);  // without it every call is a no-op (unit tests, no audio)
 Cue CueOf(SDL_Scancode key);  // the sound the current table gives a key (kNone: silent)
 void Key(SDL_Scancode key);  // plays CueOf(key) (PollEvent calls it)
-void Play(Cue cue);          // a screen's own sound, beside the key's
+int Play(Cue cue);           // a screen's own sound, beside the key's; its stream (for Stop), or -1
+// A looping cue (sys.acb Length -1: se045, se047) for at least `seconds`, cut by Stop. shortcut: the sound is queued
+// whole, back to back, not looped at the wave's own loop points
+int Loop(Cue cue, double seconds);
+void Stop(int stream);       // cuts a Play / Loop stream (-1: nothing)
 void Replace(Cue cue);       // cuts the sound of the key just pressed, then plays `cue` (kNone: silence)
 void Mute(bool mute);        // no key sounds (the calibration, whose taps must stay silent)
 
