@@ -1,0 +1,33 @@
+# M31 T4: the Tips loading screen (00_common uip0075_LoadingTips00) before the song select and Create/Change Costumes,
+# a tip drawn from tips_data.bin row 0, held 30 frames (shadPS4 M29 s10_costume, s15_play); leaving the costume screen
+# saves, and the autosave icon (uip0073_AutoSaveIcon00) shows over the top menu for 60 frames
+#! visible
+#! seed try_on
+timeout 90s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect log loading screen: tip
+wait 150ms
+shot tips_song
+expect screen select 20s
+wait 1000ms
+key esc
+expect screen menu 20s
+wait 1500ms
+key right
+wait 800ms
+key enter
+expect log loading screen: tip
+wait 150ms
+shot tips_costume
+expect screen costumes 20s
+wait 1500ms
+key esc
+expect screen menu 20s
+wait 200ms
+shot autosave_icon
+wait 2s
+shot autosave_gone
+expect nolog error

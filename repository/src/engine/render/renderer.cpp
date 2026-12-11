@@ -345,6 +345,12 @@ void Renderer::Use3D() {
     BeginPass(true, false);
 }
 
+void Renderer::SetClip(int x, int y, int w, int h) {
+    if (!pass_) return;
+    const SDL_Rect rect{x, y, w, h};
+    SDL_SetGPUScissor(pass_, &rect);
+}
+
 void Renderer::Use2D() {
     if (!pass_ || !pass_3d_) return;
     SDL_EndGPURenderPass(pass_);

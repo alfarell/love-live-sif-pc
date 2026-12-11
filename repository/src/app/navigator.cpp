@@ -142,8 +142,15 @@ void Navigator::Update(double seconds) {
         for (const talk::FaceKey& k : playing_->faces) {
             if (float(k.frame) <= frame_) preset = k.preset;
         }
-        if (preset != preset_) LogInfo("navigator: face preset {}", preset);
+        if (preset != preset_) {
+            LogInfo("navigator: face preset {}", preset);
+            from_preset_ = preset_, preset_blend_ = 0;
+        }
         preset_ = preset;
+        // the keys' payload (preset, 100, 4, 1.0): hypothesis, as the live's tag 0x0A, 4 is the fade in frames (M31 T1 C3;
+        // the menu's handler is not found)
+        constexpr float kFadeFrames = 4;
+        preset_blend_ = std::min(1.0f, preset_blend_ + float(seconds * 60.0) / kFadeFrames);
     }
     const bool standing = playing_->number == member::kStandMotion;
     // shortcut: clips switch at once; the game blends over s_common_param field 2 (60 frames)
@@ -184,12 +191,13 @@ void Navigator::Draw(Renderer& renderer, const Mat4& view_proj) {
     std::vector<bmar::Layer> layers;
     if (playing_) layers.push_back({&playing_->motion, frame_});
     if (default_) layers.push_back({&default_->motion, default_->motion.frames});
-    if (preset_ > 0) {  // the preset's facial clips at their last frame and preset weights
-        const auto it = Presets(*vfs_).find(preset_);
-        if (it != Presets(*vfs_).end()) {
-            for (const live::FaceClip& f : it->second) {
-                if (const Clip* clip = Facial(f.clip)) layers.push_back({&clip->motion, clip->motion.frames, f.weight});
-            }
+    // the presets' facial clips at their last frame and preset weights, the old one fading out as the new one fades in
+    for (const auto& [preset, share] : {std::pair{from_preset_, 1 - preset_blend_}, std::pair{preset_, preset_blend_}}) {
+        if (preset <= 0 || share <= 0) continue;
+        const auto it = Presets(*vfs_).find(preset);
+        if (it == Presets(*vfs_).end()) continue;
+        for (const live::FaceClip& f : it->second) {
+            if (const Clip* clip = Facial(f.clip)) layers.push_back({&clip->motion, clip->motion.frames, f.weight * share});
         }
     }
     if (face_) layers.push_back({&face_->motion, face_->motion.frames});

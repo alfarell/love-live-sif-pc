@@ -178,6 +178,8 @@ struct NewBests {
 bool Load(const std::filesystem::path& path, SaveData& out, std::string* error = nullptr);
 // Writes path + ".tmp" and then replaces `path`, so a failed write leaves the old save intact.
 bool Write(const std::filesystem::path& path, const SaveData& data, std::string* error = nullptr);
+// How many Writes have succeeded so far (the autosave icon shows after each, M31 T4)
+int WriteCount();
 // Counts the play and keeps each best that improved; the result says which improved (for the "NEW" marks).
 NewBests Record(SaveData& data, const Play& play);
 

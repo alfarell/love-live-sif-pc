@@ -79,6 +79,9 @@ public:
     // Back to a 3D pass after 2D draws, keeping the picture so far (fresh depth): a 3D model over a 2D background,
     // e.g. the top menu's navigator in front of her room.
     void Use3D();
+    // Draws only inside this window rectangle (pixels) until the current pass ends (the next Use3D / 2D draw), e.g. a 3D
+    // member kept inside her panel as the game's render target keeps her
+    void SetClip(int x, int y, int w, int h);
     // 2D overlay: a mesh in canvas space, alpha-blended (straight alpha), no depth; `to_clip` maps it to clip space.
     void DrawUiMesh(const GpuMesh& mesh, const Texture* texture, const Mat4& to_clip, float alpha);
     // `tint`: RGBA multiplier (0..1), e.g. a UI clip's material colour; `uv_offset` shifts the texture (label atlases);

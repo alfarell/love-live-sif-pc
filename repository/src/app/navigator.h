@@ -76,6 +76,8 @@ private:
     const Clip* default_ = nullptr;  // facial 0: the closed neutral mouth, held under everything (M18 U5)
     const Clip* blink_ = nullptr;    // facial 100 while a blink plays
     int preset_ = 0;                 // the playing motion's face preset now (s_facial_preset_datas; 0 none)
+    int from_preset_ = 0;            // the one it blends from (M31 T4)
+    float preset_blend_ = 1;         // 0..1 of the blend into preset_
     float frame_ = 0;
     float blink_frame_ = 0;
     float blink_wait_ = 0;  // frames to the next blink

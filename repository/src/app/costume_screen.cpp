@@ -168,12 +168,19 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     ui.HideNode(chara, "model_character00", true);
     // the curtain (uip0018_CosCurtain00): it closes over her while a newly focused costume loads, then opens (shadPS4 M29
     // T1 s11_cos_right; the user's M29 check: it must move, not blink). Its clip a001 "in" closes it, a002 "out" opens it
-    // (ui_animation ids). Hidden in the layout and drawn over her while `curtain` runs. shortcut: the port loads the
-    // model at once, so the curtain closes, waits closed for kHoldS and opens on fixed times; the clips' own lengths are
-    // not read
+    // (ui_animation ids). Hidden in the layout and drawn over her while `curtain` runs; the close and the open take
+    // their clips' lengths (M31 T4, UiScreen::ClipFrames; 0.25 s / 0.35 s before, if a clip is missing). shortcut: the
+    // port loads the model at once, so the curtain waits closed for kHoldS, not for the load
     const std::string curtain_part = create + "/uip0018_CosCurtain00";
     ui.HideInstance(curtain_part, true);
-    constexpr double kCloseS = 0.25, kHoldS = 0.05, kOpenS = 0.35, kCurtainS = kCloseS + kHoldS + kOpenS;
+    const auto clip_s = [&](int clip, double fallback) {
+        const double frames = ui.ClipFrames("uip0018_CosCurtain00", UiScreen::ClipName(clip));
+        return frames > 0 ? frames / 60.0 : fallback;
+    };
+    const double kCloseS = clip_s(1, 0.25), kOpenS = clip_s(2, 0.35);
+    constexpr double kHoldS = 0.05;
+    const double kCurtainS = kCloseS + kHoldS + kOpenS;
+    LogInfo("costumes: curtain closes in {:.2f} s, opens in {:.2f} s", kCloseS, kOpenS);
     double curtain = 0;   // time left in the whole close-hold-open run
     bool opening = false;
     // the costume to load once the curtain is closed (she keeps the old one while it closes)
@@ -464,6 +471,12 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         ui.DrawLayout(renderer, root, 1.0f);
         if (!popped) {  // shortcut: she is hidden while the craft question is up, instead of drawn under it
             renderer.Use3D();
+            {  // her panel: the canvas's left 545 x 1000 (the curtain's width and hem, shadPS4 M29 s11_cos_right), as the
+               // game's render target keeps her; without it her shoes show below the hem over the ticker (M31 T4)
+                const float s = std::min(float(renderer.Width()) / 1920.0f, float(renderer.Height()) / 1080.0f);
+                const float ox = (float(renderer.Width()) - 1920.0f * s) / 2, oy = (float(renderer.Height()) - 1080.0f * s) / 2;
+                renderer.SetClip(int(ox), int(oy), int(545 * s), int(1000 * s));
+            }
             nav.Draw(renderer, Navigator::CostumeCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
             if (plate) {
                 ui.HideNode(chara, "fitting_mark00", false);

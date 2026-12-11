@@ -120,6 +120,7 @@ add_library(sif_game STATIC
   src/game/profile/profile.cpp
   src/game/save/save.cpp
   src/game/talk/talk.cpp
+  src/game/tips/tips.cpp
   src/game/text/messages.cpp)
 target_link_libraries(sif_game PUBLIC sif_engine)
 if(MSVC)

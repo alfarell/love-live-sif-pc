@@ -6,6 +6,7 @@
 #include "engine/fs/vfs.h"
 #include "engine/platform/os.h"
 #include "game/talk/talk.h"
+#include "game/tips/tips.h"
 
 using namespace sif;
 
@@ -67,6 +68,24 @@ int main(int argc, char** argv) {
               pcm.Frames() > 0,
           "vo_ac_001_505 decodes from voice.awb: " + error);
     std::printf("vo_ac_001_505: %.2f s\n", pcm.rate ? double(pcm.Frames()) / pcm.rate : 0.0);
+    // M31 T4: the loading screen's tips (tips_data.bin): kinds 1-3 show none, row 0 draws a weighted tip
+    tips::Table table;
+    Check(tips::Load(vfs, table, &error) && table.rows.size() == 32, "tips: 32 rows in tips_data.bin");
+    tips::Recency recency;
+    profile::XorShift128 random;
+    Check(tips::Pick(table, 1, recency, random) == -1 && tips::Pick(table, 3, recency, random) == -1, "tips: kinds 1 and 3 show none");
+    std::string picks;
+    bool weighted = true;
+    for (int i = 0; i < 8; ++i) {
+        const int t = tips::Pick(table, 0, recency, random);
+        weighted = weighted && t >= 3 && t <= 23 && table.rows[0][size_t(t)] > 0;
+        picks += " " + std::to_string(t);
+    }
+    std::printf("tips: row 0 picks%s\n", picks.c_str());
+    Check(weighted, "tips: row 0 draws only tips it weights");
+    Check(tips::Pack(16, 0, "en") == "ui/transition_tips/013_00_en.pac" && tips::Picture(16, 1) == "com_tips_pic_aq13_T" &&
+              tips::Message(16) == 505,
+          "tips: tip 16 is pack 013 and message 505 (shadPS4 \"TIPS 14\")");
     std::printf("%s\n", failures ? "talk_test FAILED" : "talk_test ok");
     return failures ? 1 : 0;
 }

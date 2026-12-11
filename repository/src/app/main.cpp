@@ -468,6 +468,8 @@ int main(int argc, char** argv) {
             sif::LogInfo("save: player '{}', member {}", save.player, sif::save::Current(save));
             sif::LoadingScreen loading;
             loading.Load(renderer, vfs, lang);
+            sif::autosave::screen = loading.loaded ? &loading.ui : nullptr;  // M31 T4: the icon after each save
+            sif::autosave::seen = sif::save::WriteCount();
             const int language = lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0;
             sif::MedleyPlace medley_place;  // Live Show Medley: the tab and list last shown (M16 R5)
             sif::mission::Missions missions;
@@ -552,7 +554,7 @@ int main(int argc, char** argv) {
                             continue;
                         }
                         for (int next = 1; open && next == 1;) {  // 1: back to the Set List screen
-                            loading.Show(renderer);
+                            loading.ShowTips(renderer, vfs, lang, 0, save.mode);  // M31 T4: the Tips screen
                             const sif::MedleyPick pick = sif::RunMedleySelect(
                                 window, renderer, vfs, options.live_options.lang, medley_data, save, medley_place, &owned,
                                 has_costumes ? &costume_data : nullptr, options.frames);
@@ -665,7 +667,7 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     if (mode == 1 && entry == 5 && has_costumes) {  // Costumes: Create/Change Costumes
-                        loading.Show(renderer);
+                        loading.ShowTips(renderer, vfs, lang, 0, save.mode);  // M31 T4 (shadPS4 M29 s10_costume)
                         std::vector<std::pair<int, std::string>> names;
                         for (const auto& d : dresses) names.push_back({d.id, d.name});
                         open = sif::RunCostumes(window, renderer, vfs, lang, costume_data, names, &owned, save, options.frames,
@@ -697,7 +699,10 @@ int main(int argc, char** argv) {
                         continue;
                     }
                 }
-                loading.Show(renderer);
+                // the song select comes in behind the Tips screen (M31 T4; shadPS4 M29 s15_play: the top menu's kind 0,
+                // row 0 of tips_data.bin); Play Live Show Again goes straight to the live behind the plain one
+                if (again) loading.Show(renderer);
+                else loading.ShowTips(renderer, vfs, lang, 0, save.mode);
                 // Play Live Show Again goes straight to the live without a booster, as the game (M25 T1: code 0x28 to
                 // scGame; the booster flag is cleared after every live)
                 const sif::PrepareExtras extras{&settings, &audio, again ? std::set<int>{} : sif::mission::HrCostumes(missions, save, &owned)};
@@ -968,6 +973,7 @@ int main(int argc, char** argv) {
                 again = next == sif::kNextAgain;
                 menu = next == sif::kNextMenu;
             }
+            sif::autosave::screen = nullptr;
             loading.Release(renderer);
             if (relaunch) goto restart;
         } else if (boot) {

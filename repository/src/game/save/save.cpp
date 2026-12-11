@@ -187,6 +187,10 @@ bool Load(const std::filesystem::path& path, SaveData& out, std::string* error) 
     return true;
 }
 
+namespace {
+int writes = 0;  // successful writes (WriteCount)
+}
+
 bool Write(const std::filesystem::path& path, const SaveData& data, std::string* error) {
     std::filesystem::path tmp = path;
     tmp += ".tmp";
@@ -264,8 +268,11 @@ bool Write(const std::filesystem::path& path, const SaveData& data, std::string*
     std::error_code ec;
     std::filesystem::rename(tmp, path, ec);  // replaces the old save in one step
     if (ec) return Fail(error, "cannot replace " + path.string() + ": " + ec.message());
+    ++writes;
     return true;
 }
+
+int WriteCount() { return writes; }
 
 int Navigator(const SaveData& data, int mode) {
     const auto it = data.navigator.find(mode);
