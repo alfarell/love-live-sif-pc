@@ -32,6 +32,9 @@ struct LiveResult {
     int rank = 0;           // 0 D, 1 C, 2 B, 3 A, 4 S, 5 SS, 6 SSS (the result atlas's order)
     bool full_combo = false;  // no combo break (live::Judge::full_combo: a Good a skill keeps does not break it)
     std::string costume;    // the costume worn, "dNNN" ("" = the base model)
+    // the played member and her special colour: her 3D figure on the result and End the Live Show (M31 T2; 0 = none)
+    int member = 0;
+    bool special = false;
     int skip = 0;           // Live Show Medley: -1 L1 (previous song), +1 R1 (next song), 0 otherwise
     double played_ms = 0;   // a viewed live: how far the music played
     // what the live gave (filled after the live, shown on the Items Obtained page)

@@ -233,6 +233,14 @@ Mat4 Navigator::PrepareCamera(float aspect) {
     return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({0, -5.9f, z}, {0, 0, z}, {0, 0, 1});
 }
 
+Mat4 Navigator::ResultCamera(float aspect) {
+    // shadPS4 work/m19/shad/res1.png and work/m12/shad2/v13.png: eyes near y 180 of 720, knees near y 650, her
+    // middle at x 0.81 of the width. The game draws her into the screen's
+    // _charaImage render target (FUN_0015CDE0, FUN_00155430). shortcut: fitted by eye; that target's camera is not traced
+    const float fov = 0.55f, x = -0.79f, z = 1.04f;
+    return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({x, -2.55f, z}, {x, 0, z}, {0, 0, 1});
+}
+
 // Talk `id`: the navigator's voice line, her talk motion and the line's mouth keys; logs and returns false when it
 // has no voice.
 bool Say(const Vfs& vfs, const cri::CueSheet& voice, AudioOutput& audio, Navigator& nav, int member, int id) {

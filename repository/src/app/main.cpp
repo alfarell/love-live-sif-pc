@@ -792,6 +792,10 @@ int main(int argc, char** argv) {
                     loading.Show(renderer);
                 }
                 code = sif::RunLive(window, renderer, audio, vfs, settings, options.live_options, &result);
+                result.member = skills.member;
+                if (const auto w = options.live_options.wear.find(skills.member); w != options.live_options.wear.end()) {
+                    result.special = w->second.ends_with("_v1");
+                }
                 int next = sif::kNextSelect;  // "What will you do next?" (M17 T4)
                 if (view_mode && !result.photos.empty() && !result.closed) {
                     // View Live Show's photos (M12 P4c/P4d): End the Live Show (favourites), then "What will you do

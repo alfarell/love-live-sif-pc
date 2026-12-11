@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <utility>
@@ -38,6 +39,25 @@ constexpr const char* kRoot = "uil0001_ResultTop00";
 constexpr const char* kLayout = "uil0001_ResultTop00/uil0002_ResultLayout00";
 // The Items Obtained page (shadPS4, M11 S2 s22): drawn instead of uil0002_ResultLayout00
 const std::string kReward = "uil0003_RewardLayout00";
+
+// The played member in the live's costume on the right (M31 T2; shadPS4 work/m19/shad/res1.png, work/m12/shad2/v13.png).
+// The game draws her into the page's _charaImage render target (uip0007_ResChara00, uip0042_ViewChara00;
+// FUN_0015CDE0, FUN_00155430); the port hides that part and draws her in 3D with Navigator::ResultCamera.
+void LoadMember(Renderer& renderer, const Vfs& vfs, const LiveResult& r, Navigator& nav, const char* screen) {
+    if (r.member <= 0) return;
+    const int costume = r.costume.size() == 4 && r.costume[0] == 'd' ? std::atoi(r.costume.c_str() + 1) : -1;
+    std::string error;
+    if (nav.Load(renderer, vfs, r.member, costume, r.special, &error)) {
+        LogInfo("{}: member {} in costume {}{}", screen, r.member, costume, r.special ? " (special colour)" : "");
+    } else {
+        LogWarn("{}: member {}: {}", screen, r.member, error);
+    }
+}
+
+void DrawMember(Renderer& renderer, Navigator& nav) {
+    renderer.Use3D();
+    nav.Draw(renderer, Navigator::ResultCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+}
 // the birthday event plate on the score page (M30 T3)
 constexpr const char* kPlate = "uil0032_Res_BDPlateSet00";
 // the list scrolls inside a stencil: _00 sits under the left arrow, so the visible icons are _01-_08 (as in s22)
@@ -355,8 +375,9 @@ bool RunLiveViewEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
     ui.SetMaterialUv(title, "title_page00_M", 0, 0.5f);
     ui.HideInstance(kLayout, true);
     const std::string end = "uil0020_LiveEndLayout00";
-    // shortcut: the 3D member on the right (uip0042_ViewChara00, a render target) is not drawn; the menus have no 3D
     ui.HideInstance(end + "/uip0042_ViewChara00", true);
+    Navigator nav;
+    LoadMember(renderer, vfs, r, nav, "live end");
     // the song plate: cover, title (box 0), "Stage / Costume:" (box 1), the stage thumbnail and the member card
     const int language = lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0;
     const std::string plate = end + "/uip0040_SondData01";
@@ -468,6 +489,7 @@ bool RunLiveViewEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
         }
         const uint64_t now = SDL_GetTicksNS();
         ui.Update(double(now - last) / 1e9);
+        nav.Update(double(now - last) / 1e9);
         box.popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         last = now;
@@ -477,11 +499,13 @@ bool RunLiveViewEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, cons
         }
         ui.DrawLayout(renderer, kRoot, 1.0f);
         ui.DrawLayout(renderer, end, 1.0f);
+        DrawMember(renderer, nav);
         box.popup.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
     box.popup.Release(renderer);
+    nav.Release(renderer);
     ui.Release(renderer);
     for (Texture& t : textures) renderer.Release(t);
     return open;
@@ -504,6 +528,9 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     ui.HideNode("new00", true);
     ui.HideNode("complete00", true);
     ui.TextBoxesByName("uip0010_PlayerLevel00");  // its five boxes go by their _textNN names (M14 F4)
+    ui.HideInstance(std::string(kLayout) + "/uip0007_ResChara00", true);
+    Navigator nav;  // on the score page only (shadPS4 res3.png: not on Items Obtained)
+    LoadMember(renderer, vfs, r, nav, "result");
     // the play-score window: number boxes 0 score, 1 max combo, 2 clear rate (its digit row has '.' and '%'; the
     // two-decimal format is a guess)
     const std::string score = std::string(kLayout) + "/uil0005_PlayScoreWin00/uip0003_PlayScore00";
@@ -731,6 +758,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         }
         const uint64_t now = SDL_GetTicksNS();
         ui.Update(double(now - last) / 1e9);
+        nav.Update(double(now - last) / 1e9);
         box.popup.Update(double(now - last) / 1e9);
         unlock.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
@@ -745,6 +773,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             continue;
         }
         ui.DrawLayout(renderer, kRoot, 1.0f);
+        if (!rewards) DrawMember(renderer, nav);
         if (rewards) ui.DrawLayout(renderer, kReward, 1.0f);
         if (!rewards && plate_frames >= 0) {
             ui.DrawLayout(renderer, kPlate, 1.0f, float(2295 + (1552 - 2295) * plate_frames / 15), 912);
@@ -756,6 +785,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     }
     box.popup.Release(renderer);
     unlock.Release(renderer);
+    nav.Release(renderer);
     ui.Release(renderer);
     return open;
 }

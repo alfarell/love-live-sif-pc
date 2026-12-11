@@ -50,6 +50,8 @@ public:
     static Mat4 CostumeCamera(float aspect);
     // Prepare for the Live Show: her whole figure in the middle, head to shoes (fitted to work/m14/shad/p2.png).
     static Mat4 PrepareCamera(float aspect);
+    // The results and View Live Show's End the Live Show: her figure on the right, head to knees (M31 T2).
+    static Mat4 ResultCamera(float aspect);
 
 private:
     struct Clip {
