@@ -311,6 +311,18 @@ Start the port without `--finale-focus`. You need a costume's HR member cards: c
 - [x] **Faces:** on the top menu her face changes during idles and some talks (smiles, closed eyes) as on the PS4.
 - [x] **Tutorial 1:** a new save's first Play Live Show (AC) shows the "high degree of difficulty" picture; OK closes it, and it does not come back.
 
+## The result screen (M30; routes `career_1_play`, `boosters`, `stage_unlock`, `what_next`)
+
+The stage items need a new save: start `sif.exe --data <an empty folder>` (your own save is not touched).
+
+- [x] **Badges:** a live that raises the member's Friendship level by one or more gives a badge per level; Items Obtained shows a BADGE icon per badge with its sound, and focusing it shows the badge plate, its name and "Archive Badge".
+- [x] **Drop Support booster:** a live with a Drop Support card that gives a Wai-Wai! Booster shows its row (booster icon, "Wai-Wai! Booster" and its text), even when you already hold 9.
+- [x] **Birthday plate:** during a member's birthday week (or `--date 2026-07-28` for Honoka), a live with her slides her event plate in at the end of the score page with a sound: her points from this live, her total and progress, her chibi.
+- [x] **Locked stages:** on a new save, Play Live Show's Stage Selection starts on an open stage; the locked ones (µ's 4-19, Aqours 101 and 105-112) show a padlock, and OK on one is refused with the error sound. The medley's Change Stage shows the padlock and refuses it too.
+- [x] **Stage unlocked:** after a live on a new save, the key after Items Obtained shows "This stage has been unlocked!" with the next stage's picture and name (Pedestrian Mall after Live Show Stage); OK closes it, and that stage is open from then on.
+- [x] **ADVENTURE unlocked:** an A or better on a song's HYPER (Play Live Show) shows "The difficulty level ADVENTURE has been unlocked!" with the CD cover and title, after any stage pop-up and before "What will you do next?".
+- [x] **Reveal pace and sounds:** each item and key material pops in with its short animation before the next; the standard materials come quickly under their running sound, and the Friendship gauge's sound runs smoothly without restarting. Compare the pace with the PS4, and listen whether the score window's sound keeps going on the PS4.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
