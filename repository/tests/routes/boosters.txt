@@ -33,6 +33,11 @@ expect screen live 30s
 expect screen result 200s
 expect log boosters: one used, 2 left
 expect log birthday: member 1 +20 points (20 of 1000)
+# M30 T3: Honoka's birthday week: the BD plate slides in at the score page's step 5 with se079
+expect log result: birthday plate: member 1 +20 points, 20/1000
+expect log sound: cue 23079
+wait 600ms
+shot boosters_bd_plate
 key enter
 expect screen result_items 20s
 expect log result: reveal done

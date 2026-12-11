@@ -918,6 +918,7 @@ int main(int argc, char** argv) {
                                 if (st.year != year) st = {year, 0, false};  // a new year's event starts from 0
                                 const int add = sif::event::LivePoints(event_data, result.variant, result.rank);
                                 st.points = std::min(st.points + add, 9999);
+                                result.birthday = {skills.member, add, st.points, b->goal};
                                 sif::LogInfo("birthday: member {} +{} points ({} of {})", skills.member, add, st.points, b->goal);
                             }
                         }

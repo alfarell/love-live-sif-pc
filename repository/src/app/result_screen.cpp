@@ -24,6 +24,7 @@
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
 #include "game/live/song.h"
+#include "game/member/member.h"
 #include "game/text/messages.h"
 
 namespace sif {
@@ -37,6 +38,8 @@ constexpr const char* kRoot = "uil0001_ResultTop00";
 constexpr const char* kLayout = "uil0001_ResultTop00/uil0002_ResultLayout00";
 // The Items Obtained page (shadPS4, M11 S2 s22): drawn instead of uil0002_ResultLayout00
 const std::string kReward = "uil0003_RewardLayout00";
+// the birthday event plate on the score page (M30 T3)
+constexpr const char* kPlate = "uil0032_Res_BDPlateSet00";
 // the list scrolls inside a stencil: _00 sits under the left arrow, so the visible icons are _01-_08 (as in s22)
 constexpr int kIcons = 8, kKeySlots = 2, kStandardSlots = 16;
 
@@ -592,24 +595,40 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     };
     // the score page's sounds on the game's schedule (FUN_0015E4D0: steps at 0x5F0340's frames, 60 per second): the
     // score window se030 (190), a NEW mark se033 (260), FULL COMBO se031 or ALL PERFECT se032 (290; the live's flags:
-    // a non-Perfect clears ALL PERFECT, a combo break FULL COMBO), the rank (390), a Friendship badge se079 (490).
-    // Hypothesis: the step-5 badge (FUN_0000F3D0's rows crossing their mark) is the member's emblem rank going up;
-    // shortcut: its pop-up with the 3D medal (FUN_001608A0) is not shown, only its sound plays
+    // a non-Perfect clears ALL PERFECT, a combo break FULL COMBO), the rank (390), the birthday plate se079 (490).
     const bool any_new = news.score || news.combo || news.rate;
     const bool all_perfect = r.counts[1] + r.counts[2] + r.counts[3] + r.counts[4] == 0;
-    bool badge = false;
-    if (items && items->friendship && r.friendship.member) {
-        const friendship::Tables& t = *items->friendship;
-        badge = friendship::EmblemRank(t, friendship::LevelOf(t, r.friendship.before + r.friendship.gained)) >
-                friendship::EmblemRank(t, friendship::LevelOf(t, r.friendship.before));
+    // Step 5 is the birthday event (M30 T1 B; FUN_0015E4D0 case 5 -> FUN_001608A0 / FUN_00160900): while her event runs
+    // and her points before this live were under the goal, uil0032_Res_BDPlateSet00 slides in at the bottom right (its
+    // clip a022: x 2295 -> 1552 at y 912 in 15 frames) with "Participating in BD Event", "+n points", "Current
+    // Progress", "n/1000", her chibi (mem_icon, a 5 x 4 sheet by member index, 0x5F05C8) and "Achieved!" once the goal
+    // is reached. Hypothesis: it stays until the page turns (the game keeps it in the score page's object).
+    const LiveResult::Birthday& bd = r.birthday;
+    const bool plate = bd.member > 0 && bd.points - bd.gained < bd.goal &&
+                       [&] { const auto l = ui.Layouts(); return std::ranges::find(l, std::string(kPlate)) != l.end(); }();
+    if (plate) {
+        const std::string part = std::string(kPlate) + "/uip0060_Res_BDPlate00";
+        const auto number = [](std::string text, int n) {
+            if (const size_t at = text.find("%d"); at != std::string::npos) text.replace(at, 2, std::to_string(n));
+            return text;
+        };
+        ui.SetInstanceText(part, 0, messages.Get(577));
+        ui.SetInstanceText(part, 1, number(messages.Get(578), bd.gained));
+        ui.SetInstanceText(part, 2, messages.Get(579));
+        ui.SetInstanceText(part, 3, messages.Get(580));
+        ui.SetInstanceText(part, 4, number(messages.Get(581), bd.points));
+        const int index = member::Index(bd.member);
+        ui.SetMaterialUv(part, "lambert4", 0.2f * float(index % 5), 0.25f * float(index / 5));
+        ui.HideInstance(std::string(kPlate) + "/common_uip0023_com_clear_text00", bd.points < bd.goal);
     }
     const std::array<std::pair<int, menu_sound::Cue>, 5> steps = {{
         {190, menu_sound::kResultIn},
         {260, any_new ? menu_sound::kNewRecord : menu_sound::kNone},
         {290, all_perfect ? menu_sound::kAllPerfect : r.full_combo ? menu_sound::kFullCombo : menu_sound::kNone},
         {390, menu_sound::RankCue(r.rank)},
-        {490, badge ? menu_sound::kBadge : menu_sound::kNone},
+        {490, plate ? menu_sound::kBadge : menu_sound::kNone},
     }};
+    double plate_frames = -1;  // the plate's slide, from step 5 (-1 = not in)
     size_t step = 0;
     bool open = true;
     ScreenFade fade;
@@ -618,6 +637,10 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     for (long frame = 0; open && !fade.Left() && (max_frames < 0 || frame < max_frames); ++frame) {
         for (; !rewards && step < steps.size() && double(SDL_GetTicksNS() - opened) / 1e9 * 60 >= steps[step].first; ++step) {
             menu_sound::Play(steps[step].second);
+            if (plate && step == 4) {
+                plate_frames = 0;
+                LogInfo("result: birthday plate: member {} +{} points, {}/{}", bd.member, bd.gained, bd.points, bd.goal);
+            }
         }
         SDL_Event e;
         while (PollEvent(e)) {
@@ -655,6 +678,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         ui.Update(double(now - last) / 1e9);
         box.popup.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
+        if (plate_frames >= 0) plate_frames = std::min(15.0, plate_frames + double(now - last) / 1e9 * 60);
         if (!reveal.Done()) {
             reveal.Update(double(now - last) / 1e9);
             if (reveal.Done()) keys.Use(menu_sound::kDefault);
@@ -666,6 +690,9 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         }
         ui.DrawLayout(renderer, kRoot, 1.0f);
         if (rewards) ui.DrawLayout(renderer, kReward, 1.0f);
+        if (!rewards && plate_frames >= 0) {
+            ui.DrawLayout(renderer, kPlate, 1.0f, float(2295 + (1552 - 2295) * plate_frames / 15), 912);
+        }
         box.popup.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();

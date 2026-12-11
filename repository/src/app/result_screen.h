@@ -49,6 +49,12 @@ struct LiveResult {
         int member = 0, before = 0, gained = 0;
     };
     Friendship friendship;
+    // the played member's birthday event while it runs (M14 F6; M30 T3): this live's points, her total after it and the
+    // goal (member 0 = no event running)
+    struct Birthday {
+        int member = 0, gained = 0, points = 0, goal = 1000;
+    };
+    Birthday birthday;
     // View Live Show (M12 P4c): the photos taken, RGBA8 at the window's size (saved by the caller)
     struct Photo {
         std::vector<uint8_t> rgba;

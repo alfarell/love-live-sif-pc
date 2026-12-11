@@ -43,7 +43,7 @@ enum Cue {
     kItemMax = 23046,      // Items Obtained: a skill card reaches its max level
     kGauge = 23047,        // Items Obtained: loops while the Friendship gauge fills (0x162870)
     kLevelUp = 23048,      // Items Obtained: the gauge passes a Friendship level (0x162480)
-    kBadge = 23079,        // the score page's step 5: a Friendship emblem rank reached (0x160900)
+    kBadge = 23079,        // the score page's step 5: the birthday event plate comes in (0x160900; M30 T1 B)
     kResultOpen = 23084,   // the result's score page is built (0x15CDE0)
     kArrival = 23088,      // the top menu: the member arrives after her splash, + her class (0x5F4220: 23088-23090)
     kItemLevel = 23095,    // Items Obtained: a skill card levels up
