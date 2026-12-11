@@ -323,6 +323,21 @@ The stage items need a new save: start `sif.exe --data <an empty folder>` (your 
 - [x] **ADVENTURE unlocked:** an A or better on a song's HYPER (Play Live Show) shows "The difficulty level ADVENTURE has been unlocked!" with the CD cover and title, after any stage pop-up and before "What will you do next?".
 - [x] **Reveal pace and sounds:** each item and key material pops in with its short animation before the next; the standard materials come quickly under their running sound, and the Friendship gauge's sound runs smoothly without restarting. Compare the pace with the PS4, and listen whether the score window's sound keeps going on the PS4.
 
+## Leftovers of M29 and M30 (M31; routes `career_1_play`, `live_view`, `medley_live`, `song_sort`, `medley_edit`, `loading_tips`, `try_on`, `challenge_lock`, `stage_unlock`)
+
+The arcade CHALLENGE items need a new save: start `sif.exe --data <an empty folder>` (your own save is not touched).
+
+- [x] **The result's member:** after a played live, the score page shows the played member in 3D on the right, in the live's costume (not on Items Obtained). View Live Show's "End the Live Show" and the medley's end screen show her the same way.
+- [x] **Filter / Sort:** □ on the song list opens it: Default / Alphabetical Order, Obtained Songs First, and the filters (Songs for Nine, Solo Songs, the subunits, each member; the Aqours mode has its own and Saint Snow's). OK keeps the choice, Release All clears the filters. The list follows it, the bar under the cover reads it ("Display by …", the filter, a logo, an icon or "Other…"), and it is kept after leaving.
+- [x] **Edit Slot:** a filled slot opens on its OK row ("Confirm these choices."); Up / Down go OK → Songs → Costumes; Enter acts on OK only. □ on the Songs row opens Filter / Sort; L2 on the Costumes row steps the special colour (only for a costume that has one).
+- [x] **Tips loading:** going to the song select, the medley's Set List screen or Create/Change Costumes shows a "TIPS N" screen with its picture and its line (✕ / ○ skip it). Compare the look, the line's place (the PS4 centres it) and how long it stays.
+- [x] **Autosave feather:** after something that saves (leaving the costume screen, a live), the feather shows at the top right for about a second.
+- [x] **Costume curtain:** it closes and opens a little quicker than before, and her shoes no longer show below its hem.
+- [x] **Faces:** in the menus, her expression changes blend instead of switching at once.
+- [x] **Unlock pop-ups:** "This stage has been unlocked!" and the ADVENTURE / CHALLENGE ones are titled "Notice".
+- [x] **Arcade CHALLENGE:** on a new save, Play Live Show (AC)'s CHALLENGE card is greyed with a padlock and "Unlock by getting A or higher in EXTREME(AC)", and OK is refused; an A or better on that song's EXTREME (AC) shows "… CHALLENGE has been unlocked!" and opens it. Locked ADVENTURE cards are greyed too.
+- [x] **Many items (if you reach it):** with more than seven items, Items Obtained shows seven icons and arrows, and Left / Right scroll through the rest.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
