@@ -1,0 +1,52 @@
+# M30 T4: a save with the game's stage locks (seed stage_locks: a new save's "set stage_open 0"). The stage step starts
+# on the first open stage and refuses a locked one (112, a padlock); after an A or better on 0010 HYPER the result shows
+# "This stage has been unlocked!" (stage 4) and then ADVENTURE unlocked, each closed with OK, then "What will you do next?"
+#! seed stage_locks
+#! visible
+#! args --autoplay
+timeout 300s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key enter
+wait 1200ms
+key right
+wait 600ms
+key enter
+wait 1200ms
+key left
+wait 800ms
+shot stage_locked
+key enter
+expect log song select: stage 112 is locked
+key right
+wait 600ms
+key enter
+wait 800ms
+key enter
+expect screen prepare 20s
+wait 600ms
+key enter
+expect log song select: song 0010, variant 12
+expect screen live 30s
+expect screen result 200s
+expect log unlock: stage 4
+expect log unlock: song 0010 ADVENTURE
+wait 1500ms
+key enter
+expect screen result_items 20s
+expect log result: reveal done
+key enter
+expect log unlock: pop-up: stage 4
+wait 1200ms
+shot unlock_stage
+key enter
+expect log unlock: pop-up: song 10
+wait 1200ms
+shot unlock_chart
+key enter
+expect log what next: open
+expect nolog error

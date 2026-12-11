@@ -565,6 +565,42 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
     if ((items || next) && !messages.Load(vfs, language, &error)) LogWarn("result: messages: {}", error);
     WhatNext box{{}, &messages};
     if (next) box.popup.Load(renderer, vfs, lang);
+    // states 5-6 (M30 T4): the stage, then the chart this live unlocked, each closed with OK before the next state.
+    // State 7 (the ranking upload) is online and skipped. shortcut: the pop-ups' own sound, if any, is not traced
+    struct Unlock {
+        std::string message, name;
+        bool stage = false;
+        int id = 0;
+    };
+    std::vector<Unlock> unlocks;
+    if (next && r.unlocked_stage) {
+        std::vector<live::StageInfo> stages;
+        std::string name;
+        if (live::LoadStageList(vfs, language, stages)) {
+            for (const live::StageInfo& s : stages) {
+                if (s.id == r.unlocked_stage) name = s.name;
+            }
+        }
+        unlocks.push_back({messages.Get(582), name, true, r.unlocked_stage});
+    }
+    if (next && r.unlocked_chart) {  // 583 ADVENTURE (difficulty index above 4: the home charts), 584 CHALLENGE
+        std::string title;
+        for (const live::SongInfo& s : songs) {
+            if (s.id == r.song) title = s.title;
+        }
+        unlocks.push_back({messages.Get(r.unlocked_chart >= 10 ? 583 : 584), title, false, r.song});
+    }
+    UnlockPopup unlock;
+    if (!unlocks.empty()) unlock.Load(renderer, vfs, lang);
+    size_t unlocks_shown = 0;
+    const auto open_next = [&] {  // the next unlock pop-up, else "What will you do next?"
+        if (unlocks_shown < unlocks.size()) {
+            const Unlock& u = unlocks[unlocks_shown++];
+            unlock.Open(u.message, u.name, u.stage, u.id);
+            if (unlock.IsOpen()) return;
+        }
+        box.Open();
+    };
     bool rewards = false;  // the Items Obtained page is showing
     int focus = 0;
     cri::CueSheet voice;
@@ -647,6 +683,13 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             if (e.type == SDL_EVENT_QUIT) open = false;
             if (!((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)) continue;
             if (fade.leaving || (rewards && !reveal.Done())) continue;
+            if (unlock.IsOpen()) {
+                if (e.type == SDL_EVENT_KEY_DOWN) {
+                    unlock.Key(e.key.scancode);
+                    if (!unlock.IsOpen()) open_next();
+                }
+                continue;
+            }
             if (box.popup.IsOpen()) {
                 if (e.type == SDL_EVENT_KEY_DOWN) {
                     if (const int c = box.Key(e.key.scancode)) *next = c, fade.Leave(ui);
@@ -669,7 +712,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
                     if (kind == 2) LogInfo("result: booster");
                 }
             } else if (next) {
-                box.Open();
+                open_next();
             } else {
                 fade.Leave(ui);
             }
@@ -677,6 +720,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         const uint64_t now = SDL_GetTicksNS();
         ui.Update(double(now - last) / 1e9);
         box.popup.Update(double(now - last) / 1e9);
+        unlock.Update(double(now - last) / 1e9);
         fade.Update(double(now - last) / 1e9);
         if (plate_frames >= 0) plate_frames = std::min(15.0, plate_frames + double(now - last) / 1e9 * 60);
         if (!reveal.Done()) {
@@ -694,10 +738,12 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             ui.DrawLayout(renderer, kPlate, 1.0f, float(2295 + (1552 - 2295) * plate_frames / 15), 912);
         }
         box.popup.Draw(renderer);
+        unlock.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();
     }
     box.popup.Release(renderer);
+    unlock.Release(renderer);
     ui.Release(renderer);
     return open;
 }

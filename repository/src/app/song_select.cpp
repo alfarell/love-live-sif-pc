@@ -164,9 +164,15 @@ std::string StageThumbnail(const StageInfo& s) {
     return t;
 }
 
+bool StageLocked(const save::SaveData* save, const StageInfo& s) {
+    return save && save::StageLocked(*save, s.id, s.locked);
+}
+
 // The stage step reuses the song list's plates (each also places uip0040_StageSelect00: thumbnail, name) plus the
-// stage preview (uil0020_StageSelect00: uip0041 picture and name; uip0043 records, hidden without a save)
-void ApplyStages(UiScreen& ui, const std::vector<StageInfo>& stages, int stage, bool show) {
+// stage preview (uil0020_StageSelect00: uip0041 picture and name; uip0043 records, hidden without a save). A locked
+// stage (M30 T4) shows the plate's own ribbon and padlock. shortcut: the game's darkening of a locked plate is not
+// drawn (no colour override for parts, as for the charts); add it with that tint
+void ApplyStages(UiScreen& ui, const std::vector<StageInfo>& stages, int stage, bool show, const save::SaveData* save) {
     ui.HideInstance(std::string(kRoot) + "/uil0020_StageSelect00", !show);
     const int n = int(stages.size());
     for (int k = 0; k < kPlates; ++k) {
@@ -176,7 +182,8 @@ void ApplyStages(UiScreen& ui, const std::vector<StageInfo>& stages, int stage, 
         const StageInfo& s = stages[size_t(((stage + PlateOffset(k)) % n + n) % n)];
         ui.SetMaterialTexture(plate, "stage_thumbnail00_M", StageThumbnail(s));
         ui.SetInstanceText(plate, 0, s.name);
-        for (const char* node : {"lock_ribbon00", "lock_icon00", "select_bg_eff00"}) ui.HideNode(plate, node, true);
+        ui.HideNode(plate, "select_bg_eff00", true);
+        for (const char* node : {"lock_ribbon00", "lock_icon00"}) ui.HideNode(plate, node, !StageLocked(save, s));
         ui.HideNode(plate, "select_bg00_on", k != 0);
         ui.HideNode(plate, "select_bg00_off", k == 0);
         ui.HideNode(plate, "select_bg00_line_on", k != 0);
@@ -403,7 +410,7 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
     const std::string top = std::string(kRoot) + "/uip0002_StepTop00";
     ui.SetMaterialUv(top, "title_mode00", 0, mode.view ? 0.5f : mode.home ? 0.0f : 0.25f);
     ui.SetMaterialUv(top, "title_page01", kPageUv[step][0], kPageUv[step][1] + (mode.home ? 0.0f : 0.5f));
-    ApplyStages(ui, stages, stage, step == kStageStep);
+    ApplyStages(ui, stages, stage, step == kStageStep, save);
     ApplyCostumes(ui, costumes, costume, step == kCostumeStep, art);
     if (mode.view) {  // the banner over the song step's difficulty cards, the no-materials note (shadPS4 shad2/v01)
         ui.HideInstance(std::string(kRoot) + "/uil0070_LiveViewBanner00", step != kSongStep);
@@ -572,6 +579,11 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         std::snprintf(folder, sizeof(folder), "st%03d", stages[i].model);
         if (last_stage == folder) stage = int(i);
     }
+    if (!stages.empty() && StageLocked(save, stages[size_t(stage)])) {  // a new save: the first open stage (M30 T4)
+        for (size_t i = stages.size(); i-- > 0;) {
+            if (!StageLocked(save, stages[i])) stage = int(i);
+        }
+    }
     std::vector<DressInfo> dresses, english;  // names in the UI language, and English (for the default pick)
     if (!LoadDressList(vfs, language, dresses, &error) || !LoadDressList(vfs, 1, english, &error)) {
         LogWarn("song select: costumes: {}", error);
@@ -716,6 +728,11 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                     break;
                 case SDL_SCANCODE_RETURN:
                 case SDL_SCANCODE_SPACE:
+                    if (step == kStageStep && !stages.empty() && StageLocked(save, stages[size_t(stage)])) {
+                        LogInfo("song select: stage {} is locked", stages[size_t(stage)].id);
+                        menu_sound::Replace(menu_sound::kError);
+                        break;
+                    }
                     if (step == kDifficultyStep && Locked(mode, save, songs[size_t(current)].id, difficulty)) {
                         LogInfo("song select: difficulty {} is locked", difficulty);
                         menu_sound::Replace(menu_sound::kError);

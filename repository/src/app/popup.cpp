@@ -167,4 +167,48 @@ void TutorialPopup::Draw(Renderer& renderer) const {
     if (open_) ui_.DrawLayout(renderer, "uil0066_TutorialPop00", 1.0f, 960, 540);
 }
 
+namespace {
+constexpr const char* kRelease = "uil0064_Set_PopReleaseLayout00";
+}
+
+bool UnlockPopup::Load(Renderer& renderer, const Vfs& vfs, const std::string& lang) {
+    std::string error;
+    if (!text_.Load(vfs, lang, &error)) LogWarn("unlock: text: {}", error);
+    loaded_ = ui_.Load(renderer, vfs, "ui2/00_common", lang, &error, &text_);
+    if (!loaded_) LogWarn("unlock: {}", error);
+    return loaded_;
+}
+
+void UnlockPopup::Open(const std::string& message, const std::string& name, bool stage, int id) {
+    if (!loaded_) return;
+    const std::string part = std::string(kRelease) + "/uip1017_Set_PopRelease00";
+    ui_.SetInstanceText(part, 0, message);
+    ui_.SetInstanceText(part, 1, name);
+    ui_.HideNode(part, "stage_layout", !stage);
+    ui_.HideNode(part, "difficulty_layout", stage);
+    char picture[96];
+    if (stage) {
+        std::snprintf(picture, sizeof(picture), "ui/ui_stage_thumbnail.pac/texture.pac/stage_%03d", id);
+        ui_.SetMaterialTexture(part, "M_stage", picture);
+    } else {
+        std::snprintf(picture, sizeof(picture), "ui/ui_music_thumbnail.pac/texture.pac/cd_cover_%04d", id);
+        ui_.SetMaterialTexture(part, "M_cd_cover", picture);
+    }
+    ui_.SetMaterialUv(std::string(kRelease) + "/uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK"
+    ui_.Play("*", UiScreen::ClipName(1), false);
+    open_ = true;
+    LogInfo("unlock: pop-up: {} {} '{}'", stage ? "stage" : "song", id, name);
+}
+
+void UnlockPopup::Key(SDL_Scancode key) {
+    if (key == SDL_SCANCODE_SPACE || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_ESCAPE) {
+        open_ = false;
+        LogInfo("unlock: closed");
+    }
+}
+
+void UnlockPopup::Draw(Renderer& renderer) const {
+    if (open_) ui_.DrawLayout(renderer, kRelease, 1.0f, 960, 540);
+}
+
 }

@@ -170,6 +170,12 @@ struct Screen {
         }
         return {};
     }
+    // a stage the save still locks (M30 T4): Change Stage shows the panel's padlock and refuses OK. shortcut: the
+    // recommended lists' own stages are played even when locked (the game's rule there is not traced)
+    bool StageLocked(int model) const {
+        const live::StageInfo* st = Stage(model);
+        return st && save::StageLocked(save, st->id, st->locked);
+    }
     const live::StageInfo* Stage(int model) const {
         for (const auto& s : stages) {
             if (s.model == model) return &s;
@@ -304,7 +310,7 @@ struct Screen {
             ui.HideNode(p, "select_stage00_on", kind != 2 || !on);
             ui.HideNode(p, "select_stage00_off", kind != 2 || on);
             ui.HideNode(p, "select_plate00_eff", !on);
-            ui.HideNode(p, "lock_icon00", true);
+            ui.HideNode(p, "lock_icon00", kind != 2 || !StageLocked(stage_pick));
             for (const char* n : {"thumbnail_img00", "thumbnail_img00_line"}) ui.HideNode(p, n, kind == 2);
             for (const char* n : {"thumbnail_stage00", "thumbnail_stage00_frame00", "thumbnail_stage00_frame01"}) {
                 ui.HideNode(p, n, kind != 2);
@@ -568,6 +574,10 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
                         if (s.panel == 1) {
                             s.draft.entries[size_t(s.line)] = s.slot;
                             LogInfo("medley edit: slot {} = song {:04d}, costume {}", s.line + 1, s.slot.song, s.slot.costume);
+                        } else if (s.StageLocked(s.stage_pick)) {
+                            LogInfo("medley edit: stage {} is locked", s.stage_pick);
+                            menu_sound::Replace(menu_sound::kError);
+                            break;
                         } else {
                             s.draft.stage = s.stage_pick;
                             LogInfo("medley edit: stage {}", s.stage_pick);

@@ -41,6 +41,9 @@ struct LiveResult {
     std::vector<Skill> skills;                     // skill card drops (M11 S6)
     bool booster = false;                          // Drop Support gave a Wai-Wai! Booster (pool 1; M30 T2)
     std::vector<int> badges;                       // badges for the Friendship levels gained (pool 2; M30 T2)
+    // the pop-ups after Items Obtained (M30 T4): the stage this live unlocked (state 5, FUN_0007CF30) and the chart
+    // variant it opened (state 6, FUN_000A68D0: 13 ADVENTURE after an A on HYPER); 0 = none
+    int unlocked_stage = 0, unlocked_chart = 0;
     // the item row's order (eboot FUN_000a68d0): the skill cards, the booster, the badges
     int Rows() const { return int(skills.size()) + (booster ? 1 : 0) + int(badges.size()); }
     std::vector<std::pair<int, int>> materials;    // costume materials: item id, amount

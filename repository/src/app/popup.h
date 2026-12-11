@@ -72,4 +72,26 @@ private:
     bool loaded_ = false, open_ = false;
 };
 
+// The unlock pop-up after a live's Items Obtained (M30 T4; result states 5-6, FUN_001646A0 / FUN_00164850): 00_common
+// uil0064_Set_PopReleaseLayout00 (layout 0x3F9: frame uip1003, uip1017_Set_PopRelease00, OK). uip1017 has the message
+// (_text00), the name (_text01) and two pictures: stage_layout (M_stage, a stage thumbnail) and difficulty_layout
+// (M_cd_cover, the song's CD cover).
+class UnlockPopup {
+public:
+    bool Load(Renderer& renderer, const Vfs& vfs, const std::string& lang);
+    // `stage`: true for a stage (its id picks the thumbnail), false for a chart (`id` is the song)
+    void Open(const std::string& message, const std::string& name, bool stage, int id);
+    bool IsOpen() const { return open_; }
+    // Space / Return / Esc close it (OK)
+    void Key(SDL_Scancode key);
+    void Update(double seconds) { ui_.Update(seconds); }
+    void Draw(Renderer& renderer) const;
+    void Release(Renderer& renderer) { ui_.Release(renderer); }
+
+private:
+    UiText text_;
+    UiScreen ui_;
+    bool loaded_ = false, open_ = false;
+};
+
 }

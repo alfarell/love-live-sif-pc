@@ -460,6 +460,7 @@ int main(int argc, char** argv) {
             std::string save_error;
             const bool can_save = sif::save::Load(save_path, save, &save_error);
             if (!can_save) sif::LogWarn("save: {}: {}; playing without saving", sif::os::PathToUtf8(save_path), save_error);
+            if (new_save) sif::save::Mark(save, "stage_open", 0);  // a new save has the game's stage locks (M30 T4)
             if (new_save && options.title) {
                 open = sif::RunFirstStart(window, renderer, vfs, lang, save, options.frames);
                 if (open && can_save && !sif::save::Write(save_path, save, &save_error)) sif::LogWarn("save: {}", save_error);
@@ -478,6 +479,8 @@ int main(int argc, char** argv) {
             if (SeedGroupCounters(save, songs)) sif::LogInfo("missions: per-group counts seeded from the records (M15)");
             std::vector<sif::live::DressInfo> dresses;
             if (!sif::live::LoadDressList(vfs, language, dresses, &why)) sif::LogWarn("missions: costumes: {}", why);
+            std::vector<sif::live::StageInfo> stages;
+            if (!sif::live::LoadStageList(vfs, language, stages, &why)) sif::LogWarn("stage locks: {}", why);
             sif::costume::Data costume_data;
             const bool has_costumes = sif::costume::Load(vfs, costume_data, &why);
             if (!has_costumes) sif::LogWarn("costumes: {}", why);
@@ -824,6 +827,17 @@ int main(int argc, char** argv) {
                     news = sif::save::Record(save, {result.song, result.variant, int(result.score), result.max_combo, result.rank,
                                                     result.clear_rate, full_combo, result.counts[0], result.counts[1], costume});
                     if (result.finale_focus) sif::save::Add(save, "finale_focus." + std::to_string(result.finale_focus));  // FinaleFocusCnt (FUN_0007CF30)
+                    if (!view_mode) {
+                        result.unlocked_stage = sif::live::UnlockNextStage(save, stages, options.live_options.stage);
+                        if (result.unlocked_stage) sif::LogInfo("unlock: stage {}", result.unlocked_stage);
+                        // ADVENTURE opens with A or better on HYPER (variant 12; song_select.cpp Locked)
+                        const auto hyper = before.records.find({result.song, 12});
+                        if (result.variant == 12 && result.rank >= 3 &&
+                            (hyper == before.records.end() || hyper->second.best_rank < 3)) {
+                            result.unlocked_chart = 13;
+                            sif::LogInfo("unlock: song {:04d} ADVENTURE", result.song);
+                        }
+                    }
                     if (!view_mode) {  // the group missions count per group: the played member's (M15 Q2)
                         const int g = sif::member::Mode(skills.member);
                         sif::save::Add(save, sif::save::GroupKey(g, "plays"));

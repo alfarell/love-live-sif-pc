@@ -10,6 +10,10 @@
 #include "game/live/chart.h"
 #include "game/live/judge.h"
 
+namespace sif::save {
+struct SaveData;
+}
+
 namespace sif::live {
 
 // variant: 00-04 = ac_easy, ac_normal, ac_hard, ac_extreme, ac_challenge; 10-13 = cs_basic .. cs_master
@@ -55,10 +59,15 @@ struct StageInfo {
     int id = 0;        // s_stage_datas +0x00; thumbnail ui/ui_stage_thumbnail.pac stage_NNN
     int model = 0;     // +0x04: the stage folder stage/stNNN.pac
     std::string name;  // +0x08 + 8 x language
+    int group = 0;       // +0x28: 0 mu's, 1 Aqours (the 3xx variants, group 2, are left out)
+    bool locked = false;  // +0x2E: locked in a new save (µ's 4-19, Aqours 101 and 105-112; M30 T1 C)
 };
 // The selectable stages in the game's order (stage_common.pac/stage_datas.bin), those whose folder is in the dump;
 // the 3xx records (variants reusing the 1xx models; Hypothesis: the stage_gimmick_ thumbnails) are left out.
 bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, std::string* error = nullptr);
+// After a live on stage folder `played` ("stNNN"; M30 T4, eboot FUN_0007CF30): the first stage after it in the
+// game's order, of its group, that the save still locks is opened. Returns its id, 0 if none.
+int UnlockNextStage(save::SaveData& save, const std::vector<StageInfo>& stages, const std::string& played);
 
 // Live Show Medley's interval shots (M29 T3; FUN_000B2C80, analysis/202612101223-m29-rewards-medley-and-faces/
 // 202612101257-analysis.md B3): s_stage_datas +0x44, five shots of 13 floats in the game's Y-up world: the eye (3), the

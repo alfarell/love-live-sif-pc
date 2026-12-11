@@ -7,6 +7,7 @@
 
 #include "engine/audio/sound_bank.h"
 #include "engine/formats/blbn.h"
+#include "game/save/save.h"
 
 namespace sif::live {
 namespace {
@@ -138,7 +139,7 @@ bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, st
     if (!ReadTable(vfs, "common/common.pac/stage_common.pac/stage_datas.bin", "s_stage_datas", file, stages, error)) return false;
     constexpr size_t kRecord = 0x148;  // 42 records: ids 1-9, 11-19, 102-104, 101, 108, 106, 107, 105, 109-112, 3xx
     for (size_t r = 0; r + kRecord <= stages.size(); r += kRecord) {
-        StageInfo s{At<int32_t>(stages, r), At<int32_t>(stages, r + 4), {}};
+        StageInfo s{At<int32_t>(stages, r), At<int32_t>(stages, r + 4), {}, At<int32_t>(stages, r + 0x28), stages[r + 0x2E] != 0};
         char folder[32];
         std::snprintf(folder, sizeof(folder), "stage/st%03d.pac", s.model);
         if (s.id <= 0 || s.id >= 300 || !vfs.Exists(folder)) continue;
@@ -151,6 +152,20 @@ bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, st
     }
     if (out.empty()) return Fail(error, "no stages in the dump");
     return true;
+}
+
+int UnlockNextStage(save::SaveData& save, const std::vector<StageInfo>& stages, const std::string& played) {
+    int model = 0;
+    if (std::sscanf(played.c_str(), "st%d", &model) != 1) return 0;
+    const auto it = std::find_if(stages.begin(), stages.end(), [&](const StageInfo& s) { return s.model == model; });
+    if (it == stages.end()) return 0;
+    for (auto s = it + 1; s != stages.end(); ++s) {
+        if (s->group == it->group && save::StageLocked(save, s->id, s->locked)) {
+            save::Mark(save, "stage_open", s->id);
+            return s->id;
+        }
+    }
+    return 0;
 }
 
 bool LoadDressList(const Vfs& vfs, int language, std::vector<DressInfo>& out, std::string* error) {

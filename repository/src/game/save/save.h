@@ -117,7 +117,7 @@ inline int Current(const SaveData& data) { return Navigator(data, data.mode); }
 //             menu), view_costumes, card_costumes, special (costumes played in a special colour), camera_photo
 //             (members photographed in the Member camera), medley_songs / medley_costumes (songs and costumes of
 //             finished medleys, kinds 37/47; costumes as medley::MissionCostume; M16), night (0: the top menu was last
-//             entered at night, the game's S+0x575; M28)
+//             entered at night, the game's S+0x575; M28), stage_open (M30 T4: 0, then the stage ids unlocked by lives)
 inline int Count(const SaveData& s, const std::string& key) {
     const auto it = s.counters.find(key);
     return it == s.counters.end() ? 0 : it->second;
@@ -128,6 +128,13 @@ inline void Mark(SaveData& s, const std::string& key, int id) { s.sets[key].inse
 inline bool Marked(const SaveData& s, const std::string& key, int id) {
     const auto it = s.sets.find(key);
     return it != s.sets.end() && it->second.contains(id);
+}
+// Stage locks (M30 T4; the game's save table G+0xD09B4): a stage that starts locked (live::StageInfo::locked) opens
+// once in "stage_open". A new save marks 0 there to switch the locks on; a save without the set (from before M30)
+// keeps every stage open.
+inline bool StageLocked(const SaveData& s, int id, bool locked_at_start) {
+    const auto it = s.sets.find("stage_open");
+    return locked_at_start && it != s.sets.end() && !it->second.contains(id);
 }
 inline int SetSize(const SaveData& s, const std::string& key) {
     const auto it = s.sets.find(key);

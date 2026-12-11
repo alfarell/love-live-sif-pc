@@ -11,6 +11,7 @@
 #include "game/live/face.h"
 #include "game/live/judge.h"
 #include "game/live/song.h"
+#include "game/save/save.h"
 #include "engine/formats/blbn.h"
 #include "engine/formats/efx.h"
 #include "engine/fs/vfs.h"
@@ -354,6 +355,20 @@ static void Real(const char* root) {
     Check(LoadStageList(vfs, 1, stages) && stages.size() == 30 && stages[0].id == 1 && stages[0].name == "Live Show Stage" &&
               stages.back().id == 112 && stages.back().name == "HAKODATE",
           "stage list: 30 stages, Live Show Stage .. HAKODATE");
+    {  // M30 T4: stage locks (s_stage_datas +0x28 group, +0x2E locked) and the unlock after a live
+        const auto find = [&](int id) { return std::find_if(stages.begin(), stages.end(), [&](const StageInfo& s) { return s.id == id; }); };
+        Check(find(3) != stages.end() && !find(3)->locked && find(4)->locked && find(101)->locked && !find(102)->locked &&
+                  find(101)->group == 1 && find(19)->group == 0,
+              "stage locks: 3 and 102 open, 4 and 101 locked; groups 0 and 1");
+        sif::save::SaveData old_save, fresh;
+        sif::save::Mark(fresh, "stage_open", 0);
+        Check(!sif::save::StageLocked(old_save, 4, true) && sif::save::StageLocked(fresh, 4, true), "stage locks: only a new save locks");
+        Check(UnlockNextStage(old_save, stages, "st001") == 0, "stage unlock: an old save has nothing to open");
+        const int a = UnlockNextStage(fresh, stages, "st001"), b = UnlockNextStage(fresh, stages, "st001");
+        const int c = UnlockNextStage(fresh, stages, "st102");
+        Check(a == 4 && b == 5 && c == 101 && !sif::save::StageLocked(fresh, 4, true),
+              "stage unlock: st001 opens 4 then 5; st102 opens 101 (Aqours' order)");
+    }
     std::vector<DressInfo> dresses;
     Check(LoadDressList(vfs, 1, dresses) && dresses.size() == 70 && dresses[0].id == 31, "costume list: 70 costumes, first 31");
     for (const SongInfo& i : list) {
