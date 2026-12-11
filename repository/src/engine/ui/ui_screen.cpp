@@ -287,6 +287,14 @@ void UiScreen::SetClipTime(const std::string& instance, int layer, float frame) 
     }
 }
 
+double UiScreen::ClipFrames(const std::string& part, const std::string& clip) const {
+    for (const auto& [key, p] : parts_) {
+        if (key != part && !(key.size() > part.size() && key.ends_with("_" + part))) continue;
+        if (const auto c = p.clips.find(clip); c != p.clips.end()) return c->second.second.frames;
+    }
+    return 0;
+}
+
 std::string UiScreen::ClipName(int id) {
     char name[16];
     std::snprintf(name, sizeof(name), "a%03d", id);

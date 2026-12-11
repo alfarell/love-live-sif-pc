@@ -74,6 +74,9 @@ public:
     void Play(const std::string& instance, const std::string& clip, bool loop, int layer = 0);
     void SetClipTime(const std::string& instance, int layer, float frame);
     static std::string ClipName(int id);  // 20 -> "a020"
+    // A loaded part's clip length in frames (60 per second), by the part's stem with or without its package prefix
+    // ("uip0020_RewIcon00", "common_uip0018_..."); 0 if the part has no such clip
+    double ClipFrames(const std::string& part, const std::string& clip) const;
     // Hides a node by name inside every placed part (the game: FUN_0024b8e0 + FUN_004739c0, e.g. "new00"), or a
     // whole placed instance by its path ("uil0001_TopMenu00/uil0004_SubMenuList01").
     void HideNode(const std::string& node, bool hide);

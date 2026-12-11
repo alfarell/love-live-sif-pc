@@ -78,7 +78,9 @@ void ShowFriendship(UiScreen& ui, const LiveResult& r, const ResultItems& items,
         const int lv = friendship::LevelOf(*items.friendship, total);
         const int from = friendship::PointsFor(*items.friendship, lv), to = friendship::PointsFor(*items.friendship, lv + 1);
         ui.SetInstanceNumber(level, 0, std::to_string(lv));
-        ui.HideNode(level, "lv_text01", true);  // shortcut: a second "Lv." picture; the game shows one (its use is not traced)
+        // "Lv." for two digits (lv_text00) or three (lv_text01, from level 100; FUN_00162480, M30 T1 D)
+        ui.HideNode(level, "lv_text00", lv >= 100);
+        ui.HideNode(level, "lv_text01", lv < 100);
         // the boxes by name (probed): 0 the label, 1 the gain, 2 "To Next Level", 3 the total, 4 the next level's total
         ui.SetInstanceText(level, 0, m.Get(546));  // Friendship Points Obtained
         ui.SetInstanceText(level, 1, std::to_string(r.friendship.gained));
@@ -161,9 +163,13 @@ menu_sound::Cue ItemCue(const LiveResult::Skill& s, const card::SkillCard* c) {
 // materials one by one under the looping se045; the key materials with se044 each; her line 0x32C (0x32B without key
 // materials); then the Friendship gauge runs from the old total to the new one in 100 frames (0x5F066C) under the
 // looping se047, se048 at each level and her line 87-89 at the first. Keys wait until it is done (the page's state 3).
-// shortcut: each item waits a fixed time (kItem ...), not its part's own in-animation, which is not timed
+// M30 T5: each item row and key material plays its part's in-clip a001 at rate 1.0 and the next waits for its end
+// (FUN_00166190 states 1-2, FUN_00165460 via FUN_0025c870 / FUN_0025c8e0), one frame for the state change. The standard
+// material part has no a001, so each takes two frames (Hypothesis: FUN_0024be60 reports a missing clip as ended).
+// shortcut: the page's own in-wait (state 0 waits for the clip of the instance at +0xB0 -> +0x130, not identified)
+// stays kPageIn
 struct Reveal {
-    static constexpr double kPageIn = 0.5, kItem = 0.4, kStandardItem = 0.15, kKeyItem = 0.5, kGaugeFrames = 100;
+    static constexpr double kPageIn = 0.5, kFrame = 1.0 / 60, kGaugeFrames = 100;
     enum Step { kIn, kItems, kStandard, kKeys, kGauge, kDone };
     UiScreen* ui = nullptr;
     const LiveResult* r = nullptr;
@@ -185,6 +191,8 @@ struct Reveal {
         }
         ShowFriendship(*ui, *r, *items, *m, r->friendship.before);  // the gauge starts at the old total
         step = kIn, wait = kPageIn, next = 0;
+        LogInfo("result: reveal: item in-clip {} frames, key material {}, standard {}", ui->ClipFrames("uip0020_RewIcon00", "a001"),
+                ui->ClipFrames("uip0018_MaterialChange00", "a001"), ui->ClipFrames("uip0019_MaterialChange01", "a001"));
     }
     ~Reveal() { menu_sound::Stop(loop); }
     void Update(double dt) {
@@ -204,26 +212,26 @@ struct Reveal {
                 } else {
                     menu_sound::Play(menu_sound::kItemNew);
                 }
-                ui->HideInstance(parts.icons[next++], false);
-                wait = kItem;
+                Show(parts.icons[next++]);
+                wait = ui->ClipFrames("uip0020_RewIcon00", "a001") * kFrame + kFrame;
                 return;
             }
             step = kStandard, next = 0;
-            if (!parts.standard.empty()) menu_sound::Stop(loop), loop = menu_sound::Loop(menu_sound::kRewards, kStandardItem * double(parts.standard.size()) + 1);
+            if (!parts.standard.empty()) menu_sound::Stop(loop), loop = menu_sound::Loop(menu_sound::kRewards, 2 * kFrame * double(parts.standard.size()) + 1);
         }
         if (step == kStandard) {
             if (next < parts.standard.size()) {
-                ui->HideInstance(parts.standard[next++], false);
-                wait = kStandardItem;
+                Show(parts.standard[next++]);
+                wait = ui->ClipFrames("uip0019_MaterialChange01", "a001") * kFrame + 2 * kFrame;
                 return;
             }
             menu_sound::Stop(loop), loop = -1;
             step = kKeys, next = 0;
         }
         if (next < parts.keys.size()) {
-            ui->HideInstance(parts.keys[next++], false);
+            Show(parts.keys[next++]);
             menu_sound::Play(menu_sound::kKeyMaterial);
-            wait = kKeyItem;
+            wait = ui->ClipFrames("uip0018_MaterialChange00", "a001") * kFrame + kFrame;
             return;
         }
         say(parts.keys.empty() ? 0x32B : 0x32C);
@@ -232,6 +240,10 @@ struct Reveal {
         level = friendship::LevelOf(*items->friendship, r->friendship.before);
         ShowFriendship(*ui, *r, *items, *m, r->friendship.before);
         loop = menu_sound::Loop(menu_sound::kGauge, kGaugeFrames / 60 + 1);
+    }
+    void Show(const std::string& part) {  // shown, with its in-clip from the start
+        ui->HideInstance(part, false);
+        ui->Play(part, UiScreen::ClipName(1), false);
     }
     void Gauge(double dt) {
         frames = std::min(kGaugeFrames, frames + dt * 60);

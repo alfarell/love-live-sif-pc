@@ -123,6 +123,13 @@ static void Real(const char* root) {
     sif::cri::Pcm perfect;
     sif::cri::LoadCueMix(vfs, sys, 20030, 48000, 2, perfect);
     Check(perfect.Frames() == 73134, "Perfect mix is as long as its longest layer (wave 46, 73,134 frames at 48 kHz)");
+    // M30 T5: the looping reward sounds carry their own loop points through the mix; a one-shot cue has none
+    sif::cri::Pcm rewards, gauge;
+    sif::cri::LoadCueMix(vfs, sys, 23045, 48000, 2, rewards);
+    sif::cri::LoadCueMix(vfs, sys, 23047, 48000, 2, gauge);
+    Check(rewards.loop_start == 11070 && rewards.loop_end == 44208 && gauge.loop_start == 31082 && gauge.loop_end == 72074,
+          "se045 / se047 loop points: " + std::to_string(rewards.loop_start) + "-" + std::to_string(rewards.loop_end));
+    Check(perfect.loop_end == 0, "Perfect has no loop points");
 }
 
 // M27: menu sounds on their own device, with SDL's dummy driver (it consumes audio in real time, without a speaker)

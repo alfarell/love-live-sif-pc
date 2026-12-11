@@ -13,6 +13,7 @@ struct Pcm {
     int rate = 0;
     int channels = 0;
     std::vector<int16_t> samples;  // interleaved
+    size_t loop_start = 0, loop_end = 0;  // the wave's own loop points in frames, [start, end); end 0 = none
     size_t Frames() const { return channels ? samples.size() / size_t(channels) : 0; }
 };
 

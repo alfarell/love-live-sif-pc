@@ -46,6 +46,9 @@ bool DecodeHca(std::span<const uint8_t> wave, Pcm& out, std::string* error) {
         clHCA_ReadSamples16(hca.get(), block.data());
         out.samples.insert(out.samples.end(), block.begin(), block.end());
     }
+    if (info.loopEnabled && info.loopEndSample > info.loopStartSample) {  // already counted without the encoder delay
+        out.loop_start = info.loopStartSample, out.loop_end = info.loopEndSample;
+    }
     // keep the samples the header declares: drop encoder delay and padding
     const size_t skip = size_t(info.encoderDelay) * info.channelCount, keep = size_t(info.sampleCount) * info.channelCount;
     if (skip + keep <= out.samples.size()) {
@@ -72,6 +75,12 @@ bool DecodeAdx(std::span<const uint8_t> w, Pcm& out, std::string* error) {
     const int coef1 = int16_t(c * 8192), coef2 = int16_t(c * c * -4096);
 
     out = {int(rate), channels, std::vector<int16_t>(size_t(total) * channels)};
+    // loop points (vgmstream meta_adx.c): after the 0x14 (v3) or 0x18 + history (v4) header, when the header has room
+    const size_t loops = version == 3 ? 0x14 : 0x18 + size_t(channels > 1 ? 4 * channels : 8);
+    if ((version == 3 || version == 4) && data >= 6 + loops + 0x18 && Be(&w[loops + 4], 4) != 0) {
+        const uint32_t start = Be(&w[loops + 8], 4), end = Be(&w[loops + 0x10], 4);
+        if (end > start && end <= total) out.loop_start = start, out.loop_end = end;
+    }
     const size_t frame_bytes = size_t(frame_size) * channels;
     const int per_frame = (frame_size - 2) * 2;  // 32 samples
     std::vector<int> hist1(channels), hist2(channels);

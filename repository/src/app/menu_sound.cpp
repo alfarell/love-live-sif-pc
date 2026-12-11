@@ -36,6 +36,7 @@ const cri::Pcm* Load(int cue) {
     // game's own level for its menu sounds (the CRI player's category volume) is not traced; tune by ear if needed
     constexpr float kGain = 0.7f;
     for (int16_t& v : pcm.samples) v = int16_t(float(v) * kGain);
+    if (pcm.loop_end) LogInfo("sound: cue {} loops frames {}-{} of {}", cue, pcm.loop_start, pcm.loop_end, pcm.Frames());
     return &pcm;
 }
 
@@ -96,6 +97,17 @@ int Play(Cue cue) { return Start(cue); }
 int Loop(Cue cue, double seconds) {
     if (!g_audio || !g_vfs || cue == kNone) return -1;
     const cri::Pcm& pcm = *Load(cue);
+    if (pcm.loop_end > pcm.loop_start && pcm.rate) {  // its own loop points (M30 T5): the start, then the body repeated
+        const size_t ch = size_t(pcm.channels), body = pcm.loop_end - pcm.loop_start;
+        cri::Pcm looped{pcm.rate, pcm.channels, {pcm.samples.begin(), pcm.samples.begin() + ptrdiff_t(pcm.loop_end * ch)}};
+        const size_t want = size_t(seconds * pcm.rate) + body;
+        while (looped.Frames() < want) {
+            looped.samples.insert(looped.samples.end(), pcm.samples.begin() + ptrdiff_t(pcm.loop_start * ch),
+                                  pcm.samples.begin() + ptrdiff_t(pcm.loop_end * ch));
+        }
+        LogInfo("sound: cue {} (looping)", int(cue));
+        return g_audio->PlaySound(looped);
+    }
     const double length = pcm.rate ? double(pcm.Frames()) / pcm.rate : 0;
     return Start(cue, length > 0 ? int(std::ceil(seconds / length)) + 1 : 1);
 }

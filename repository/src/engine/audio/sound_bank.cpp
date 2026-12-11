@@ -61,6 +61,7 @@ bool LoadCueMix(const Vfs& vfs, const CueSheet& sheet, int64_t cue_id, int rate,
     std::vector<Layer> layers;
     if (!sheet.FindLayersById(cue_id, layers, error)) return false;
     std::vector<float> mix;
+    out.loop_start = out.loop_end = 0;
     for (const Layer& l : layers) {
         Pcm pcm;
         if (!LoadWave(vfs, sheet, l.wave, pcm, error)) return false;
@@ -68,6 +69,9 @@ bool LoadCueMix(const Vfs& vfs, const CueSheet& sheet, int64_t cue_id, int rate,
         if (in_frames == 0 || pcm.rate <= 0) continue;
         const double step = double(pcm.rate) / rate;
         const size_t frames = size_t(double(in_frames) / step);
+        if (pcm.loop_end > 0 && out.loop_end == 0) {  // the first layer's loop, at the target rate
+            out.loop_start = size_t(double(pcm.loop_start) / step), out.loop_end = std::min(frames, size_t(double(pcm.loop_end) / step));
+        }
         if (mix.size() < frames * size_t(channels)) mix.resize(frames * size_t(channels), 0.0f);
         const auto sample = [&](size_t f, int c) {  // input frame f, output channel c
             const size_t ic = size_t(pcm.channels);
@@ -88,6 +92,7 @@ bool LoadCueMix(const Vfs& vfs, const CueSheet& sheet, int64_t cue_id, int rate,
     }
     out.rate = rate;
     out.channels = channels;
+    if (out.loop_end <= out.loop_start) out.loop_start = out.loop_end = 0;
     out.samples.resize(mix.size());
     for (size_t i = 0; i < mix.size(); ++i) out.samples[i] = int16_t(std::clamp(mix[i], -32768.0f, 32767.0f));
     return !out.samples.empty() || Fail(error, "cue id " + std::to_string(cue_id) + " decoded empty");
