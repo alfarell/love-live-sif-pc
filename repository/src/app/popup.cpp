@@ -195,6 +195,9 @@ void UnlockPopup::Open(const std::string& message, const std::string& name, bool
         ui_.SetMaterialTexture(part, "M_cd_cover", picture);
     }
     ui_.SetMaterialUv(std::string(kRelease) + "/uip0005_SelectButton00", "button_text00_M", 0, 0.375f);  // "OK"
+    // the title "Notice" (M31 T5; shadPS4 work/m19/shad/res3.png): FUN_001646A0 sets no title and the game shows Notice,
+    // while the frame's first row reads Confirm; title_text00_M rows of 1/16, as Popup's kNotice
+    ui_.SetMaterialUv(std::string(kRelease) + "/uip1003_ComPopBG02", "title_text00_M", 0, float(Popup::kNotice) / 16.0f);
     ui_.Play("*", UiScreen::ClipName(1), false);
     open_ = true;
     LogInfo("unlock: pop-up: {} {} '{}'", stage ? "stage" : "song", id, name);

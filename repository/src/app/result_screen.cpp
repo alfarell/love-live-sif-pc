@@ -61,7 +61,7 @@ void DrawMember(Renderer& renderer, Navigator& nav) {
 // the birthday event plate on the score page (M30 T3)
 constexpr const char* kPlate = "uil0032_Res_BDPlateSet00";
 // the list scrolls inside a stencil: _00 sits under the left arrow, so the visible icons are _01-_08 (as in s22)
-constexpr int kIcons = 8, kKeySlots = 2, kStandardSlots = 16;
+constexpr int kIcons = 7, kKeySlots = 2, kStandardSlots = 16;  // item icons: slots 01-07 on the panel (00, 08 off it)
 
 std::string Two(const char* format, int k) {
     char s[96];
@@ -134,24 +134,34 @@ struct RevealParts {
     std::vector<std::string> icons, standard, keys;
 };
 
+// The item icons from row `first` on, seven at a time (slots 01-07); the list's arrows show while rows lie beyond the
+// seven (M31 T5; FUN_002575F0 brings them in with clip 1, then loops clip 5). Left / Right move the window with the focus
+void ShowIcons(UiScreen& ui, const LiveResult& r, int first) {
+    const std::string list = kReward + "/uil0011_RewNomalList00";
+    ui.HideInstance(list + "/uip0020_RewIcon00_00", true);
+    ui.HideInstance(list + "/uip0020_RewIcon00_08", true);
+    for (int k = 0; k < kIcons; ++k) {
+        const int row = first + k;
+        ui.HideInstance(IconPath(k), row >= r.Rows());
+        ui.HideNode(IconPath(k), "icon_frame00_eff", true);
+        if (row < r.Rows()) ui.SetMaterialTexture(IconPath(k), "item_icon00_M", RowIconPath(RowKind(r, row)));
+    }
+    const std::string left = list + "/common_uip0006_ArrowLeft00", right = list + "/common_uip0007_ArrowRight00";
+    const bool more = r.Rows() > kIcons;
+    for (const auto& [arrow, on] : {std::pair{left, more && first > 0}, std::pair{right, more && first + kIcons < r.Rows()}}) {
+        ui.HideInstance(arrow, !on);
+        if (on) ui.Play(arrow, UiScreen::ClipName(5), true);  // their loop
+    }
+}
+
 // Items Obtained: one icon per item row (uil0011_RewNomalList00: skill cards, the booster, badges), the materials split
 // into key materials (two slots) and standard ones (16) with "x amount" and the new total (uil0012_RewMaterialList00).
 // Received profile cards (row kind 3) come only from the network (M30 T1 A1) and are not built.
 RevealParts FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m) {
     RevealParts parts;
     ShowFriendship(ui, r, items, m, r.friendship.before + r.friendship.gained);
-    const std::string list = kReward + "/uil0011_RewNomalList00";
-    ui.HideInstance(list + "/common_uip0007_ArrowRight00", true);
-    ui.HideInstance(list + "/common_uip0006_ArrowLeft00", true);
-    ui.HideInstance(list + "/uip0020_RewIcon00_00", true);
-    for (int k = 0; k < kIcons; ++k) {
-        ui.HideInstance(IconPath(k), k >= r.Rows());
-        ui.HideNode(IconPath(k), "icon_frame00_eff", true);
-        if (k < r.Rows()) {
-            ui.SetMaterialTexture(IconPath(k), "item_icon00_M", RowIconPath(RowKind(r, k)));
-            parts.icons.push_back(IconPath(k));
-        }
-    }
+    ShowIcons(ui, r, 0);
+    for (int k = 0; k < std::min(kIcons, r.Rows()); ++k) parts.icons.push_back(IconPath(k));  // the reveal's 7
     const std::string mats = kReward + "/uil0012_RewMaterialList00";
     ui.SetInstanceText(mats + "/uip0012_RewMaterialWin00", 0, m.Get(548));  // [Key Materials]
     ui.SetInstanceText(mats + "/uip0012_RewMaterialWin00", 1, m.Get(549));  // [Standard Materials]
@@ -288,7 +298,7 @@ struct Reveal {
 // level (message 560; a duplicate shows "old → new", message 554). A badge: the badge plate with its name and "Archive
 // Badge" (562). A booster: boost_item00 with reward_5003 and message 561.
 void ShowCard(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m, int language,
-              const std::string& lang, int focus) {
+              const std::string& lang, int focus, int first = 0) {
     const std::string preview = kReward + "/uil0013_RewPreview00", window = kReward + "/uip0015_RewWindow00";
     const std::string reward = preview + "/uip0013_Reward00", badge = preview + "/ctg03_uip0006_Badge00";
     const int kind = focus < r.Rows() ? RowKind(r, focus) : -1;
@@ -299,8 +309,8 @@ void ShowCard(UiScreen& ui, const LiveResult& r, const ResultItems& items, const
     ui.HideInstance(preview, !shown);
     ui.HideInstance(window, !shown);
     for (int k = 0; k < kIcons; ++k) {
-        ui.HideNode(IconPath(k), "icon_frame00_on", k != focus);
-        ui.HideNode(IconPath(k), "icon_frame00_off", k == focus);
+        ui.HideNode(IconPath(k), "icon_frame00_on", first + k != focus);
+        ui.HideNode(IconPath(k), "icon_frame00_off", first + k == focus);
     }
     if (!shown) return;
     for (const char* node : {"rew_card_frame01", "rew_card01"}) ui.HideNode(reward, node, true);
@@ -641,7 +651,7 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         box.Open();
     };
     bool rewards = false;  // the Items Obtained page is showing
-    int focus = 0;
+    int focus = 0, first = 0;  // the focused item row and the first of the seven shown
     cri::CueSheet voice;
     const bool speaks = items && items->audio && r.friendship.member && cri::LoadCueSheet(vfs, "voice", voice, &error);
     Reveal reveal;
@@ -743,7 +753,9 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             } else if (rewards && (left || right)) {
                 const int n = std::max(1, r.Rows());
                 focus = (focus + (right ? 1 : n - 1)) % n;
-                ShowCard(ui, r, *items, messages, language, lang, focus);
+                first = std::clamp(first, focus - kIcons + 1, focus);  // keep the focus among the seven
+                ShowIcons(ui, r, first);
+                ShowCard(ui, r, *items, messages, language, lang, focus, first);
                 if (focus < r.Rows()) {
                     const int kind = RowKind(r, focus);
                     if (kind == 0) LogInfo("result: skill card {}", r.skills[size_t(focus)].card);

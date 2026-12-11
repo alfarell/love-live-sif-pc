@@ -846,6 +846,13 @@ int main(int argc, char** argv) {
                             result.unlocked_chart = 13;
                             sif::LogInfo("unlock: song {:04d} ADVENTURE", result.song);
                         }
+                        // CHALLENGE (AC) with A or better on EXTREME (AC), variant 3, on saves with the locks (M31 T5)
+                        const auto extreme = before.records.find({result.song, 3});
+                        if (result.variant == 3 && result.rank >= 3 && save.sets.contains("stage_open") &&
+                            (extreme == before.records.end() || extreme->second.best_rank < 3)) {
+                            result.unlocked_chart = 4;
+                            sif::LogInfo("unlock: song {:04d} CHALLENGE", result.song);
+                        }
                     }
                     if (!view_mode) {  // the group missions count per group: the played member's (M15 Q2)
                         const int g = sif::member::Mode(skills.member);

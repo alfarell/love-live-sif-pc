@@ -206,12 +206,21 @@ const save::ChartRecord* Record(const save::SaveData* save, int song, int varian
 }
 
 // ADVENTURE (home, the last card) opens with rank A or better on the song's HYPER: the card's own text, "Unlock by
-// getting A or higher in HYPER" (shadPS4, M10). shortcut: the arcade CHALLENGE lock ("... in EXTREME(AC)") is not
-// applied, so the arcade mode stays as before; add it when the user wants the game's arcade lock too
-// shortcut: the game also darkens a locked card and plate; the UI layer has no colour override for parts, so the port
-// shows only the padlock and the hint. Add a tint when it is wanted
+// getting A or higher in HYPER" (shadPS4, M10). CHALLENGE (AC, the last arcade card) the same way on EXTREME (AC),
+// "... in EXTREME(AC)" (M31 T5; FUN_000A68D0: difficulty index 7 unlocks 8). Like the stage locks (M30 T4), the arcade
+// lock applies to saves begun since then (the "stage_open" set); older saves keep CHALLENGE open as before.
+// A locked card and plate are greyed (SetInstanceColor, the game's 0xFF999999 for a disabled part)
+// the language's 20_setup pack ("ui2/20_setup_en.pac"), for textures swapped in (set as the screen starts)
+std::string setup_pack = "ui2/20_setup.pac";
+
 bool Locked(const Mode& mode, const save::SaveData* save, int song, int d) {
-    if (!mode.home || d != 3) return false;
+    if (mode.view) return false;
+    if (!mode.home) {
+        if (d != 4 || !save || !save->sets.contains("stage_open")) return false;
+        const save::ChartRecord* extreme = Record(save, song, mode.Variant(3));
+        return !extreme || extreme->best_rank < 3;
+    }
+    if (d != 3) return false;
     const save::ChartRecord* hyper = Record(save, song, mode.Variant(2));
     return !hyper || hyper->best_rank < 3;  // 0 D, 1 C, 2 B, 3 A
 }
@@ -502,7 +511,9 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
         const save::ChartRecord* record = song ? Record(save, song->id, mode.Variant(d)) : nullptr;
         ui.HideNode(card, "lank_result00", !record);
         if (record) ui.SetMaterialUv(card, "result_evaluation00", 0.125f * float(record->best_rank), 0);
-        ui.HideNode(card, "lock_icon00", !song || !Locked(mode, save, song->id, d));
+        const bool card_locked = song && Locked(mode, save, song->id, d);
+        ui.HideNode(card, "lock_icon00", !card_locked);
+        ui.SetInstanceColor(card, card_locked ? std::array<float, 3>{0.6f, 0.6f, 0.6f} : std::array<float, 3>{1, 1, 1});
         ui.SetMaterialUv(badge, "difficulty_star00", cell[0], cell[1]);
     }
     ui.HideInstance(std::string(kRoot) + "/uil0010_MusicSelect00/" + mode.Cards(), step >= kStageStep || mode.view);
@@ -514,9 +525,16 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
             std::snprintf(node, sizeof(node), "difficultyStar%02d", s);
             ui.HideNode(plate, node, s >= stars);
         }
-        // a locked chart: the padlock and the unlock hint (setup_select_playstatus_text00_01 "Unlock by getting A or
-        // higher in HYPER"; _02 is the AC one, "... in EXTREME(AC)", not used: the port keeps CHALLENGE open)
+        // a locked chart: the padlock, the unlock hint (setup_select_playstatus_text00_01 "Unlock by getting A or
+        // higher in HYPER"; _02 on the arcade plates, "... in EXTREME(AC)") and the grey
         const bool locked = song && Locked(mode, save, song->id, d);
+        ui.SetInstanceColor(plate, locked ? std::array<float, 3>{0.6f, 0.6f, 0.6f} : std::array<float, 3>{1, 1, 1});
+        if (locked && !mode.home) {  // the plate's own hint is the home one ("... in HYPER")
+            if (!ui.SetMaterialTexture(plate, "M_select_playstatus_tex00",
+                                       setup_pack + "/texture.pac/setup_select_playstatus_text00_02_T.btx")) {
+                LogWarn("song select: no AC unlock hint in {}", setup_pack);
+            }
+        }
         ui.HideNode(plate, "select_playstatus_tex00", !locked);
         ui.HideNode(plate, "setup_difficulty_lock00", !locked);
         for (const char* node : {"select_playstatus_tex01", "select_bg_eff00"}) ui.HideNode(plate, node, true);
@@ -544,6 +562,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                          const PrepareExtras* extras) {
     route::SetScreen("select");
     const Mode mode{home || view, view};
+    setup_pack = lang.empty() ? "ui2/20_setup.pac" : "ui2/20_setup_" + lang + ".pac";
     std::vector<SongInfo> songs;
     std::string error;
     const int language = lang == "en" ? 1 : lang == "cn" ? 2 : lang == "tw" ? 3 : 0;

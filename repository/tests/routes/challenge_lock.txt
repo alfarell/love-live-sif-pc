@@ -1,0 +1,35 @@
+# M31 T5: on a save with the game's locks (seed stage_locks), Play Live Show (AC)'s CHALLENGE is locked until A or better
+# on EXTREME (AC): greyed, its padlock and "... in EXTREME(AC)", and OK refused (FUN_000A68D0: index 7 unlocks 8)
+#! seed stage_locks
+#! tutorial
+#! visible
+timeout 90s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key down
+wait 600ms
+key enter
+expect screen select 20s
+expect log tutorial: pop-up 1
+wait 1000ms
+key enter
+expect log tutorial: closed
+wait 1200ms
+key enter
+wait 1200ms
+shot challenge_locked
+key enter
+expect log song select: difficulty 4 is locked
+key left
+wait 400ms
+key enter
+wait 800ms
+expect nolog song select: difficulty 3 is locked
+key esc
+wait 800ms
+key esc
+wait 800ms
+key esc
+expect screen menu 20s
+expect nolog error
