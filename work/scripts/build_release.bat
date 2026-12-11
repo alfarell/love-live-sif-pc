@@ -3,7 +3,7 @@ rem Builds the release build into work\build\release (configure it first as in r
 rem Finds Visual Studio with vswhere and runs from the repository folder next to this script, so it works on any PC.
 setlocal EnableDelayedExpansion
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -property installationPath`) do set "VSDIR=%%i"
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath`) do set "VSDIR=%%i"
 if not defined VSDIR (echo Visual Studio not found & exit /b 1)
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
 rem keep w64devkit (if installed) off PATH so CMake does not pick its gcc tools
