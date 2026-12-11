@@ -13,6 +13,7 @@
 #include "app/menu_sound.h"
 #include "app/popup.h"
 #include "app/route.h"
+#include "app/sort_popup.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
@@ -61,7 +62,7 @@ std::string PopRow(int k) { return Two(kPop + "/uip0091_MedPopSelect00", k); }
 // The card strip under the panel: the song select's uil0013_MusicList00 (11 plates, _00 the focused one in the middle,
 // then 01 / 02 to its left and right, 03 / 04 ...; M29 T3, shadPS4 M29 T1 22_songs.png, 23_costumes.png)
 const std::string kStrip = kSelect + "/uil0013_MusicList00";
-constexpr int kStripPlates = 11, kStripPage = 7;  // shortcut: a page is the seven plates on screen (not traced)
+constexpr int kStripPlates = 11, kStripPage = 7;  // a page is 7 cards (FUN_001A1590: (items + 6) / 7 pages; M31 T1)
 std::string StripPlate(int k) { return Two(kStrip + "/uil0030_SelectPlate00", k); }
 int StripOffset(int k) { return k == 0 ? 0 : (k % 2 ? -(k + 1) / 2 : k / 2); }
 
@@ -112,8 +113,10 @@ struct Screen {
     bool editing = false;
     save::MedleyList draft;
     int line = 0;
-    // the Edit Slot / Change Stage panel: 0 closed, 1 Edit Slot (rows Songs, Costumes), 2 Change Stage (row Stage)
+    // the Edit Slot / Change Stage panel: 0 closed, 1 Edit Slot (rows 0 Songs, 1 Costumes, 2 OK), 2 Change Stage (row
+    // Stage)
     int panel = 0, panel_row = 0;
+    SortPopup sort;  // Filter / Sort on the Songs row (M31 T3)
     medley::Entry slot{};
     int stage_pick = 0;
     // Rename: the name being typed (PC keyboard; the game uses the PS4 IME)
@@ -182,13 +185,28 @@ struct Screen {
         }
         return nullptr;
     }
-    // What editing offers: the group's songs (Saint Snow's with Aqours) and costumes, owned ones only
+    // What editing offers: the group's songs (Saint Snow's with Aqours), owned ones only, through Filter / Sort (the song
+    // select's list, which Edit Slot drives; M31 T3), and costumes
     std::vector<int> SongChoices() const {
-        std::vector<int> out;
+        std::vector<live::SongInfo> mine;
         for (const auto& s : songs) {
-            if ((Group() == 0 ? s.group == 0 : s.group != 0) && (!owned || owned->Song(s.id))) out.push_back(s.id);
+            if ((Group() == 0 ? s.group == 0 : s.group != 0) && (!owned || owned->Song(s.id))) mine.push_back(s);
         }
+        std::vector<live::SongInfo> kept = mine;
+        live::sort::Apply(kept, save.song_sort, Group());
+        if (kept.empty()) kept = mine;  // shortcut: as the song select, never an empty list
+        std::vector<int> out;
+        for (const auto& s : kept) out.push_back(s.id);
         return out;
+    }
+    // OK can be chosen once the slot has a song and a costume (the game asks FUN_000CB5B0(costume, song); not traced)
+    bool SlotReady() const { return slot.song > 0 && slot.costume >= 0; }
+    // Up / Down through the game's row order OK, Songs, Costumes (FUN_001804E0 +0x474), skipping OK while not ready
+    void MoveRow(int dir) {
+        int g = (panel_row + 1) % 3;  // the game's row: 0 OK, 1 Songs, 2 Costumes
+        g = (g + (dir > 0 ? 1 : 2)) % 3;
+        if (g == 0 && !SlotReady()) g = dir > 0 ? 1 : 2;
+        panel_row = (g + 2) % 3;
     }
     std::vector<int> CostumeChoices() const {
         std::vector<int> out;
@@ -268,26 +286,30 @@ struct Screen {
             ui.HideNode(row, "costume_lock00", !(e.costume >= 0 && owned && !owned->Costume(e.costume)));
         }
         // the help line: 413 Your, 412 Recommended!, 415 editing; 416-418 in the panel
-        const int help = panel == 1 ? (panel_row == 0 ? 416 : 417) : panel == 2 ? 418 : editing ? 415 : own ? 413 : 412;
+        const int help = panel == 1 ? 416 + panel_row : panel == 2 ? 418 : editing ? 415 : own ? 413 : 412;
         ui.SetInstanceText(kTicker, 0, messages.Get(help));
         ApplyPanel();
     }
 
     // The Edit Slot / Change Stage panel (uil0056_MedSelectPop00) and, on the Songs and Costumes rows, the card strip
     // under it (FUN_001804E0: the song select's strip; M29 T3): Left / Right move one card, L1 / R1 a page, and the
-    // focused card is the slot's. shortcut: the Change Stage panel steps its stages without a strip (not seen);
-    // Filter / Sort (□ on the song row, uip0016_SortInfo00) is not built
+    // focused card is the slot's; the OK row has no strip (shadPS4 M29 21_editslot). shortcut: the Change Stage panel
+    // steps its stages without a strip (not seen)
     void ApplyPanel() {
         ui.HideInstance(kSelect, panel == 0);
-        const bool strip = panel == 1;
+        const bool strip = panel == 1 && panel_row < 2;
         for (const char* part : {"/uil0013_MusicList00", "/uil0017_MenuPage00", "/common_uip0201_ComBeltBG_Member01_00",
                                  "/common_uip0201_ComBeltBG_Member01_01"}) {
             ui.HideInstance(kSelect + part, !strip);
         }
-        for (const char* part : {"/common_uip0052_ButtonSquare00", "/uip0016_SortInfo00"}) ui.HideInstance(kSelect + part, true);
+        // the Songs row's Filter / Sort: its bar and the □ hint (M31 T3)
+        for (const char* part : {"/common_uip0052_ButtonSquare00", "/uip0016_SortInfo00"}) {
+            ui.HideInstance(kSelect + part, !(panel == 1 && panel_row == 0));
+        }
+        if (panel == 1 && panel_row == 0) ApplySortInfo(ui, kSelect + "/uip0016_SortInfo00", save.song_sort, Group());
         // "Change to special color" (639) / "Default" (638) over the costume row when its costume has a special colour;
-        // □ switches it (FUN_001804E0's branch for the costume row; Hypothesis: the key, by the help bar's □)
-        const bool colours = panel == 1 && panel_row == 1 && HasSpecial(slot.costume);
+        // L2 steps it (FUN_001804E0: pad 0x1000 while +0x130 shows; M31 T1)
+        const bool colours = panel == 1 && panel_row == 1 && Colours(slot.costume) > 0;
         ui.HideInstance(kPop + "/uil0057_MedColorChange00", !colours);
         if (colours) ui.SetInstanceText(kPop + "/uil0057_MedColorChange00", 0, messages.Get(slot.colour ? 638 : 639));
         if (strip) ApplyStrip();
@@ -296,7 +318,7 @@ struct Screen {
         ui.SetInstanceText(kPlate, 1, panel == 1 ? messages.Get(634) : messages.Get(636));
         ui.SetInstanceText(kPlate, 2, panel == 1 ? messages.Get(635) : "");
         ui.SetInstanceText(kPlate, 3, "");
-        const int rows = panel == 1 ? 2 : 1;
+        const int rows = panel == 1 ? 2 : 1;  // Edit Slot's third row, OK, is the SelectButton below
         for (int r = 0; r < 3; ++r) {
             const std::string p = PopRow(r);
             ui.HideInstance(p, r >= rows);
@@ -341,17 +363,27 @@ struct Screen {
             }
         }
         ui.SetMaterialUv(kPop + "/common_uip0005_SelectButton00", "button_text00_M", 0, 3 * 0.125f);  // "OK"
-        ui.HideNode(kPop + "/common_uip0005_SelectButton00", "button_bg00_on", false);
-        ui.HideNode(kPop + "/common_uip0005_SelectButton00", "button_bg00_off", true);
+        const bool ok = panel == 2 || panel_row == 2;
+        ui.HideNode(kPop + "/common_uip0005_SelectButton00", "button_bg00_on", !ok);
+        ui.HideNode(kPop + "/common_uip0005_SelectButton00", "button_bg00_off", ok);
     }
 
-    // A costume with a special colour (_v1) for any member of the group (medley_live wears dNNN_vC where she has it)
-    bool HasSpecial(int costume) const {
-        if (costume < 0) return false;
-        for (int m = Group() == 0 ? 1 : 11; m <= (Group() == 0 ? 9 : 22); ++m) {
-            if (m != 20 && vfs.Exists(member::CostumePack(m, costume, true))) return true;
+    // A costume's special colours: _v1, _v2 ... that any member of the group has (medley_live wears dNNN_vC where she
+    // has it; the game's count is the costume's +4, which the packs stand in for)
+    int Colours(int costume) const {
+        if (costume < 0) return 0;
+        const int d = costume == 25 ? 0 : costume;  // as member::CostumePack
+        int n = 0;
+        for (bool more = true; more;) {
+            more = false;
+            for (int m = Group() == 0 ? 1 : 11; m <= (Group() == 0 ? 9 : 22) && !more; ++m) {
+                char pack[64];
+                std::snprintf(pack, sizeof(pack), "chr/c%02d/d%03d/d%03d_v%d.pac", m, d, d, n + 1);
+                more = m != 20 && vfs.Exists(pack);
+            }
+            n += more;
         }
-        return false;
+        return n;
     }
     // The strip's cards around the row's value: covers and titles on the Songs row, costume pictures and names on the
     // Costumes row; the counter "N/M" (uip0014_MusicNumber00 for songs, uip0049_CosNumber00 "N/M Sets" for costumes)
@@ -553,25 +585,44 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
                 s.Apply();
                 continue;
             }
+            if (s.sort.IsOpen()) {  // Filter / Sort over Edit Slot (M31 T3)
+                if (!s.sort.Key(s.ui, k)) {
+                    s.save.song_sort = s.sort.Bits();
+                    const auto c = s.SongChoices();
+                    if (!c.empty() && std::find(c.begin(), c.end(), s.slot.song) == c.end()) s.slot.song = c.front();
+                }
+                s.Apply();
+                continue;
+            }
             if (s.panel) {  // Edit Slot / Change Stage
                 switch (k) {
                     case SDL_SCANCODE_UP:
                     case SDL_SCANCODE_DOWN:
-                        if (s.panel == 1) s.panel_row = 1 - s.panel_row;
+                        if (s.panel == 1) s.MoveRow(k == SDL_SCANCODE_DOWN ? 1 : -1);
                         break;
-                    case SDL_SCANCODE_LEFT: s.Step(-1); break;
-                    case SDL_SCANCODE_RIGHT: s.Step(1); break;
-                    case SDL_SCANCODE_PAGEUP: if (s.panel == 1) s.Step(-kStripPage); break;
-                    case SDL_SCANCODE_PAGEDOWN: if (s.panel == 1) s.Step(kStripPage); break;
-                    case SDL_SCANCODE_Q:  // □ on the costume row: the next special colour (0 normal, 1 _v1)
-                        if (s.panel == 1 && s.panel_row == 1 && s.HasSpecial(s.slot.costume)) {
-                            s.slot.colour = (s.slot.colour + 1) % 2;
-                            LogInfo("medley edit: costume {} colour {}", s.slot.costume, s.slot.colour);
+                    case SDL_SCANCODE_LEFT: if (s.panel_row < 2) s.Step(-1); break;
+                    case SDL_SCANCODE_RIGHT: if (s.panel_row < 2) s.Step(1); break;
+                    case SDL_SCANCODE_PAGEUP: if (s.panel == 1 && s.panel_row < 2) s.Step(-kStripPage); break;
+                    case SDL_SCANCODE_PAGEDOWN: if (s.panel == 1 && s.panel_row < 2) s.Step(kStripPage); break;
+                    case SDL_SCANCODE_Q:  // □ on the Songs row: Filter / Sort (FUN_00194DB0, state 7)
+                        if (s.panel == 1 && s.panel_row == 0) s.sort.Open(s.ui, save.song_sort, s.Group());
+                        break;
+                    case SDL_SCANCODE_HOME:  // L2 on the Costumes row: the next special colour, then Default again
+                        if (s.panel == 1 && s.panel_row == 1) {
+                            if (const int n = s.Colours(s.slot.costume); n > 0) {
+                                s.slot.colour = (s.slot.colour + 1) % (n + 1);
+                                LogInfo("medley edit: costume {} colour {}", s.slot.costume, s.slot.colour);
+                            }
                         }
                         break;
                     case SDL_SCANCODE_SPACE:
-                    case SDL_SCANCODE_RETURN:  // OK
+                    case SDL_SCANCODE_RETURN:  // OK: Edit Slot's OK row (se008), Change Stage's button
+                        if (s.panel == 1 && s.panel_row != 2) {
+                            menu_sound::Replace(menu_sound::kNone);  // the game acts on Enter on the OK row only
+                            break;
+                        }
                         if (s.panel == 1) {
+                            menu_sound::Replace(menu_sound::kSet);
                             s.draft.entries[size_t(s.line)] = s.slot;
                             LogInfo("medley edit: slot {} = song {:04d}, costume {}", s.line + 1, s.slot.song, s.slot.costume);
                         } else if (s.StageLocked(s.stage_pick)) {
@@ -613,10 +664,11 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
                         s.panel = 2, s.panel_row = 0;
                         s.stage_pick = s.draft.stage > 0 ? s.draft.stage : medley::DefaultStage(s.Group());
                         break;
-                    case SDL_SCANCODE_SPACE:  // Cross Modify: Edit Slot NN
-                        s.panel = 1, s.panel_row = 0;
+                    case SDL_SCANCODE_SPACE:  // Cross Modify: Edit Slot NN, on its OK row when the slot is set
+                        s.panel = 1;
                         s.slot = list[size_t(s.line)];
                         if (s.slot.song <= 0) s.slot = {};
+                        s.panel_row = s.SlotReady() ? 2 : 0;
                         LogInfo("medley edit: slot {} open", s.line + 1);
                         break;
                     case SDL_SCANCODE_RETURN:  // touchpad Finish Editing
@@ -705,6 +757,7 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
             continue;
         }
         s.ui.DrawLayout(renderer, kRoot, 1.0f);
+        s.sort.Draw(renderer, s.ui);
         popup.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();

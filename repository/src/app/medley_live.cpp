@@ -157,7 +157,7 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
     ui.HideNode(std::string(kEnd) + "/common_uip0008_GroupTab00", "select_group01", !aqours);
     // the navigator of the list's group in 3D on the right, in her menu costume (shadPS4 M29 T1 s35_wait/0020: Riko on
     // an Aqours list). The game draws her into uip0053_MedChara00's render target; the port draws her in 3D with the
-    // top menu's camera. shortcut: that camera, not the game's framing (not traced)
+    // results' camera (M31 T3: s35_wait frames her as res1.png and v13.png do)
     ui.HideInstance(std::string(kEnd) + "/uip0053_MedChara00", true);
     Navigator nav;
     if (save) {
@@ -243,7 +243,7 @@ bool RunMedleyEnd(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
         }
         ui.DrawLayout(renderer, kEnd, 1.0f);
         renderer.Use3D();
-        nav.Draw(renderer, Navigator::MenuCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
+        nav.Draw(renderer, Navigator::ResultCamera(float(renderer.Width()) / float(std::max(1, renderer.Height()))));
         menu.Draw(renderer);
         fade.Draw(renderer);
         renderer.EndFrame();

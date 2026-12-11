@@ -5,8 +5,10 @@
 # list?"; Square opens Rename (PC keyboard) and Enter keeps it; the list starts (Back / OK), Esc ends the medley and
 # Cross (End) returns to the Set List screen. shadPS4 work/m16/shad f3, g0-g5 (R2)
 # M27 T3: the discard pop-up opens with its sound (analysis 202612061803-m27-menu-sounds)
-# M29 T3: the card strip under Edit Slot (songs, then costumes), L1 / R1 pages, □ on the costume row (a colour only
-# when the costume has one)
+# M29 T3: the card strip under Edit Slot (songs, then costumes), L1 / R1 pages
+# M31 T3: Edit Slot's rows Songs, Costumes and OK (Enter acts on OK only; an empty slot opens on Songs, OK skipped until
+# it has a song and a costume); □ on the Songs row opens Filter / Sort (Esc closes it); L2 (Home) on the Costumes row
+# steps the special colour (only when the costume has one)
 #! visible
 #! data medley_edit
 timeout 150s
@@ -40,6 +42,12 @@ expect log medley edit: slot 1 open
 key right
 wait 400ms
 shot edit_strip_songs
+key q
+expect log sort: open
+wait 400ms
+shot edit_sort
+key esc
+expect log sort: closed
 key pagedown
 wait 200ms
 key pageup
@@ -49,8 +57,13 @@ wait 200ms
 key right
 wait 400ms
 shot edit_slot
-key q
+key home
 wait 200ms
+key enter
+expect nolog medley edit: slot 1 = song
+key down
+wait 300ms
+shot edit_ok
 key enter
 expect log medley edit: slot 1 = song
 key down
@@ -60,6 +73,8 @@ expect log medley edit: slot 2 open
 key right
 wait 200ms
 key right
+wait 200ms
+key up
 wait 200ms
 key enter
 expect log medley edit: slot 2 = song

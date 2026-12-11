@@ -2,6 +2,7 @@
 // Everything one live (song play) needs from the dump: the playable chart, the judgement windows and the music.
 
 #include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,26 @@ bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, st
 // After a live on stage folder `played` ("stNNN"; M30 T4, eboot FUN_0007CF30): the first stage after it in the
 // game's order, of its group, that the save still locks is opened. Returns its id, 0 if none.
 int UnlockNextStage(save::SaveData& save, const std::vector<StageInfo>& stages, const std::string& played);
+
+// The song list's Filter / Sort (M31 T3; eboot FUN_0018A960 the list, FUN_001954E0 the pop-up, FUN_00189AC0 the bar;
+// the save word S+0x558FC, save::SaveData::song_sort). Bit 1 Alphabetical Order (else Default Order); the filters:
+// bit 2 Songs for Nine, 3 Solo Songs, 4-6 Printemps / lily white / BiBi, 7-9 CYaRon! / AZALEA / Guilty Kiss, 10 + n
+// the member of index n (MemberIndex); bit 30 Obtained Songs First.
+namespace sort {
+constexpr uint32_t kAlphabetical = 1u << 1, kNine = 1u << 2, kSolo = 1u << 3, kObtainedFirst = 1u << 30;
+// The `mode`'s filter bits (0 µ's 0x7FC7C, 1 Aqours with Saint Snow 0x3FF8038C), its subunit and member bits
+uint32_t Filters(int mode);
+uint32_t Units(int mode);
+uint32_t Members(int mode);
+// µ's 1-9 -> 0-8, Aqours 11-19 -> 9-17, Saint Snow 21-22 -> 18-19 (FUN_0001E5A0; -1 others)
+int MemberIndex(int member);
+// No filter of the mode set, or any set one matches: 9 singers, 1 singer, the subunit, or one of the singers
+bool Passes(const SongInfo& song, uint32_t bits, int mode);
+// Keeps the songs that pass, in the default order (the list's) or by title (bit 1). shortcut: the title's byte order
+// (case folded); the game sorts by its own key (FUN_0018DC60), not traced. Obtained Songs First changes nothing here:
+// the lists hold owned songs only
+void Apply(std::vector<SongInfo>& songs, uint32_t bits, int mode);
+}  // namespace sort
 
 // Live Show Medley's interval shots (M29 T3; FUN_000B2C80, analysis/202612101223-m29-rewards-medley-and-faces/
 // 202612101257-analysis.md B3): s_stage_datas +0x44, five shots of 13 floats in the game's Y-up world: the eye (3), the

@@ -678,8 +678,33 @@ static void Shoutout(const char* root) {
     Check(live::ShoutoutCue(t->data, 1, 0, 0.5f) == 0 && live::ShoutoutCue(t->data, 10, 5, 0.5f) == 0, "shoutout: none without amount or row");
 }
 
+// Filter / Sort (M31 T3): any set filter of the mode that matches keeps a song; bit 1 sorts by title
+static void SortRules() {
+    using namespace sif::live;
+    SongInfo nine{1, "Zeta", {}, {}, 0, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9}};
+    SongInfo solo{2, "alpha", {}, {}, 0, 5, {1}};
+    SongInfo printemps{3, "Mid", {}, {}, 0, 1, {1, 3, 8}};
+    SongInfo snow{4, "Snow", {}, {}, 2, 10, {21, 22}};
+    Check(sort::Passes(nine, 0, 0) && sort::Passes(nine, sort::kNine, 0) && !sort::Passes(solo, sort::kNine, 0),
+          "sort: no filter keeps all; Songs for Nine keeps 9 singers only");
+    Check(sort::Passes(solo, sort::kSolo, 0) && sort::Passes(solo, 1u << 10, 0) && !sort::Passes(solo, 1u << 11, 0),
+          "sort: Solo Songs, and Honoka's bit (10) keeps her song, Eli's (11) not");
+    Check(sort::Passes(printemps, 1u << 4, 0) && !sort::Passes(printemps, 1u << 5, 0) &&
+              sort::Passes(printemps, (1u << 5) | (1u << 12), 0),
+          "sort: Printemps (bit 4) matches unit 1, lily white (5) not; filters are or-ed (Kotori, bit 12)");
+    Check(sort::Passes(snow, 1u << 28, 1) && !sort::Passes(snow, 1u << 19, 1) && sort::Passes(snow, 1u << 19, 0),
+          "sort: Sarah's bit 28 in the Aqours mode; µ's mode ignores the Aqours bits");
+    std::vector<SongInfo> list{nine, solo, printemps};
+    sort::Apply(list, sort::kAlphabetical, 0);
+    Check(list.size() == 3 && list[0].id == 2 && list[1].id == 3 && list[2].id == 1, "sort: alphabetical, case folded");
+    list = {nine, solo, printemps};
+    sort::Apply(list, 1u << 10 | sort::kSolo, 0);
+    Check(list.size() == 3 && list[0].id == 1, "sort: Honoka's bit keeps her three songs in the default order");
+}
+
 int main(int argc, char** argv) {
     Effects();
+    SortRules();
     Synthetic();
     Groups();
     Skills();

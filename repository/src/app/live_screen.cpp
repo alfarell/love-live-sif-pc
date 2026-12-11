@@ -549,7 +549,8 @@ struct CameraRig {
     }
     // An interval shot at t (0..1 of its 300 frames, FUN_000B2C80): the eye and the target each drift by their offset in
     // the shot's camera axes (back = eye - target, right = up x back, up = back x right). Game Y-up (x, y, z) is the
-    // port's Z-up (x, -z, y). shortcut: a linear drift; the game's camera animation (+0x4D4 .. +0x53C) is not traced
+    // port's Z-up (x, -z, y). The drift is linear, as the game's (FUN_000B4B20 steps +0x4D4 / +0x508 by 1 frame through
+    // FUN_00022AF0 with curve 0, which FUN_00023AE0 leaves linear; M31 T1)
     static Mat4 Interval(const live::IntervalShot& s, float t, float aspect) {
         const Vec3 eye{s.eye[0], s.eye[1], s.eye[2]}, target{s.target[0], s.target[1], s.target[2]};
         const Vec3 back = Normalize(eye - target), right = Normalize(Cross({0, 1, 0}, back)), up = Cross(back, right);

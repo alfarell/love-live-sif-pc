@@ -1,0 +1,56 @@
+# M31 T3: Filter / Sort in the song select (□ on the song list; eboot FUN_001954E0). Honoka's filter (bit 10) and
+# Alphabetical Order (bit 1), OK; the list keeps her songs by title and the bar shows her icon. Then, reopened (the cursor
+# back on Default Order), Up lands on Release All, which clears the filters (the order stays) and OK closes.
+#! visible
+timeout 120s
+expect screen title 30s
+press enter until menu 30s
+wait 1500ms
+key enter
+expect screen select 20s
+wait 1500ms
+key q
+expect log sort: open, bits 0x0
+wait 800ms
+shot sort_open
+key down
+wait 300ms
+key down
+wait 300ms
+key down
+wait 300ms
+key enter
+expect log sort: button 7 (cell 10), bits 0x400
+key up
+wait 300ms
+key up
+wait 300ms
+key up
+wait 300ms
+key right
+wait 300ms
+key enter
+expect log sort: button 1 (cell 1), bits 0x402
+wait 600ms
+shot sort_choices
+key up
+wait 300ms
+key enter
+expect log sort: closed, bits 0x402
+expect log by filter 0x402
+wait 1000ms
+shot sort_list
+key q
+expect log sort: open, bits 0x402
+key up
+wait 300ms
+key enter
+expect log sort: release all, bits 0x2
+key right
+wait 300ms
+key enter
+expect log sort: closed, bits 0x2
+wait 800ms
+key esc
+expect screen menu 20s
+expect nolog error

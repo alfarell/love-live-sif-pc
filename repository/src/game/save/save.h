@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -89,6 +90,7 @@ struct SaveData {
     std::map<int, int> navigator;                        // mode -> the member chosen with R2 (M13); see Navigator()
     std::map<int, Bond> bonds;                           // member -> Friendship (M14)
     int boosters = 0, boosters_used = 0;                 // Wai-Wai! Boosters held (0-9) and used in all (M14)
+    uint32_t song_sort = 0;                              // the song list's Filter / Sort bits (M31 T3; save +0x558FC)
     int login_date = 0, login_day = 0, logins = 0;       // last login bonus (YYYYMMDD), next day 0-11, bonuses in all
     std::map<int, BirthdayState> birthdays;              // member -> her latest birthday event (M14)
     // M15: the mission counters ("counter KEY N") and id sets ("set KEY id id ..."); see Count/Mark below for the keys

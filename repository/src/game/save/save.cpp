@@ -119,6 +119,8 @@ bool Load(const std::filesystem::path& path, SaveData& out, std::string* error) 
             }
         } else if (kind == "boosters") {
             in >> out.boosters >> out.boosters_used;
+        } else if (kind == "song_sort") {
+            in >> out.song_sort;
         } else if (kind == "login") {
             in >> out.login_date >> out.login_day >> out.logins;
         } else if (kind == "birthday") {
@@ -215,6 +217,7 @@ bool Write(const std::filesystem::path& path, const SaveData& data, std::string*
         for (const auto& [mode, member] : data.navigator) f << "navigator " << mode << " " << member << "\n";
         for (const auto& [member, b] : data.bonds) f << "friendship " << member << " " << b.points << " " << b.lives << "\n";
         if (data.boosters || data.boosters_used) f << "boosters " << data.boosters << " " << data.boosters_used << "\n";
+        if (data.song_sort) f << "song_sort " << data.song_sort << "\n";
         if (data.login_date) f << "login " << data.login_date << " " << data.login_day << " " << data.logins << "\n";
         for (const auto& [key, n] : data.counters) {
             if (n) f << "counter " << key << " " << n << "\n";

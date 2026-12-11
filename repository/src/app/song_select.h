@@ -51,7 +51,7 @@ struct PrepareExtras {
 // play (%s) with this member. ...", Cancel / OK); OK opens the member box of the song's singers, and the member chosen
 // there plays (SongChoice::member). Song 1380 does not ask in Aqours mode (eboot FUN_00173b60, FUN_000730a0).
 SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, long max_frames,
-                         const SongChoice& previous = {}, const save::SaveData* save = nullptr,
+                         const SongChoice& previous = {}, save::SaveData* save = nullptr,
                          const dlc::Ownership* owned = nullptr, const costume::Data* costumes = nullptr, bool home = false,
                          const SkillSetup* skills = nullptr, bool view = false, const PrepareExtras* extras = nullptr);
 

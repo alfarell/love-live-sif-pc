@@ -54,6 +54,7 @@ int main() {
     s.navigator[1] = 21;
     s.bonds[11] = {197, 1};
     s.boosters = 4, s.boosters_used = 1;
+    s.song_sort = 0x40000402;  // Filter / Sort (M31 T3)
     s.login_date = 20261119, s.login_day = 3, s.logins = 2;
     s.birthdays[11] = {2026, 120, true};
     Add(s, GroupKey(1, "plays"), 3);
@@ -78,7 +79,7 @@ int main() {
               back.owned[{2, 4}] == 35 && back.owned[{7, 31}] == 1 &&
               back.wear.size() == 2 && back.wear[1] == 31 && back.wear[11] == 105 &&
               back.special == std::set<int>{11} && back.mode == 1 && Current(back) == 21 && Navigator(back, 0) == 4 &&
-              back.bonds[11].points == 197 && back.bonds[11].lives == 1 && back.boosters == 4 && back.boosters_used == 1 &&
+              back.bonds[11].points == 197 && back.bonds[11].lives == 1 && back.boosters == 4 && back.boosters_used == 1 && back.song_sort == 0x40000402 &&
               back.login_date == 20261119 && back.login_day == 3 && back.logins == 2 && back.birthdays[11].year == 2026 &&
               back.birthdays[11].points == 120 && back.birthdays[11].received && Count(back, "g1.plays") == 3 &&
               Count(back, "g1.best_rank") == 7 && Count(back, "collected.key") == 10 && Marked(back, "keys", 55) &&

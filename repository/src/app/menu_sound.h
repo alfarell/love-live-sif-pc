@@ -51,6 +51,8 @@ enum Cue {
     kResultNext = 23091,   // Enter leaves the result's score page (FUN_0015E2E0)
     kDay = 23100,          // the top menu: the room turns day (FUN_001B94C0 state 0)
     kVolume = 23021,       // Options: the volume sample as it changes (0x127310's code; its Left / Right are silent)
+    kSet = 23008,          // Filter / Sort OK, medley Edit Slot's OK (0x59E0 in FUN_001954E0, FUN_001804E0)
+    kToggle = 23075,       // Filter / Sort: a button chosen (0x5A23)
     kInsert = 23065,       // medley slot editing: R2 Insert (0x17EA40's table)
     kDelete = 23066,       // medley slot editing: L2 Delete
     kSe067 = 23067,        // R1: Skill Card Selection's Remove, medley slot editing's Clear

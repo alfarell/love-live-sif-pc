@@ -1,6 +1,7 @@
 #include "game/live/song.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -153,6 +154,47 @@ bool LoadStageList(const Vfs& vfs, int language, std::vector<StageInfo>& out, st
     if (out.empty()) return Fail(error, "no stages in the dump");
     return true;
 }
+
+namespace sort {
+uint32_t Filters(int mode) { return mode == 1 ? 0x3FF8038Cu : 0x7FC7Cu; }
+uint32_t Units(int mode) { return mode == 1 ? 0x380u : 0x70u; }
+uint32_t Members(int mode) { return mode == 1 ? 0x3FF80000u : 0x7FC00u; }
+
+int MemberIndex(int member) {
+    if (member >= 1 && member <= 9) return member - 1;
+    if (member >= 11 && member <= 19) return member - 2;
+    if (member == 21 || member == 22) return member - 3;
+    return -1;
+}
+
+bool Passes(const SongInfo& song, uint32_t bits, int mode) {
+    bits &= Filters(mode);
+    if (bits == 0) return true;
+    const size_t singers = song.members.size();
+    if (((bits & kNine) && singers == 9) || ((bits & kSolo) && singers == 1)) return true;
+    // the subunit bits by +0x14: Printemps 1, lily white 3, BiBi 2; CYaRon! 7, AZALEA 8, Guilty Kiss 9
+    constexpr std::array<int, 6> kUnits{1, 3, 2, 7, 8, 9};
+    for (int b = 4; b <= 9; ++b) {
+        if ((bits >> b & 1) && song.unit == kUnits[size_t(b - 4)]) return true;
+    }
+    for (const int m : song.members) {
+        const int i = MemberIndex(m);
+        if (i >= 0 && (bits >> (10 + i) & 1)) return true;
+    }
+    return false;
+}
+
+void Apply(std::vector<SongInfo>& songs, uint32_t bits, int mode) {
+    std::erase_if(songs, [&](const SongInfo& s) { return !Passes(s, bits, mode); });
+    if (!(bits & kAlphabetical)) return;
+    const auto key = [](const std::string& t) {
+        std::string k = t;
+        for (char& c : k) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return k;
+    };
+    std::stable_sort(songs.begin(), songs.end(), [&](const SongInfo& a, const SongInfo& b) { return key(a.title) < key(b.title); });
+}
+}  // namespace sort
 
 int UnlockNextStage(save::SaveData& save, const std::vector<StageInfo>& stages, const std::string& played) {
     int model = 0;

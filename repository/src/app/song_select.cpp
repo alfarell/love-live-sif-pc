@@ -17,6 +17,7 @@
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
+#include "app/sort_popup.h"
 #include "engine/audio/audio_output.h"
 #include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
@@ -417,6 +418,11 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
         ui.HideInstance(std::string(kRoot) + "/uil0072_LiveViewCaution00", step != kSongStep && step != kPrepareStep);
     }
     const int n = int(songs.size());
+    // "N/M Songs (You have K songs)" (uip0014_MusicNumber00, as the medley's strip): the list after Filter / Sort. shortcut:
+    // the port lists owned songs only, so M and K are both its length
+    const std::string count = std::string(kRoot) + "/uil0013_MusicList00/uip0014_MusicNumber00";
+    ui.SetInstanceNumber(count, 0, std::to_string(current + 1) + "/" + std::to_string(n));
+    ui.SetInstanceNumber(count, 1, std::to_string(n));
     for (int k = 0; k < kPlates; ++k) {
         const std::string plate = Plate(k);
         for (const char* p : {"/common_uip0017_New00_00", "/common_uip0017_New00_01"}) ui.HideInstance(plate + p, true);
@@ -533,7 +539,7 @@ void Apply(UiScreen& ui, const Mode& mode, const std::vector<SongInfo>& songs, i
 }
 
 SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, long max_frames,
-                         const SongChoice& previous, const save::SaveData* save, const dlc::Ownership* owned,
+                         const SongChoice& previous, save::SaveData* save, const dlc::Ownership* owned,
                          const costume::Data* costume_data, bool home, const SkillSetup* skills, bool view,
                          const PrepareExtras* extras) {
     route::SetScreen("select");
@@ -552,6 +558,19 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         LogError("song select: no owned songs");
         return {};
     }
+    // Filter / Sort (M31 T3): the mode's songs, filtered and ordered by the save's bits; □ on the song list changes them
+    const std::vector<SongInfo> all_songs = songs;
+    const int sort_mode = save && save->mode == 1 ? 1 : 0;
+    const auto sorted = [&](uint32_t bits) {
+        std::vector<SongInfo> out = all_songs;
+        live::sort::Apply(out, bits, sort_mode);
+        if (out.empty()) {  // shortcut: the game also lists unowned songs, so a filter is never empty there
+            LogInfo("song select: no song passes filter {:#x}; showing all", bits);
+            out = all_songs;
+        }
+        return out;
+    };
+    songs = sorted(save ? save->song_sort : 0);
     UiText text;
     if (!text.Load(vfs, lang, &error)) LogWarn("song select: text: {}", error);
     UiScreen ui;
@@ -663,6 +682,9 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
     bool running = true;
     ScreenFade fade;
     Apply(ui, mode, songs, current, step, difficulty, stages, stage, costumes, costume, save, art);
+    SortPopup sort;
+    const std::string sort_bar = std::string(kRoot) + "/uil0010_MusicSelect00/uip0016_SortInfo00";
+    ApplySortInfo(ui, sort_bar, save ? save->song_sort : 0, sort_mode);
     uint64_t last = SDL_GetTicksNS();
     menu_sound::Scope keys(kSelectKeys);
     // Tutorial 1 (M29 T4; eboot 0x16FBF7): on entering Play Live Show (AC) (the game's mode +0x1AC = 1; its picture's
@@ -687,6 +709,21 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                 const int r = confirm.Key(e.key.scancode);
                 if (r == 1) singers.OpenSingers(renderer, vfs, lang, save ? save->mode : 0, songs[size_t(current)].members);
                 if (r != Popup::kOpen) LogInfo("song select: 591 {}", r == 1 ? "OK" : "cancelled");
+                continue;
+            }
+            if (sort.IsOpen()) {
+                if (!sort.Key(ui, e.key.scancode)) {  // closed: the list again, the focused song kept where it passes
+                    const int id = songs[size_t(current)].id;
+                    if (save) save->song_sort = sort.Bits();
+                    songs = sorted(sort.Bits());
+                    current = 0;
+                    for (size_t i = 0; i < songs.size(); ++i) {
+                        if (songs[i].id == id) current = int(i);
+                    }
+                    ApplySortInfo(ui, sort_bar, sort.Bits(), sort_mode);
+                    LogInfo("song select: {} songs by filter {:#x}", songs.size(), sort.Bits());
+                    Apply(ui, mode, songs, current, step, difficulty, stages, stage, costumes, costume, save, art);
+                }
                 continue;
             }
             if (singers.IsOpen()) {
@@ -717,7 +754,9 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
                     else current = (current + 1) % n;
                     break;
                 case SDL_SCANCODE_Q:  // Square: Use Wai-Wai! Booster (Prepare; one per live, M14 F5)
-                    if (step == kPrepareStep && !view && skills && skills->save && !choice.booster &&
+                    if (step == kSongStep) {  // Filter / Sort (M31 T3; the song select's FUN_00194DB0)
+                        sort.Open(ui, save ? save->song_sort : 0, sort_mode);
+                    } else if (step == kPrepareStep && !view && skills && skills->save && !choice.booster &&
                         skills->save->boosters > 0) {
                         choice.booster = true;
                         LogInfo("song select: Wai-Wai! Booster used ({} left)", skills->save->boosters - 1);
@@ -880,6 +919,7 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         if (step == kPrepareStep) ui.DrawLayout(renderer, kPrepare, 1.0f);
         if (step == kPrepareStep && view) ui.DrawLayout(renderer, "uil0071_LiveViewInfo00", 1.0f);
         if (step == kCostumeStep && !costumes.empty()) ui.DrawLayout(renderer, kCostumeLayout, 1.0f);
+        sort.Draw(renderer, ui);
         confirm.Draw(renderer);
         singers.Draw(renderer);
         tutorial.Draw(renderer);
