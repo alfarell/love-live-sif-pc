@@ -46,6 +46,8 @@ expect screen result_items 20s
 expect log skill card: 
 expect log result: items obtained: 1 skill cards
 expect log friendship: member 1 +811 (0 -> 811), level 1 -> 4
+# M30 T2: a badge per level gained (2, 3, 4: random ones of the µ's mode)
+expect log 0 boosters, 3 badges
 wait 300ms
 shot career_items_reveal
 expect log voice 810: vo_
@@ -56,6 +58,10 @@ expect log voice 8
 expect log result: reveal done
 wait 300ms
 shot career_items
+key right
+expect log result: badge
+wait 300ms
+shot career_items_badge
 key enter
 expect log what next: open
 wait 800ms

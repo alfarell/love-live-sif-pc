@@ -10,6 +10,7 @@
 #include "game/card/card.h"
 #include "game/costume/costume.h"
 #include "game/friendship/friendship.h"
+#include "game/mission/mission.h"
 #include "game/save/save.h"
 
 struct SDL_Window;
@@ -38,6 +39,10 @@ struct LiveResult {
         int card = 0, level_before = 0, level = 0;  // level_before 0 = a new card
     };
     std::vector<Skill> skills;                     // skill card drops (M11 S6)
+    bool booster = false;                          // Drop Support gave a Wai-Wai! Booster (pool 1; M30 T2)
+    std::vector<int> badges;                       // badges for the Friendship levels gained (pool 2; M30 T2)
+    // the item row's order (eboot FUN_000a68d0): the skill cards, the booster, the badges
+    int Rows() const { return int(skills.size()) + (booster ? 1 : 0) + int(badges.size()); }
     std::vector<std::pair<int, int>> materials;    // costume materials: item id, amount
     // Friendship (M14 F4): the played member's points before the live and the gain (member 0 = none)
     struct Friendship {
@@ -62,6 +67,7 @@ struct ResultItems {
     const save::SaveData* save = nullptr;  // after the live's gains
     const friendship::Tables* friendship = nullptr;  // M14: the Friendship panel's levels
     AudioOutput* audio = nullptr;                    // M29: her voice lines on the page (none without)
+    const std::vector<mission::Award>* badges = nullptr;  // M30: the badge rows' names and plates
 };
 
 // View Live Show's "End the Live Show" (M12 P4d; shadPS4 work/m12/shad2/v12-v13): the song, stage and member card,

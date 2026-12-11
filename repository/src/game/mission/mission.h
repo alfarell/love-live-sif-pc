@@ -59,6 +59,7 @@ struct Award {
     std::string name;
     int group = 0;        // accolades: +0x08 (Hypothesis: plate id); badges: +0x04 category (id / 1000)
     unsigned color = 0;   // badges: ARGB; accolades: 0
+    unsigned mask = 0;    // badges: +0x14 u16, bit n = drawn in L2 mode n (eboot FUN_001f2ab0 pool 2, M30 T1 A2)
 };
 // common/common.pac/honorific_title.pac s_honorific_title_datas (40-byte rows, 1665) and badge.pac s_badge_datas
 // (32-byte rows, 229). Reward type 4 names an accolade id.

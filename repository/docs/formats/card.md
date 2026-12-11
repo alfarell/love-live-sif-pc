@@ -117,12 +117,15 @@ All tables are BLBN (`blbn.md`). They are little-endian, and their string fields
 |---|---|
 | +0x00 | id |
 | +0x04 | pool |
+| +0x08, +0x0A | s16 keys (by pool) |
+| +0x0C | item kind on the result's item row: 0 skill card, 1 badge, 2 Wai-Wai! Booster, 3 profile card |
 | +0x10 | item |
 
-**Pools:**
+**Pools** (eboot `FUN_001F2AB0`; M30 T1, `analysis/202612111552-m30-result-screen/202612111601-analysis.md` A1-A2):
 - **0:** the 285 skill cards a live can drop (19 per µ's member, 12 per Aqours member, 3 per Saint Snow member);
-- **1:** Wai-Wai! Boosters, one per member;
-- **2, 3:** not decoded.
+- **1:** Wai-Wai! Boosters, one per member (key 1 = member), dropped by the Drop Support skill (kind 23);
+- **2:** badges, one row per (Friendship level, member) for levels 10, 30, 50, 70 and 100 (Leah and Sarah: 10, 50, 100), plus one row with item −1: for any other level gained, a random badge of the L2 mode (`badge_datas.bin` `+0x14` mask) not yet owned;
+- **3:** received profile cards (online only).
 
 ## Save (the game's, for reference)
 

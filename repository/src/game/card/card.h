@@ -75,6 +75,12 @@ struct Data {
     std::vector<SkillCard> skills;   // table order
     std::vector<MemberCard> members;
     std::vector<int> drop_pool;      // ll3::reward::s_reward_datas pool 0: the skill cards a live can drop
+    // pool 2 (M30 T1 A2): a member's badge at a Friendship level (keys +8 level, +0xA member; +0x10 the badge). The
+    // row with badge -1 (level 0, member 0) stands for "a random badge".
+    struct LevelBadge {
+        int level = 0, member = 0, badge = 0;
+    };
+    std::vector<LevelBadge> level_badges;
 };
 
 bool Load(const Vfs& vfs, Data& out, std::string* error = nullptr);
@@ -104,6 +110,13 @@ int DrawSkillCard(const Data& data, int member, int boost, std::mt19937& random)
 // The cards one finished live drops: one draw (Skill Drop Boost as `boost`), and a second one at rank S or better
 // (`rank` > 3) with Getting Skills Charge % chance. Does not change the save (AddSkill each).
 std::vector<int> RollSkillDrops(const Data& data, const save::SaveData& save, int member, int rank, std::mt19937& random);
+
+// After-live badges (eboot FUN_000a68d0 -> FUN_001f2ab0 pool 2; analysis/202612111552-m30-result-screen/
+// 202612111601-analysis.md A2): one per Friendship level `member` gained (`from` + 1 .. `to`): her fixed badge at that
+// level, else one drawn uniformly from `candidates` (the caller's: badges of the mode not owned), never one already
+// drawn in this live; none when nothing is left. Does not change the save.
+std::vector<int> RollLevelBadges(const Data& data, int member, int from, int to, std::vector<int> candidates,
+                                 std::mt19937& random);
 
 }
 }

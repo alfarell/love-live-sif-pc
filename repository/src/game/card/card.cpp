@@ -79,10 +79,13 @@ bool Load(const Vfs& vfs, Data& out, std::string* error) {
     for (size_t o = 0; o + 28 <= d.size(); o += 28) {
         out.members.push_back({At<int32_t>(d, o), At<int32_t>(d, o + 8), At<int32_t>(d, o + 0x10), At<int32_t>(d, o + 0x14)});
     }
-    // 20-byte rows: +0 id, +4 pool (0 skill cards, 1 boosters, 2 and 3 not decoded), +0x10 the item (eboot 0x1F2960)
+    // 20-byte rows: +0 id, +4 pool (0 skill cards, 1 boosters, 2 badges, 3 received profile cards), +8 / +0xA s16
+    // keys, +0xC the item kind, +0x10 the item (eboot 0x1F28C0)
     if (!Table(vfs, "common/common.pac/reward.pac/reward_data.bin", "ll3::reward::s_reward_datas", f, d, error)) return false;
     for (size_t o = 0; o + 20 <= d.size(); o += 20) {
-        if (At<int32_t>(d, o + 4) == 0) out.drop_pool.push_back(At<int32_t>(d, o + 0x10));
+        const int pool = At<int32_t>(d, o + 4);
+        if (pool == 0) out.drop_pool.push_back(At<int32_t>(d, o + 0x10));
+        if (pool == 2) out.level_badges.push_back({At<int16_t>(d, o + 8), At<int16_t>(d, o + 0xA), At<int32_t>(d, o + 0x10)});
     }
     if (out.skills.empty() || out.members.empty() || out.drop_pool.empty()) {
         if (error) *error = "card tables are empty";
@@ -185,6 +188,25 @@ std::vector<int> RollSkillDrops(const Data& data, const save::SaveData& save, in
     const int charge = SkillSum(data, save, member, kGettingSkillsCharge);
     if (rank > 3 && charge > 0 && std::uniform_real_distribution<double>(0, 100)(random) <= charge) {
         if (const int id = DrawSkillCard(data, member, boost, random)) got.push_back(id);
+    }
+    return got;
+}
+
+std::vector<int> RollLevelBadges(const Data& data, int member, int from, int to, std::vector<int> candidates,
+                                 std::mt19937& random) {
+    std::vector<int> got;
+    for (int level = from + 1; level <= to; ++level) {
+        const auto fixed = std::find_if(data.level_badges.begin(), data.level_badges.end(),
+                                        [&](const Data::LevelBadge& b) { return b.level == level && b.member == member; });
+        if (fixed != data.level_badges.end()) {
+            got.push_back(fixed->badge);
+            std::erase(candidates, fixed->badge);
+            continue;
+        }
+        if (candidates.empty()) continue;
+        const size_t k = std::uniform_int_distribution<size_t>(0, candidates.size() - 1)(random);
+        got.push_back(candidates[k]);
+        candidates.erase(candidates.begin() + std::ptrdiff_t(k));
     }
     return got;
 }

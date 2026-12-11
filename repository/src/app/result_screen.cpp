@@ -18,6 +18,7 @@
 #include "app/popup.h"
 #include "app/route.h"
 #include "app/skill_screen.h"
+#include "app/top_menu.h"
 #include "engine/audio/sound_bank.h"
 #include "engine/core/log.h"
 #include "engine/render/renderer.h"
@@ -87,14 +88,30 @@ void ShowFriendship(UiScreen& ui, const LiveResult& r, const ResultItems& items,
     }
 }
 
+// An item row's kind (the save's +0xC): 0 skill card, 1 badge, 2 Wai-Wai! Booster, in the order of LiveResult::Rows
+int RowKind(const LiveResult& r, int k) {
+    if (k < int(r.skills.size())) return 0;
+    return r.booster && k == int(r.skills.size()) ? 2 : 1;
+}
+int BadgeOf(const LiveResult& r, int k) { return r.badges[size_t(k - int(r.skills.size()) - (r.booster ? 1 : 0))]; }
+
+// The row icon's picture (FUN_00166450 -> FUN_001f2a90): ui_reward_icon reward_0002 for a skill card, 0007 a badge,
+// 5003 a booster (0x5F6654)
+std::string RowIconPath(int kind) {
+    static constexpr int kIcon[3] = {2, 7, 5003};
+    char s[96];
+    std::snprintf(s, sizeof(s), "ui/ui_reward_icon.pac/texture.pac/reward_%04d", kIcon[kind]);
+    return s;
+}
+
 // The parts the reveal shows one by one, in their order on the page
 struct RevealParts {
     std::vector<std::string> icons, standard, keys;
 };
 
-// Items Obtained: one icon per skill card (uil0011_RewNomalList00), the materials split into key materials (two
-// slots) and standard ones (16) with "x amount" and the new total (uil0012_RewMaterialList00).
-// shortcut: profile cards and badges are never dropped by the port
+// Items Obtained: one icon per item row (uil0011_RewNomalList00: skill cards, the booster, badges), the materials split
+// into key materials (two slots) and standard ones (16) with "x amount" and the new total (uil0012_RewMaterialList00).
+// Received profile cards (row kind 3) come only from the network (M30 T1 A1) and are not built.
 RevealParts FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m) {
     RevealParts parts;
     ShowFriendship(ui, r, items, m, r.friendship.before + r.friendship.gained);
@@ -103,9 +120,12 @@ RevealParts FillRewards(UiScreen& ui, const LiveResult& r, const ResultItems& it
     ui.HideInstance(list + "/common_uip0006_ArrowLeft00", true);
     ui.HideInstance(list + "/uip0020_RewIcon00_00", true);
     for (int k = 0; k < kIcons; ++k) {
-        ui.HideInstance(IconPath(k), k >= int(r.skills.size()));
+        ui.HideInstance(IconPath(k), k >= r.Rows());
         ui.HideNode(IconPath(k), "icon_frame00_eff", true);
-        if (k < int(r.skills.size())) parts.icons.push_back(IconPath(k));
+        if (k < r.Rows()) {
+            ui.SetMaterialTexture(IconPath(k), "item_icon00_M", RowIconPath(RowKind(r, k)));
+            parts.icons.push_back(IconPath(k));
+        }
     }
     const std::string mats = kReward + "/uil0012_RewMaterialList00";
     ui.SetInstanceText(mats + "/uip0012_RewMaterialWin00", 0, m.Get(548));  // [Key Materials]
@@ -174,9 +194,14 @@ struct Reveal {
         }
         if (step == kItems) {
             if (next < parts.icons.size()) {
-                const LiveResult::Skill& s = r->skills[next];
+                // a skill card by its levels; a badge or a booster se039 (FUN_00166190)
+                if (next < r->skills.size()) {
+                    const LiveResult::Skill& s = r->skills[next];
+                    menu_sound::Play(ItemCue(s, items->cards ? card::FindSkill(*items->cards, s.card) : nullptr));
+                } else {
+                    menu_sound::Play(menu_sound::kItemNew);
+                }
                 ui->HideInstance(parts.icons[next++], false);
-                menu_sound::Play(ItemCue(s, items->cards ? card::FindSkill(*items->cards, s.card) : nullptr));
                 wait = kItem;
                 return;
             }
@@ -223,29 +248,50 @@ struct Reveal {
     }
 };
 
-// The focused skill card: its picture (uil0013_RewPreview00), "Skill Card", and member, skill and level (message
-// 560; a duplicate shows "old → new", message 554).
+// The focused item row (FUN_0015B400): the heading by kind (0x5F0220: 550 Skill Card, 553 Badge, 552 Wai-Wai!
+// Booster), its picture (uil0013_RewPreview00) and the window's text. A skill card: its picture and member, skill and
+// level (message 560; a duplicate shows "old → new", message 554). A badge: the badge plate with its name and "Archive
+// Badge" (562). A booster: boost_item00 with reward_5003 and message 561.
 void ShowCard(UiScreen& ui, const LiveResult& r, const ResultItems& items, const Messages& m, int language,
               const std::string& lang, int focus) {
     const std::string preview = kReward + "/uil0013_RewPreview00", window = kReward + "/uip0015_RewWindow00";
+    const std::string reward = preview + "/uip0013_Reward00", badge = preview + "/ctg03_uip0006_Badge00";
+    const int kind = focus < r.Rows() ? RowKind(r, focus) : -1;
     const card::SkillCard* c =
-        focus < int(r.skills.size()) && items.cards ? card::FindSkill(*items.cards, r.skills[size_t(focus)].card) : nullptr;
-    ui.HideInstance(preview, !c);
-    ui.HideInstance(window, !c);
+        kind == 0 && items.cards ? card::FindSkill(*items.cards, r.skills[size_t(focus)].card) : nullptr;
+    const mission::Award* a = kind == 1 && items.badges ? mission::FindAward(*items.badges, BadgeOf(r, focus)) : nullptr;
+    const bool shown = c || a || kind == 2;
+    ui.HideInstance(preview, !shown);
+    ui.HideInstance(window, !shown);
     for (int k = 0; k < kIcons; ++k) {
         ui.HideNode(IconPath(k), "icon_frame00_on", k != focus);
         ui.HideNode(IconPath(k), "icon_frame00_off", k == focus);
     }
-    if (!c) return;
-    const LiveResult::Skill& s = r.skills[size_t(focus)];
-    ui.SetMaterialTexture(preview + "/uip0013_Reward00", "rew_card00_M", SkillThumbPath(c->id, lang, false));
-    for (const char* node : {"rew_card_frame01", "boost_item00"}) ui.HideNode(preview + "/uip0013_Reward00", node, true);
-    for (const char* inst : {"/ctg03_uip0006_Badge00", "/common_uip0020_CheckMark00_00", "/common_uip0020_CheckMark00_01"}) {
+    if (!shown) return;
+    for (const char* node : {"rew_card_frame01", "rew_card01"}) ui.HideNode(reward, node, true);
+    for (const char* node : {"rew_card00", "rew_card_frame00"}) ui.HideNode(reward, node, kind != 0);
+    ui.HideNode(reward, "boost_item00", kind != 2);
+    ui.HideInstance(badge, kind != 1);
+    for (const char* inst : {"/common_uip0020_CheckMark00_00", "/common_uip0020_CheckMark00_01"}) {
         ui.HideInstance(preview + inst, true);
     }
-    ui.SetInstanceText(preview + "/uip0014_RewName00", 0, m.Get(550));
-    ui.SetInstanceText(preview + "/uip0013_Reward00", 0, "");  // a profile card's caption
-    ui.SetInstanceText(window, 1, "");                         // the profile card note (message 563)
+    static constexpr int kHeading[3] = {550, 553, 552};
+    ui.SetInstanceText(preview + "/uip0014_RewName00", 0, m.Get(kHeading[kind]));
+    ui.SetInstanceText(reward, 0, "");  // a profile card's caption
+    ui.SetInstanceText(window, 1, "");  // the profile card note (message 563)
+    if (kind == 1) {
+        ui.SetMaterialTexture(badge, "badge00_M", BadgePlatePath(a->group));
+        ui.SetInstanceText(badge, 0, a->name);
+        ui.SetInstanceText(window, 0, m.Get(562));  // Archive Badge
+        return;
+    }
+    if (kind == 2) {
+        ui.SetMaterialTexture(reward, "boost_item00_M", RowIconPath(2));
+        ui.SetInstanceText(window, 0, m.Get(561));
+        return;
+    }
+    const LiveResult::Skill& s = r.skills[size_t(focus)];
+    ui.SetMaterialTexture(reward, "rew_card00_M", SkillThumbPath(c->id, lang, false));
     std::string level = LevelText(m, s.level, c->max_level);
     if (s.level_before > 0 && s.level_before != s.level) level = Fill(m.Get(554), {LevelText(m, s.level_before, c->max_level), level});
     // member names: messages 197-216 in the drop table's member order (µ's 1-9, Aqours 11-19, Saint Snow 21-22)
@@ -539,7 +585,10 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
         ui.Play("*", UiScreen::ClipName(1), false);
         std::string cards;
         for (const LiveResult::Skill& s : r.skills) cards += " " + std::to_string(s.card);
-        LogInfo("result: items obtained: {} skill cards{}, {} materials", r.skills.size(), cards, r.materials.size());
+        std::string badges;
+        for (const int b : r.badges) badges += " " + std::to_string(b);
+        LogInfo("result: items obtained: {} skill cards{}, {} boosters, {} badges{}, {} materials", r.skills.size(), cards,
+                r.booster ? 1 : 0, r.badges.size(), badges, r.materials.size());
     };
     // the score page's sounds on the game's schedule (FUN_0015E4D0: steps at 0x5F0340's frames, 60 per second): the
     // score window se030 (190), a NEW mark se033 (260), FULL COMBO se031 or ALL PERFECT se032 (290; the live's flags:
@@ -587,10 +636,15 @@ bool RunResult(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std
             if (items && !rewards) {
                 turn_page();
             } else if (rewards && (left || right)) {
-                const int n = std::max(1, int(r.skills.size()));
+                const int n = std::max(1, r.Rows());
                 focus = (focus + (right ? 1 : n - 1)) % n;
                 ShowCard(ui, r, *items, messages, language, lang, focus);
-                if (focus < int(r.skills.size())) LogInfo("result: skill card {}", r.skills[size_t(focus)].card);
+                if (focus < r.Rows()) {
+                    const int kind = RowKind(r, focus);
+                    if (kind == 0) LogInfo("result: skill card {}", r.skills[size_t(focus)].card);
+                    if (kind == 1) LogInfo("result: badge {}", BadgeOf(r, focus));
+                    if (kind == 2) LogInfo("result: booster");
+                }
             } else if (next) {
                 box.Open();
             } else {

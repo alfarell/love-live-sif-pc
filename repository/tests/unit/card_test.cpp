@@ -1,4 +1,5 @@
 // Skill cards and member cards (src/game/card/card.cpp) against the user's own dump, and the save's skill slots.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -138,6 +139,22 @@ int main(int argc, char** argv) {
         Check(pct == charge->At(10).amount && std::abs(two_at_s / 100.0 - pct) < 1.5 && two_at_a == 0,
               "Getting Skills Charge " + std::to_string(pct) + "%: a second card at rank S (" + std::to_string(two_at_s) +
                   " of 10000), never at A");
+    }
+
+    // M30 T2: reward_data pool 2, a badge per Friendship level gained (96 fixed rows and the random row)
+    Check(data.level_badges.size() == 97, "pool 2: 97 rows: " + std::to_string(data.level_badges.size()));
+    {
+        const std::vector<int> fixed = card::RollLevelBadges(data, 1, 9, 10, {}, random);
+        Check(fixed == std::vector<int>{18001}, "Honoka at level 10: badge 18001");
+        const std::vector<int> leah = card::RollLevelBadges(data, 21, 29, 30, {5}, random);
+        Check(leah == std::vector<int>{5}, "Leah has no level-30 row: a random one");
+        // levels 2-10 with three candidates: three random ones, no repeats, nothing more until her fixed one at 10
+        const std::vector<int> mixed = card::RollLevelBadges(data, 1, 1, 10, {1, 2, 3}, random);
+        Check(mixed.size() == 4 && mixed.back() == 18001, "levels 2-10 with 3 candidates: 3 random, then 18001");
+        const std::vector<int> random3(mixed.begin(), mixed.begin() + 3);
+        Check(std::is_permutation(random3.begin(), random3.end(), std::vector<int>{1, 2, 3}.begin()),
+              "the random ones never repeat");
+        Check(card::RollLevelBadges(data, 1, 1, 3, {}, random).empty(), "nothing left: no badge");
     }
 
     std::printf(failures ? "card_test FAILED\n" : "card_test OK\n");

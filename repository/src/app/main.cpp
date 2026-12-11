@@ -866,6 +866,23 @@ int main(int argc, char** argv) {
                                      sif::friendship::LevelOf(friendship_data, bond.points + gain));
                         bond.points += gain;
                         ++bond.lives;
+                        // a badge per level gained (M30 T2; eboot FUN_001f2ab0 pool 2): her fixed one at 10/30/50/70/100,
+                        // else a random one of the L2 mode not yet owned (the always-listed group badges count as owned)
+                        if (has_cards) {
+                            std::vector<int> candidates;
+                            for (const sif::mission::Award& a : badges) {
+                                const bool owned = save.owned.contains({4, a.id}) || (a.id >= 901001 && a.id <= 903001);
+                                if (!owned && (a.mask >> (save.mode == 1 ? 1 : 0) & 1)) candidates.push_back(a.id);
+                            }
+                            result.badges = sif::card::RollLevelBadges(
+                                card_data, skills.member, sif::friendship::LevelOf(friendship_data, result.friendship.before),
+                                sif::friendship::LevelOf(friendship_data, bond.points), std::move(candidates), drop_random);
+                            for (const int id : result.badges) {
+                                save.owned[{4, id}] = 1;
+                                const sif::mission::Award* a = sif::mission::FindAward(badges, id);
+                                sif::LogInfo("badge: {} {}", id, a ? a->name : std::string());
+                            }
+                        }
                     }
                     if (has_costumes) {  // the song's materials (costume::RollDrops, eboot FUN_000679a0; M11 S6b)
                         sif::costume::DropInput drop{result.song, result.rank,
@@ -905,12 +922,13 @@ int main(int argc, char** argv) {
                             }
                         }
                     }
-                    // Drop Support (kind 23): its % chance of one Wai-Wai! Booster (M11 S6: pool 1; eboot 0x7D637, cap 9)
+                    // Drop Support (kind 23): its % chance of one Wai-Wai! Booster (M11 S6: pool 1; eboot 0x7D637, cap 9).
+                    // The page lists it even at the cap, as the game's row is pushed before the cap (M30 T1 A1)
                     if (has_cards && !view_mode) {
                         if (const int v = sif::card::SkillSum(card_data, save, skills.member, 23);
-                            v > 0 && std::uniform_real_distribution<float>(0.0f, 100.0f)(drop_random) <= float(v) &&
-                            save.boosters < sif::event::kMaxBoosters) {
-                            ++save.boosters;
+                            v > 0 && std::uniform_real_distribution<float>(0.0f, 100.0f)(drop_random) <= float(v)) {
+                            save.boosters = std::min(save.boosters + 1, sif::event::kMaxBoosters);
+                            result.booster = true;
                             sif::LogInfo("boosters: Drop Support gave one, {} held", save.boosters);
                         }
                     }
@@ -923,7 +941,7 @@ int main(int argc, char** argv) {
                     LogNewMissions(missions, accolades, songs, dresses, language, before, save, &mission_context);
                 }
                 const sif::ResultItems result_items{has_cards ? &card_data : nullptr, has_costumes ? &costume_data : nullptr, &save,
-                                                    has_friendship ? &friendship_data : nullptr, &audio};
+                                                    has_friendship ? &friendship_data : nullptr, &audio, &badges};
                 open = code == 0 && !result.closed &&
                        (!result.finished || view_mode ||
                         sif::RunResult(window, renderer, vfs, options.live_options.lang, result, options.frames, news,

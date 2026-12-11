@@ -92,7 +92,7 @@ bool LoadAwards(const Vfs& vfs, std::vector<Award>& accolades, std::vector<Award
         std::memcpy(&name, &s->data[o + 16], 8);
         accolades.push_back({int(v[0]), Str(f, name), int(v[2]), 0});
     }
-    // +0 id, +4 category, +8 u64 name offset, +0x10 ARGB, +0x14 group mask (Hypothesis: 1 mu's, 2 Aqours, 4 Saint Snow)
+    // +0 id, +4 category, +8 u64 name offset, +0x10 ARGB, +0x14 u16 mode mask (bit = the L2 mode, eboot FUN_001f2ab0)
     std::vector<uint8_t> g;
     if (!vfs.Read("common/common.pac/badge.pac/badge_datas.bin", g, error) || !blbn::Parse(g, symbols, error) ||
         !(s = blbn::Find(symbols, "s_badge_datas"))) {
@@ -101,11 +101,13 @@ bool LoadAwards(const Vfs& vfs, std::vector<Award>& accolades, std::vector<Award
     }
     for (size_t o = 0; o + 32 <= s->data.size(); o += 32) {
         uint32_t v[2], color = 0;
+        uint16_t mask = 0;
         uint64_t name = 0;
         std::memcpy(v, &s->data[o], 8);
         std::memcpy(&name, &s->data[o + 8], 8);
         std::memcpy(&color, &s->data[o + 16], 4);
-        badges.push_back({int(v[0]), Str(g, name), int(v[1]), color});
+        std::memcpy(&mask, &s->data[o + 20], 2);
+        badges.push_back({int(v[0]), Str(g, name), int(v[1]), color, mask});
     }
     return true;
 }
