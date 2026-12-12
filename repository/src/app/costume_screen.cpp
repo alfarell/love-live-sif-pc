@@ -193,7 +193,6 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     if (!messages.Load(vfs, language, &error)) LogWarn("costumes: messages: {}", error);
     // its box 0 is _text00 by name (in mesh order the untextured model_character00 quad would be box 0)
     ui.TextBoxesByName("uip0002_CosChara00");
-    ui.SetInstanceText(chara, 0, messages.Get(534));  // "Trying It On"
     ui.HideInstance(pop + "/uil0007_MusicList00", true);
     ui.HideInstance(pop + "/common_uip0052_ButtonSquare00", true);
     ui.HideNode(root + "/uip0001_CosTop00", "page_title01", true);  // "Costume Complete"; page_title00 is this screen
@@ -294,8 +293,9 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         // L1 "Change to special color" / "Default" above the grid, only for costumes that have one (N2 cs2.png, cs4.png)
         ui.HideInstance(hint, !has_special);
         ui.SetInstanceText(hint, 0, messages.Get(special ? 604 : 603));
-        // "Trying It On" while the focused costume is not the one she wears (not for the colour alone: N2 cs4.png)
-        ui.HideNode(chara, "fitting_mark00", dress == worn);
+        // "Trying It On" only for a costume not obtained (FUN_000ED220: visible while FUN_00066FC0 ≠ 3, its owned state)
+        ui.HideNode(chara, "fitting_mark00", state == 0);
+        ui.SetInstanceText(chara, 0, state == 0 ? std::string() : messages.Get(534));  // its text is a box of the part
         if (m != dressed_member || dress != dressed || special != dressed_special) {
             const Dress d{m, dress, special};
             if (dressed_member >= 0) {  // the curtain closes first, then she changes behind it

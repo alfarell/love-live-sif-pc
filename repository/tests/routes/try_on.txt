@@ -1,5 +1,5 @@
-# M13 N6: Create/Change Costumes shows the member in 3D on the left in the focused costume ("Trying It On" for one
-# she does not wear, also not made yet); L1 (Page Up) the special colour where the costume has one; Enter (Change Clothes)
+# M13 N6: Create/Change Costumes shows the member in 3D on the left in the focused costume ("Trying It On" only
+# for one not obtained, M32 T4); L1 (Page Up) the special colour where the costume has one; Enter (Change Clothes)
 # asks "Change Costume?" (M17 T6: Back focused; Esc backs out, then OK keeps it); the top menu then shows her in it (shadPS4 work/m13/shad/cs2.png-cs6.png, top2.png)
 # M29 T4: the curtain closes over her for a moment as the focused costume changes (shadPS4 M29 T1 s11_cos_right)
 # M32 T3: no 518 dresschk on a try-on (the screen plays only 519 after Change Clothes), and no idles
