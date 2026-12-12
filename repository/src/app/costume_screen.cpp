@@ -197,6 +197,11 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     ui.HideInstance(pop + "/common_uip0052_ButtonSquare00", true);
     ui.HideNode(root + "/uip0001_CosTop00", "page_title01", true);  // "Costume Complete"; page_title00 is this screen
     ui.HideNode(create + "/uip0006_CosInfo00", "cos_caution00", true);
+    if (const TextStyle* st = text.Style(29)) {
+        TextStyle top = *st;
+        top.valign = 0;
+        ui.SetInstanceTextStyle(create + "/common_uip0009_SelectInfoWin00", 1, top);
+    }
     ui.HideNode(pop_part, "cos_caution01", true);
     ui.HideNode(pop_part, "card_preview_chara00", true);
     ui.HideNode(pop_part, "card_preview_bg00", true);
@@ -301,7 +306,6 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             ui.HideNode(create + "/uip0006_CosInfo00", Two("status_label%02d", l), l != kLabelOf[state]);
             ui.HideNode(pop_part, Two("status_label_pop%02d", l), l != kLabelOf[state]);
         }
-        const int worn = wears(m);
         const bool has_special = vfs.Exists(member::CostumePack(m, dress, true));
         if (!has_special) special = false;
         // L1 "Change to special color" / "Default" above the grid, only for costumes that have one (N2 cs2.png, cs4.png)
@@ -323,12 +327,11 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             }
             dressed_member = m, dressed = dress, dressed_special = special;
         }
-        const std::string wearing = messages.Get(member::ProfileOf(m).short_name) + " wears: " +
-                                    (worn ? name_of(worn) : std::string("own default")) +
-                                    (state == 0 && dress != worn ? (has_model(m, dress) ? "  (Enter: wear this)" : "  (no model)") : "");
-        ui.SetInstanceText(create + "/common_uip0009_SelectInfoWin00", 0,
-                           (r ? r->text[size_t(language)] : std::string()) + "\n\n" + wearing);
-        ui.SetInstanceText(create + "/common_uip0009_SelectInfoWin00", 1, "");
+        // "[Costume Description]" on box 0 and the text in box 1 from its top, as the PS4 (umi_d010_a.png: heading y 576,
+        // text 593). shortcut: box 1 set top-aligned here; style 29's word 5 (valign) reads 1 (centre), not traced
+        ui.SetInstanceText(create + "/common_uip0009_SelectInfoWin00", 0, messages.Get(518));
+        ui.SetInstanceText(create + "/common_uip0009_SelectInfoWin00", 1,
+                           r ? r->text[size_t(language)] : std::string());
         ui.HideInstance(pop, !popped);
         if (!popped) return;
         // Confirm Costume Creation: text boxes 0 the question, 1 the name (Hypothesis, checked by capture)
