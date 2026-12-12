@@ -228,10 +228,10 @@ Mat4 Navigator::MenuCamera(float aspect) {
 }
 
 Mat4 Navigator::CostumeCamera(float aspect) {
-    // N2 shots cs2.png-cs6.png: head near y 120 of 720, feet near y 670, her middle at x 0.17 of the width.
-    // shortcut: fitted by eye, as MenuCamera
-    const float fov = 0.55f, x = 1.44f, z = 1.01f;
-    return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({x, -4.18f, z}, {x, 0, z}, {0, 0, 1});
+    // M32 T4, shadPS4 work/m32/shad/umi_d010_a.png (stand0): hat top near y 105 of 720, shoes near y 668, her middle
+    // at x 0.18 of the width (cs2.png, Chika: hair 125, shoes 670). shortcut: fitted by eye, as MenuCamera
+    const float fov = 0.55f, x = 1.165f, z = 0.875f;
+    return Perspective(fov, aspect, 0.05f, 100.0f) * LookAt({x, -3.625f, z}, {x, 0, z}, {0, 0, 1});
 }
 
 Mat4 Navigator::PrepareCamera(float aspect) {
