@@ -338,6 +338,21 @@ The arcade CHALLENGE items need a new save: start `sif.exe --data <an empty fold
 - [x] **Arcade CHALLENGE:** on a new save, Play Live Show (AC)'s CHALLENGE card is greyed with a padlock and "Unlock by getting A or higher in EXTREME(AC)", and OK is refused; an A or better on that song's EXTREME (AC) shows "… CHALLENGE has been unlocked!" and opens it. Locked ADVENTURE cards are greyed too.
 - [x] **Many items (if you reach it):** with more than seven items, Items Obtained shows seven icons and arrows, and Left / Right scroll through the rest.
 
+## Costumes and small glitches (M32; routes `try_on`, `costumes`, `song_sort`, `medley_edit`, `loading_tips`)
+
+Compare each line with the PS4. Every add-on costume counts as obtained in the port, so with your add-ons installed no costume shows "Trying It On".
+
+- [x] **Costumes draw whole:** try several costumes of a few members (Umi's Blazer's Hat and China, Honoka's Blazer's Hat, a frilled one) on Create/Change Costumes, the top menu and a live. No arms stuck straight out, no sleeve or strap pieces flying off.
+- [x] **Hanging pieces:** Umi in China: the sleeve ribbons hang down. Blazer's Hat: the jacket's back ribbon hangs behind her. *Known (checked 2026-12-12):* the physics moves but feels off, and some costume or hair parts show through others: the collision shapes and the skirts' side links are not ported (next milestone).
+- [x] **Costume screen pose and camera:** focusing a costume, she stands facing the camera with her hands together (no dress-check turn, no idles), framed as close as on the PS4.
+- [x] **Trying It On:** the plate shows only for a costume she has not obtained.
+- [x] **The grid:** each costume shows her own card: the HR card when you own it, else the R card; the group picture only where she has no card. *Known:* costumes not obtained show her R card, not the PS4's cut-out, and there is no tick on the worn costume.
+- [x] **The right side:** her HR card large, with the R card small and tilted beside it when both are owned; the R card alone in the large place otherwise; the store icon when she has none.
+- [x] **The description:** "[Costume Description]" as the heading, the text starting under it (long text grows down, not up).
+- [x] **Filter / Sort hint:** on the song list and in Edit Slot, the □ hint reads "Filter / Sort" (or the UI language's words), not Japanese.
+- [x] **Edit Slot 01:** no small "12345" behind the title.
+- [x] **Tips screen:** each line of the tip is centred; her chibi shows at the bottom right with "○ Skip", then "Loading" while the next screen loads. *Guess:* the chibi is the current member; event-outfit chibis are not done.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
