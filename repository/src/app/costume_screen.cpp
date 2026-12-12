@@ -196,9 +196,6 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     ui.HideInstance(pop + "/uil0007_MusicList00", true);
     ui.HideInstance(pop + "/common_uip0052_ButtonSquare00", true);
     ui.HideNode(root + "/uip0001_CosTop00", "page_title01", true);  // "Costume Complete"; page_title00 is this screen
-    for (const char* n : {"preview00_card00_R", "preview00_card00_R_line", "preview00_card00_HR", "preview00_card00_HR_line"}) {
-        ui.HideNode(create + "/uip0007_CosPreview00", n, true);
-    }
     ui.HideNode(create + "/uip0006_CosInfo00", "cos_caution00", true);
     ui.HideNode(pop_part, "cos_caution01", true);
     ui.HideNode(pop_part, "card_preview_chara00", true);
@@ -286,7 +283,20 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         const int dress = list[size_t(cursor)], state = StateOf(data, addons, save, dress);
         const costume::Recipe* r = costume::FindRecipe(data, dress);
         ui.SetInstanceText(create + "/uip0003_CosName00", 0, name_of(dress));
-        ui.SetMaterialTexture(create + "/uip0007_CosPreview00", "costume_preview00_M", costume::ThumbPath(dress));
+        {  // the right side (FUN_000F0730): an obtained costume shows her cards, the HR one large with the R one beside
+           // it, or the R one alone in the large place without the HR; otherwise the group picture and the store icon.
+           // shortcut: the cards are the thumbnails (mbc_<id>); the game composes them from member_card/ layers
+            const std::string preview = create + "/uip0007_CosPreview00", r_card = card::ThumbPath(cards, m, dress);
+            const bool cards_shown = state == 0 && !r_card.empty(), with_hr = cards_shown && hr.contains(dress);
+            ui.SetMaterialTexture(preview, "costume_preview00_M", costume::ThumbPath(dress));
+            if (cards_shown) {
+                ui.SetMaterialTexture(preview, "preview00_card00_HR_M", with_hr ? card::ThumbPath(cards, m, dress, true) : r_card);
+                ui.SetMaterialTexture(preview, "preview00_card00_R_M", r_card);
+            }
+            for (const char* n : {"preview00_card00_HR", "preview00_card00_HR_line"}) ui.HideNode(preview, n, !cards_shown);
+            for (const char* n : {"preview00_card00_R", "preview00_card00_R_line"}) ui.HideNode(preview, n, !with_hr);
+            for (const char* n : {"preview00_store_icon00", "preview00_store_icon00_line"}) ui.HideNode(preview, n, cards_shown);
+        }
         for (int l = 0; l < 4; ++l) {
             ui.HideNode(create + "/uip0006_CosInfo00", Two("status_label%02d", l), l != kLabelOf[state]);
             ui.HideNode(pop_part, Two("status_label_pop%02d", l), l != kLabelOf[state]);
