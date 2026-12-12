@@ -36,6 +36,7 @@ private:
     };
     struct Strand {
         std::vector<Joint> joints;
+        bool shared_root = false;  // another strand starts at the same node
     };
     std::vector<Strand> strands_;
     std::vector<int> ref_nodes_;      // the 15 reference bones (FUN_000544E0), -1 if missing

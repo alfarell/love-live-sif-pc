@@ -83,6 +83,10 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
             if (s.joints.size() >= 2 && s.joints.size() == joints.size()) strands_.push_back(std::move(s));
         }
     }
+    for (Strand& s : strands_) {
+        s.shared_root = std::count_if(strands_.begin(), strands_.end(),
+                                      [&](const Strand& o) { return o.joints[0].node == s.joints[0].node; }) > 1;
+    }
 }
 
 void Dynamics::Step(std::vector<Mat4>& world) {
@@ -130,28 +134,28 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 j.prev = warm_ ? j.pos : next;  // no velocity while settling
                 j.pos = next;
             }
-            // each joint turns so its child sits where it was moved
+            // each joint turns so its child sits where it was moved. A root shared by several strands (Umi d010's
+            // btm_ribbonL) keeps its node's rotation; shortcut: how the eboot turns a strand root is not traced
             for (size_t k = 0; k < s.joints.size(); ++k) {
                 Joint& j = s.joints[k];
                 const Mat4 base = k == 0 ? Rotation(world[j.node]) : s.joints[k - 1].rot * j.local;
                 j.rot = base;
-                if (k + 1 < s.joints.size()) {
+                if (k + 1 < s.joints.size() && (k > 0 || !s.shared_root)) {
                     const Joint& child = s.joints[k + 1];
                     j.rot = Between(Normalize(TransformDir(base, child.rest)), Normalize(child.pos - j.pos)) * base;
                 }
             }
+            // written back at once: a later strand may hang off this one (btm_ribbonL off btm_ribbonL_bind's tip)
+            for (const Joint& j : s.joints) {
+                Mat4& m = world[j.node];
+                for (int c = 0; c < 3; ++c) {
+                    const float scale = Length({m(0, c), m(1, c), m(2, c)});
+                    for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
+                }
+                m(0, 3) = j.pos.x, m(1, 3) = j.pos.y, m(2, 3) = j.pos.z;
+            }
         }
         warm_ = warm_ || pass + 1 == passes;
-    }
-    for (const Strand& s : strands_) {
-        for (const Joint& j : s.joints) {
-            Mat4& m = world[j.node];
-            for (int c = 0; c < 3; ++c) {
-                const float scale = Length({m(0, c), m(1, c), m(2, c)});
-                for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
-            }
-            m(0, 3) = j.pos.x, m(1, 3) = j.pos.y, m(2, 3) = j.pos.z;
-        }
     }
 }
 
