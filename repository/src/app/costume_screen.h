@@ -1,6 +1,7 @@
 #pragma once
 // The costume screens (ui2/30_costume): the List of Costume Materials and Create/Change Costumes.
 
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,9 +27,10 @@ bool RunMaterials(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const 
 // can be made, short of materials, add-on only). Arrows move, PageUp/PageDown (pad L1/R1) switch the member being
 // dressed (the grid shows their group). Enter on an owned costume puts it on the member (save.wear); on one that can be
 // made it opens Confirm Costume Creation (materials needed and owned), where Enter makes it (costume::Craft) and Esc
-// goes back. `names`: costume names in the UI language. False if the window was closed.
+// goes back. `names`: costume names in the UI language; `hr`: the costumes whose HR member cards the save owns
+// (mission::HrCostumes). False if the window was closed.
 bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, const costume::Data& data,
                  const std::vector<std::pair<int, std::string>>& names, const dlc::Ownership* addons, save::SaveData& save,
-                 long max_frames, const card::Data* cards = nullptr);
+                 long max_frames, const card::Data* cards = nullptr, const std::set<int>& hr = {});
 
 }

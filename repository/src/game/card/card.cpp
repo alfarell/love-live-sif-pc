@@ -101,10 +101,10 @@ const SkillCard* FindSkill(const Data& data, int id) {
     return nullptr;
 }
 
-std::string ThumbPath(const Data* cards, int member, int dress) {
+std::string ThumbPath(const Data* cards, int member, int dress, bool hr) {
     if (!cards) return {};
     for (const MemberCard& c : cards->members) {
-        if (c.member == member && c.costume == dress && c.id % 10 == 0) {
+        if (c.member == member && c.costume == dress && c.id % 10 == (hr ? 1 : 0)) {
             return "ui/ui_member_card_thumbnail.pac/texture.pac/mbc_" + std::to_string(c.id);
         }
     }

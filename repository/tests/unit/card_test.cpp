@@ -69,6 +69,9 @@ int main(int argc, char** argv) {
     int hr_mismatch = 0;
     for (const card::MemberCard& c : data.members) hr_mismatch += (c.picture == 2) != (c.id % 10 == 1);
     Check(hr_mismatch == 0, "picture 2 = id ending in 1 (HR): " + std::to_string(hr_mismatch) + " mismatches");
+    // M32 T4: the costume grid's HR card (Honoka, costume 1) and the R one
+    Check(card::ThumbPath(&data, 1, 1, true).ends_with("/mbc_10011") && card::ThumbPath(&data, 1, 1).ends_with("/mbc_10010"),
+          "ThumbPath HR mbc_10011, R mbc_10010");
 
     // task rewards of type 1 are skill cards
     mission::Missions missions;

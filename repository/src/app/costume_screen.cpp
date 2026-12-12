@@ -144,7 +144,7 @@ std::string Two(const char* pattern, int k) {
 
 bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const std::string& lang, const costume::Data& data,
                  const std::vector<std::pair<int, std::string>>& names, const dlc::Ownership* addons, save::SaveData& save,
-                 long max_frames, const card::Data* cards) {
+                 long max_frames, const card::Data* cards, const std::set<int>& hr) {
     route::SetScreen("costumes");
     UiText text;
     std::string error;
@@ -269,7 +269,11 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
             ui.HideInstance(icon, k >= int(list.size()));
             if (k >= int(list.size())) continue;
             const int dress = list[size_t(k)];
-            ui.SetMaterialTexture(icon, "chara_img00_M", costume::ThumbPath(dress));
+            // the member's card (FUN_000F5410): her HR card when the save owns it and the costume is obtained, else her
+            // R card. shortcut: a costume not obtained gets the R card too; the game builds it from the card's layers
+            // (FUN_0028D6B0, table 0x1F) with material flag 0xC, not traced. The group picture without a card (d000)
+            const std::string card = card::ThumbPath(cards, m, dress, hr.contains(dress) && StateOf(data, addons, save, dress) == 0);
+            ui.SetMaterialTexture(icon, "chara_img00_M", card.empty() ? costume::ThumbPath(dress) : card);
             ui.HideNode(icon, "costume_icon00_on", k != cursor);
             ui.HideNode(icon, "costume_icon00_on_eff", k != cursor);
             ui.HideNode(icon, "costume_icon00_off", k == cursor);

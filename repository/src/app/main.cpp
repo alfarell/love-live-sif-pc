@@ -671,7 +671,8 @@ int main(int argc, char** argv) {
                         std::vector<std::pair<int, std::string>> names;
                         for (const auto& d : dresses) names.push_back({d.id, d.name});
                         open = sif::RunCostumes(window, renderer, vfs, lang, costume_data, names, &owned, save, options.frames,
-                                                         has_cards ? &card_data : nullptr);
+                                                         has_cards ? &card_data : nullptr,
+                                                         sif::mission::HrCostumes(missions, save, &owned));
                         if (can_save && !sif::save::Write(save_path, save, &save_error)) sif::LogWarn("save: {}", save_error);
                         continue;
                     }
