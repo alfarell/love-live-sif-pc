@@ -89,6 +89,7 @@ add_library(sif_engine STATIC
   src/engine/platform/settings.cpp
   src/engine/render/renderer.cpp
   src/engine/render/scene_model.cpp
+  src/engine/render/dynamics.cpp
   src/engine/ui/ui_screen.cpp
   src/engine/ui/ui_text.cpp
   src/engine/video/movie.cpp

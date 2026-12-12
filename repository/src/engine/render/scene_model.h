@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "engine/formats/bmar.h"
+#include "engine/render/dynamics.h"
 #include "engine/render/renderer.h"
 
 namespace sif {
@@ -87,6 +88,7 @@ private:
     std::vector<Part> parts_;
     std::vector<Texture> textures_;
     std::vector<Mat4> world_, skin_;
+    Dynamics dynamics_;  // the costume's _DM_ chains (empty for other models)
 };
 
 }

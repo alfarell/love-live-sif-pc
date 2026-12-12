@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "engine/core/log.h"
+#include "engine/formats/dyns.h"
 #include "engine/fs/vfs.h"
 
 namespace sif {
@@ -79,6 +80,7 @@ bool SceneModel::LoadShapes(Part& part, const bmar::Mesh& mesh, const bmar::Mode
 
 bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& path, std::string* error,
                       const std::string& more_textures, const std::string& shape_model) {
+    dynamics_ = {};
     if (!vfs.Read(path, file_, error) || !bmar::Parse(file_, model_, error)) return false;
     std::vector<uint8_t> shape_file;  // the shapes are copied out while loading
     bmar::Model shape_source;
@@ -204,6 +206,23 @@ bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& pat
         parts_.push_back(std::move(part));
     }
     bmar::Pose(model_, nullptr, 0, world_);
+    // a costume pack holds its dynamics beside the model (M32 T3): dynamics.dyns/dynamics_data_*.bin
+    const std::string dyns_folder = path.substr(0, path.rfind('/')) + "/dynamics.dyns";
+    std::vector<pac::ArcEntry> entries;
+    if (vfs.List(dyns_folder, entries)) {
+        for (const pac::ArcEntry& e : entries) {
+            std::vector<uint8_t> data;
+            std::vector<dyns::Entry> chains;
+            std::string why;
+            if (!e.name.starts_with("dynamics_data")) continue;
+            if (vfs.Read(dyns_folder + "/" + e.name, data, &why) && dyns::Parse(data, chains, &why)) {
+                dynamics_.Build(model_, chains, world_);
+                LogInfo("model {}: dynamics from {}{}", path, e.name, dynamics_.Empty() ? " (no chain matched)" : "");
+            } else {
+                LogWarn("model {}: dynamics: {}", path, why);
+            }
+        }
+    }
     return true;
 }
 
@@ -215,6 +234,7 @@ void SceneModel::Pose(Renderer& renderer, const bmar::Motion* motion, float fram
 void SceneModel::Pose(Renderer& renderer, std::span<const bmar::Layer> layers,
                       std::span<const std::pair<int, float>> shapes) {
     bmar::Pose(model_, layers, world_);
+    if (!dynamics_.Empty()) dynamics_.Step(world_);
     skin_.resize(model_.palette.size());
     for (size_t k = 0; k < skin_.size(); ++k) skin_[k] = world_[model_.palette[k].node] * model_.palette[k].inverse_bind;
     for (Part& part : parts_) {
