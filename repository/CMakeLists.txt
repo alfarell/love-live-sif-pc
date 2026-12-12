@@ -77,6 +77,7 @@ add_library(sif_engine STATIC
   src/engine/formats/blbn.cpp
   src/engine/formats/bmar.cpp
   src/engine/formats/bscm.cpp
+  src/engine/formats/dyns.cpp
   src/engine/formats/efx.cpp
   src/engine/formats/btx.cpp
   src/engine/formats/jpeg.cpp

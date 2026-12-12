@@ -8,6 +8,7 @@
 
 #include "engine/formats/bmar.h"
 #include "engine/formats/bscm.h"
+#include "engine/formats/dyns.h"
 #include "engine/fs/vfs.h"
 #include "engine/platform/os.h"
 
@@ -93,6 +94,27 @@ int main(int argc, char** argv) {
                    n.find("hand") != std::string::npos;
         }
         Check(total > 0 && arm == total, "umi d010 sleeves skin to arm bones (" + std::to_string(arm) + "/" + std::to_string(total) + ")");
+    }
+
+    // M32 T3: costume dynamics. Umi's China Girl sleeve ribbons (type 4): the long strands' records set frame 0 (world
+    // gravity, force 0.007), the short ones keep the group's frame 1 (force 0.02); joint 1 of the long strand overrides
+    // its frame (1) and P+0xC (0.6). The PS4 hangs them (work/m32/shad2/china_c.png)
+    std::vector<dyns::Entry> dyn;
+    Check(vfs.Read("chr/c04/d006/d006.pac/dynamics.dyns/dynamics_data_c04_umi_d006.bin", file, &error) &&
+              dyns::Parse(file, dyn, &error),
+          "parse dynamics_data_c04_umi_d006: " + error);
+    const auto ribbon = std::find_if(dyn.begin(), dyn.end(), [](const dyns::Entry& e) { return e.name == "tops_ribbon_L"; });
+    Check(dyn.size() == 8 && ribbon != dyn.end() && ribbon->type == 4 && ribbon->strands.size() == 4 &&
+              ribbon->strands[2].size() == 7 && ribbon->strands[2][0].node == "_06_china_bon_tops_ribbon_L_DM_02_00_start",
+          "d006 dynamics: 8 entries, tops_ribbon_L type 4 with 4 strands, strand 2 has 7 joints");
+    if (ribbon != dyn.end() && ribbon->strands.size() == 4 && ribbon->strands[2].size() == 7) {
+        const dyns::Params& start = ribbon->strands[2][0].p;
+        const dyns::Params& second = ribbon->strands[2][1].p;
+        const dyns::Params& short_one = ribbon->strands[0][0].p;
+        Check(dyns::Frame(start) == 0 && std::abs(dyns::Force(start) - 0.007f) < 1e-6f && dyns::Frame(second) == 1 &&
+                  std::abs(dyns::F(second, 0xC) - 0.6f) < 1e-6f && dyns::Frame(short_one) == 1 &&
+                  std::abs(dyns::Force(short_one) - 0.02f) < 1e-6f && dyns::ReferenceBone(short_one) == 2,
+              "d006 ribbon merge: long strand frame 0 force 0.007, its joint 1 frame 1 P+0xC 0.6, short strand frame 1 force 0.02");
     }
 
     std::vector<uint8_t> mot_file;
