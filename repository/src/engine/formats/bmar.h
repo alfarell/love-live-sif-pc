@@ -35,6 +35,9 @@ struct Mesh {
     uint32_t format = 0, stride = 0, vertex_count = 0, index_count = 0;
     VertexLayout layout;
     std::span<const uint8_t> vertices, indices;  // indices: u16 triangle list
+    // where this mesh's bone indices start in Model::palette: the MTXP chunk named by the mesh's 20-byte record
+    // (MESH +0x18 -> +0x10), after the joined sizes of the chunks before it (M32 T3)
+    uint32_t palette_base = 0;
     // Face meshes: the blend shapes, by index (MESH +0x20 table of (name*, 0), +0x60 u8 count). Each name is a BMT
     // texture: RGBA16F, the top half position offsets and the bottom half normal offsets per vertex (M18 U4)
     std::vector<std::string> shapes;

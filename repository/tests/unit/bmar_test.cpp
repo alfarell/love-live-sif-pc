@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "engine/formats/bmar.h"
@@ -67,6 +68,32 @@ int main(int argc, char** argv) {
     bmar::Pose(honoka, nullptr, 0, world);
     const float bind_error = PaletteError(honoka, world);
     Check(bind_error < 1e-3f, "bind pose: palette = identity (error " + std::to_string(bind_error) + ")");
+
+    // M32 T3: a mesh's bone indices address the MTXP chunk its 20-byte record names. Umi's Blazer's Hat jacket uses
+    // the second palette (238 + 87 entries); with the first its sleeves followed skirt strands and stayed in the T-pose
+    bmar::Model umi;
+    Check(vfs.Read("chr/c04/d010/d010.pac/mod_04_umi_010_blazers.mdl", file, &error) && bmar::Parse(file, umi, &error),
+          "parse mod_04_umi_010_blazers: " + error);
+    const auto tops = std::find_if(umi.meshes.begin(), umi.meshes.end(), [](const bmar::Mesh& m) { return m.name == "c04_Umi_blazers_topsA"; });
+    const auto btms = std::find_if(umi.meshes.begin(), umi.meshes.end(), [](const bmar::Mesh& m) { return m.name == "c04_Umi_blazers_btmsA"; });
+    Check(umi.palette.size() == 325 && tops != umi.meshes.end() && tops->palette_base == 238 && btms != umi.meshes.end() &&
+              btms->palette_base == 0,
+          "umi d010: topsA uses palette 1 (base 238), btmsA palette 0");
+    if (tops != umi.meshes.end() && tops->palette_base < umi.palette.size()) {  // each sleeve vertex' first bone: arm, shoulder or hand
+        const bmar::VertexLayout& l = tops->layout;
+        int arm = 0, total = 0;
+        for (uint32_t v = 0; v < tops->vertex_count; ++v) {
+            const uint8_t* s = tops->vertices.data() + size_t(v) * tops->stride;
+            float x;
+            std::memcpy(&x, s + l.position, 4);
+            if (std::abs(x) < 0.3f) continue;  // the sleeves, held out in the bind T-pose
+            const std::string& n = umi.nodes[umi.palette[tops->palette_base + s[l.skin + 16]].node].name;
+            ++total;
+            arm += n.find("arm") != std::string::npos || n.find("Arm") != std::string::npos || n.find("kata") != std::string::npos ||
+                   n.find("hand") != std::string::npos;
+        }
+        Check(total > 0 && arm == total, "umi d010 sleeves skin to arm bones (" + std::to_string(arm) + "/" + std::to_string(total) + ")");
+    }
 
     std::vector<uint8_t> mot_file;
     bmar::Motion dance;

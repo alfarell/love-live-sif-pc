@@ -176,8 +176,8 @@ bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& pat
                 for (int set = 0; set < 2; ++set) {
                     for (int i = 0; i < 4; ++i) {
                         part.weights[v][size_t(set * 4 + i)] = At<float>(src, size_t(l.skin) + 20 * size_t(set) + 4 * size_t(i));
-                        uint8_t bone = src[size_t(l.skin) + 20 * size_t(set) + 16 + size_t(i)];
-                        part.bones[v][size_t(set * 4 + i)] = bone < model_.palette.size() ? bone : 0;
+                        const uint32_t bone = mesh.palette_base + src[size_t(l.skin) + 20 * size_t(set) + 16 + size_t(i)];
+                        part.bones[v][size_t(set * 4 + i)] = uint16_t(bone < model_.palette.size() ? bone : 0);
                     }
                 }
             }

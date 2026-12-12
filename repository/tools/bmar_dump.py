@@ -69,17 +69,20 @@ def parse(b: bytes) -> dict:
 
     model = {"parts": {k: len(v) for k, v in parts.items()}, "nodes": [], "meshes": [], "draws": [],
              "materials": [], "textures": [], "palette": []}
+    starts = []  # per MTXP chunk, its first entry in the joined palette
     for tag, body in chunks(p):
         if tag == "NODE":
             model["nodes"].append({"name": cstr(struct.unpack_from("<Q", body, 0)[0]),
                                    "t": struct.unpack_from("<3f", body, 0x10), "s": struct.unpack_from("<3f", body, 0x1C),
                                    "r": struct.unpack_from("<3f", body, 0x28), "parent": struct.unpack_from("<i", body, 0x60)[0]})
         elif tag == "MESH":
-            name, vb, ib = struct.unpack_from("<3Q", body, 0)
+            name, vb, ib, record = struct.unpack_from("<4Q", body, 0)
             fmt, extra4, nidx, nvtx = struct.unpack_from("<4I", body, 0x48)
             stride = struct.unpack_from("<H", body, 0x5A)[0]
+            # the MTXP chunk its bone indices address: the 20-byte record's +0x10 (M32 T3); made a joined-palette base below
+            mtxp = struct.unpack_from("<I", p, record + 0x10)[0] if record else 0
             model["meshes"].append({"name": cstr(name), "fmt": fmt, "extra4": extra4, "stride": stride, "nvtx": nvtx, "nidx": nidx,
-                                    "vb": p[vb:vb + nvtx * stride], "ib": p[ib:ib + nidx * 2]})
+                                    "vb": p[vb:vb + nvtx * stride], "ib": p[ib:ib + nidx * 2], "palette_base": mtxp})
         elif tag == "DRAW":
             model["draws"].append(struct.unpack_from("<3I", body, 0))
         elif tag == "MATE":
@@ -87,11 +90,14 @@ def parse(b: bytes) -> dict:
         elif tag == "TXTR":
             model["textures"].append(cstr(struct.unpack_from("<Q", body, 0)[0]))
         elif tag == "MTXP":
+            starts.append(len(model["palette"]))
             lst, mats = struct.unpack_from("<2Q", body, 0)
             for k in range(struct.unpack_from("<H", body, 0x12)[0]):
                 c = struct.unpack_from("<16f", p, mats + 64 * k)
                 model["palette"].append((struct.unpack_from("<I", p, lst + 4 * k)[0],
                                          [[c[j * 4 + i] for j in range(4)] for i in range(4)]))
+    for mesh in model["meshes"]:
+        mesh["palette_base"] = starts[mesh["palette_base"]] if mesh["palette_base"] else 0
     return model
 
 
@@ -201,7 +207,8 @@ def geometry(model: dict):
             if skinned:  # 8 influences: (f32x4 weights, u8x4 bone indices into the MTXP palette) twice
                 weights = struct.unpack_from("<4f", m["vb"], o + lay["skin"]) + struct.unpack_from("<4f", m["vb"], o + lay["skin"] + 20)
                 bones = struct.unpack_from("<4B", m["vb"], o + lay["skin"] + 16) + struct.unpack_from("<4B", m["vb"], o + lay["skin"] + 36)
-                w = [[sum(wt * skin[bn][i][j] for wt, bn in zip(weights, bones) if wt) for j in range(4)]
+                base = m["palette_base"]
+                w = [[sum(wt * skin[base + bn][i][j] for wt, bn in zip(weights, bones) if wt) for j in range(4)]
                      for i in range(4)]
             pos.append(tuple(w[i][0] * x + w[i][1] * y + w[i][2] * z + w[i][3] for i in range(3)))
             if "normal" in lay:

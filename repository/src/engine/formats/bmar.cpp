@@ -154,6 +154,7 @@ bool Parse(std::span<const uint8_t> file, Model& out, std::string* error) {
     if (!Parts(file, parts, error)) return false;
     if (!parts.contains("BML")) return Fail(error, "BMAR file has no BML part");
     Reader r{parts["BML"]};
+    std::vector<uint32_t> palette_starts;  // per MTXP chunk, its first entry in out.palette
     for (const Chunk& c : Chunks(r.p)) {
         const uint64_t b = c.body;
         if (c.tag == "NODE") {
@@ -181,6 +182,7 @@ bool Parse(std::span<const uint8_t> file, Model& out, std::string* error) {
             }
             m.vertices = r.Bytes(vb, uint64_t(m.vertex_count) * m.stride);
             m.indices = r.Bytes(ib, uint64_t(m.index_count) * 2);
+            if (const uint64_t record = r.At<uint64_t>(b + 0x18)) m.palette_base = r.At<uint32_t>(record + 0x10);  // MTXP index for now
             if (m.layout.shape_uv >= 0) {
                 const uint64_t shapes = r.At<uint64_t>(b + 0x20);
                 const uint8_t n = r.At<uint8_t>(b + 0x60);
@@ -194,6 +196,7 @@ bool Parse(std::span<const uint8_t> file, Model& out, std::string* error) {
         } else if (c.tag == "MTXP") {
             const uint64_t list = r.At<uint64_t>(b), mats = r.At<uint64_t>(b + 8);
             const uint16_t count = r.At<uint16_t>(b + 0x12);
+            palette_starts.push_back(uint32_t(out.palette.size()));
             for (uint32_t k = 0; k < count; ++k) {
                 PaletteEntry e;
                 e.node = r.At<uint32_t>(list + 4 * k);
@@ -213,6 +216,11 @@ bool Parse(std::span<const uint8_t> file, Model& out, std::string* error) {
     }
     for (const PaletteEntry& e : out.palette) {
         if (e.node >= out.nodes.size()) return Fail(error, "MTXP node out of range");
+    }
+    for (Mesh& m : out.meshes) {  // MTXP index -> start in the joined palette
+        if (m.palette_base == 0) continue;
+        if (m.palette_base >= palette_starts.size()) return Fail(error, "mesh " + m.name + ": MTXP index out of range");
+        m.palette_base = palette_starts[m.palette_base];
     }
     if (parts.contains("BMT")) {
         const std::vector<Chunk> chunks = Chunks(parts["BMT"]);

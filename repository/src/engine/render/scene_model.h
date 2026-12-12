@@ -73,7 +73,7 @@ private:
         float bounds[4]{};  // x0, y0, x1, y1 of the vertices in node space (UI text boxes)
         GpuMesh gpu;
         std::vector<MeshVertex> bind, posed;              // skinned and face parts only keep these
-        std::vector<std::array<uint8_t, 8>> bones;
+        std::vector<std::array<uint16_t, 8>> bones;  // indices into the joined palette
         std::vector<std::array<float, 8>> weights;
         // face parts (M18 U4): per shape, per vertex (position offset, normal offset); the weights last applied
         uint32_t mesh = 0;
