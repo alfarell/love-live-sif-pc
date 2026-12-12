@@ -41,6 +41,8 @@ public:
     // popup rows of 00_common uip1011/uip1012 name style 60, which font_param.bin does not have) or that the game
     // recolours (the focused row)
     void SetInstanceTextStyle(const std::string& instance, int box, const TextStyle& style);
+    // A part's own ui_text style for a text box (nullptr without text or that box), to restyle from
+    const TextStyle* BoxStyle(const std::string& part, int box) const;
     // Number boxes (ui_number.bin + numtex_datas.bin: digit glyphs from a number texture, e.g. a score): the string
     // shown in one placed instance's number box (digits, plus '%' and '.' where the texture has them; the table's
     // default otherwise).

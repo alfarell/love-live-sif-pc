@@ -318,6 +318,8 @@ struct Screen {
         ui.SetInstanceText(kPlate, 1, panel == 1 ? messages.Get(634) : messages.Get(636));
         ui.SetInstanceText(kPlate, 2, panel == 1 ? messages.Get(635) : "");
         ui.SetInstanceText(kPlate, 3, "");
+        // the plate's number box keeps the layout's "12345" behind the title (M32 T5); the panel shows no number
+        for (int box = 0; box < 4; ++box) ui.SetInstanceNumber(kPlate, box, "");
         const int rows = panel == 1 ? 2 : 1;  // Edit Slot's third row, OK, is the SelectButton below
         for (int r = 0; r < 3; ++r) {
             const std::string p = PopRow(r);
@@ -485,6 +487,8 @@ MedleyPick RunMedleySelect(SDL_Window* window, Renderer& renderer, const Vfs& vf
     }
     const int language = Language(lang);
     if (!s.messages.Load(vfs, language, &error)) LogWarn("medley: messages: {}", error);
+    // the □ hint "Filter / Sort" in the UI language: uip0016_SortInfo00 box 0 keeps the Japanese 絞り込み・ソート (M32 T5)
+    s.ui.SetText("uip0016_SortInfo00", 0, s.messages.Get(647));
     if (!live::LoadSongList(vfs, language, s.songs, &error)) LogWarn("medley: songs: {}", error);
     if (!live::LoadDressList(vfs, language, s.dresses, &error)) LogWarn("medley: costumes: {}", error);
     if (!live::LoadStageList(vfs, language, s.stages, &error)) LogWarn("medley: stages: {}", error);

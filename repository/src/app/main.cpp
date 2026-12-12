@@ -554,7 +554,7 @@ int main(int argc, char** argv) {
                             continue;
                         }
                         for (int next = 1; open && next == 1;) {  // 1: back to the Set List screen
-                            loading.ShowTips(renderer, vfs, lang, 0, save.mode);  // M31 T4: the Tips screen
+                            loading.ShowTips(renderer, vfs, lang, 0, save.mode, sif::save::Current(save));  // M31 T4: the Tips screen
                             const sif::MedleyPick pick = sif::RunMedleySelect(
                                 window, renderer, vfs, options.live_options.lang, medley_data, save, medley_place, &owned,
                                 has_costumes ? &costume_data : nullptr, options.frames);
@@ -667,7 +667,7 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     if (mode == 1 && entry == 5 && has_costumes) {  // Costumes: Create/Change Costumes
-                        loading.ShowTips(renderer, vfs, lang, 0, save.mode);  // M31 T4 (shadPS4 M29 s10_costume)
+                        loading.ShowTips(renderer, vfs, lang, 0, save.mode, sif::save::Current(save));  // M31 T4 (shadPS4 M29 s10_costume)
                         std::vector<std::pair<int, std::string>> names;
                         for (const auto& d : dresses) names.push_back({d.id, d.name});
                         open = sif::RunCostumes(window, renderer, vfs, lang, costume_data, names, &owned, save, options.frames,
@@ -703,7 +703,7 @@ int main(int argc, char** argv) {
                 // the song select comes in behind the Tips screen (M31 T4; shadPS4 M29 s15_play: the top menu's kind 0,
                 // row 0 of tips_data.bin); Play Live Show Again goes straight to the live behind the plain one
                 if (again) loading.Show(renderer);
-                else loading.ShowTips(renderer, vfs, lang, 0, save.mode);
+                else loading.ShowTips(renderer, vfs, lang, 0, save.mode, sif::save::Current(save));
                 // Play Live Show Again goes straight to the live without a booster, as the game (M25 T1: code 0x28 to
                 // scGame; the booster flag is cleared after every live)
                 const sif::PrepareExtras extras{&settings, &audio, again ? std::set<int>{} : sif::mission::HrCostumes(missions, save, &owned)};

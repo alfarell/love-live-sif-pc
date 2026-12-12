@@ -644,7 +644,9 @@ SongChoice RunSongSelect(SDL_Window* window, Renderer& renderer, const Vfs& vfs,
         }
     };
     Messages messages;
-    if (skills && !messages.Load(vfs, language, &error)) LogWarn("song select: messages: {}", error);
+    if (!messages.Load(vfs, language, &error)) LogWarn("song select: messages: {}", error);
+    // the □ hint "Filter / Sort" in the UI language: uip0016_SortInfo00 box 0 keeps the Japanese 絞り込み・ソート (M32 T5)
+    ui.SetText("uip0016_SortInfo00", 0, messages.Get(647));
     const Step last_step = skills || view ? kPrepareStep : kCostumeStep;
     CostumeArt art{skills ? skills->cards : nullptr, skills ? skills->member : 1, costume_data, language};
     // message 591 (M17 T5): the Confirm box, then the member box of the song's singers

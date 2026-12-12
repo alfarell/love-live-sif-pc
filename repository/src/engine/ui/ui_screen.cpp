@@ -248,6 +248,11 @@ void UiScreen::ClearInstanceText(const std::string& instance, int box) {
     instance_texts_.erase(it);
 }
 
+const TextStyle* UiScreen::BoxStyle(const std::string& part, int box) const {
+    const auto it = texts_.find({part, box});
+    return text_ && it != texts_.end() ? text_->Style(it->second.style) : nullptr;
+}
+
 void UiScreen::SetInstanceTextStyle(const std::string& instance, int box, const TextStyle& style) {
     const auto old = instance_styles_.find({instance, box});
     const auto same = [](const TextStyle& a, const TextStyle& b) {

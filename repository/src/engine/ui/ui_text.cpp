@@ -149,7 +149,9 @@ bool UiText::Render(const TextStyle& style, std::string_view utf8, float px, Tex
     for (size_t l = 0; l < lines.size(); ++l) {
         const std::vector<int>& cps = lines[l];
         const int baseline = pad + line_height * int(l) + int(std::round(float(ascent) * scale));
-        float pen = float(pad);
+        // a centred / right style aligns each line within the widest (the Tips lines, shadPS4 M29 s15_play; M32 T5)
+        const float spare = style.halign == 0 ? 0 : widest - line_width(cps);
+        float pen = float(pad) + (style.halign == 1 ? spare / 2 : spare);
         for (size_t i = 0; i < cps.size(); ++i) {
             int advance, lsb, x0, y0, x1, y1;
             stbtt_GetCodepointHMetrics(&info, cps[i], &advance, &lsb);

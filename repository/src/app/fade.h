@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 #include "app/input.h"
@@ -14,6 +15,7 @@
 #include "engine/render/renderer.h"
 #include "engine/ui/ui_screen.h"
 #include "engine/ui/ui_text.h"
+#include "game/member/member.h"
 #include "game/profile/profile.h"
 #include "game/save/save.h"
 #include "game/text/messages.h"
@@ -89,11 +91,13 @@ struct LoadingScreen {
     }
     // The "Tips" screen instead (M31 T4; 00_common uip0075_LoadingTips00, the loader's modes 2 / 5, FUN_00262DB0): a tip
     // drawn by the game's weights for transition `kind` (tips::Pick), as com_tips_pic_mu/aqNN_T and its number, for
-    // `group` (0 µ's, 1 Aqours). Falls back to Show when the kind shows none or the tip cannot be loaded. shortcut: the
-    // port's load blocks after the hold, so the "Loading" / "○ Skip" switch is not drawn; the kind is the top menu's 0
+    // `group` (0 µ's, 1 Aqours), with `member`'s SD chibi (uil0003_LoadingLayout01's uip0074_Loading_SD01, its
+    // sd_character10: sd_loading_<group x 100>_<member>, FUN_00289040's default set). The port's load blocks after the
+    // hold, so the order is turned round: "○ Skip" (uil0004_LoadingSkipLayout00) while it holds, then "Loading" on the
+    // frame left up while the load blocks (the PS4: Loading, then Skip once loaded). shortcut: the kind is the top menu's 0
     // for every screen that shows it (the screens' own codes are not mapped); the "first time" tip 3 rule
     // (FUN_00262DB0, a record's +4) and the add-on tip are left out
-    void ShowTips(Renderer& r, const Vfs& vfs, const std::string& lang, int kind, int group) {
+    void ShowTips(Renderer& r, const Vfs& vfs, const std::string& lang, int kind, int group, int member) {
         if (loaded && !tips_tried) {
             tips_tried = true;
             std::string error;
@@ -110,6 +114,23 @@ struct LoadingScreen {
         }
         ui.SetMaterialTexture(part, "tips_number00_M", pack + "/" + tips::Number(tip));
         ui.SetText(part, 0, messages.Get(tips::Message(tip)));  // the tip's line under its picture
+        if (const TextStyle* st = ui.BoxStyle(part, 0)) {  // centred, as the PS4 (s15_play); the style says left
+            TextStyle centred = *st;
+            centred.halign = 1;
+            ui.SetInstanceTextStyle(part, 0, centred);
+        }
+        const std::string sd = "uil0003_LoadingLayout01/uip0074_Loading_SD01";
+        char chibi[96];
+        std::snprintf(chibi, sizeof(chibi), "ui/ui_sd_character_loading.pac/texture.pac/sd_loading_%03d_%02d",
+                      member::Group(member) * 100, member % 10);
+        for (int k = 0; k < 10; ++k) ui.HideNode(sd, "sd_character0" + std::to_string(k), true);  // one member here
+        if (!ui.SetMaterialTexture(sd, "sd_character10_M", chibi)) LogWarn("loading screen: no chibi {}", chibi);
+        const auto draw = [&](bool skip) {
+            ui.DrawPart(r, part, 0, 0, 1.0f);  // placed at the canvas origin, as the loader adds it
+            ui.HideInstance("uil0003_LoadingLayout01/uip0070_Loading00", skip);
+            ui.DrawLayout(r, "uil0003_LoadingLayout01", 1.0f);
+            if (skip) ui.DrawLayout(r, "uil0004_LoadingSkipLayout00", 1.0f);
+        };
         LogInfo("loading screen: tip {} ({})", tip, pack);
         // the game holds it at least 30 frames (FUN_00263750 state 5: +0x270 up to +0x274 = 30) and ○ ends that early
         // (Enter / Esc here); it then stays on screen while the caller's load blocks
@@ -129,7 +150,11 @@ struct LoadingScreen {
                 SDL_Delay(5);
                 continue;
             }
-            ui.DrawPart(r, part, 0, 0, 1.0f);  // placed at the canvas origin, as the loader adds it
+            draw(true);
+            r.EndFrame();
+        }
+        if (r.BeginFrame()) {  // up while the caller's load blocks
+            draw(false);
             r.EndFrame();
         }
     }
