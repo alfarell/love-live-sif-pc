@@ -186,7 +186,7 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     // the costume to load once the curtain is closed (she keeps the old one while it closes)
     struct Dress {
         int member = -1, dress = -1;
-        bool special = false, same_member = false;
+        bool special = false;
     };
     std::optional<Dress> load_due;
     Messages messages;
@@ -231,6 +231,8 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
     };
     on_member();
     Navigator nav;
+    nav.idles = false;
+    nav.stand = 521;  // stand0: the screen's own stand (0xEC98C, 0xECC8E, 0xEF233)
     int dressed_member = -1, dressed = -1;
     bool dressed_special = false;
     MemberPopup popup;
@@ -295,7 +297,7 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         // "Trying It On" while the focused costume is not the one she wears (not for the colour alone: N2 cs4.png)
         ui.HideNode(chara, "fitting_mark00", dress == worn);
         if (m != dressed_member || dress != dressed || special != dressed_special) {
-            const Dress d{m, dress, special, m == dressed_member};
+            const Dress d{m, dress, special};
             if (dressed_member >= 0) {  // the curtain closes first, then she changes behind it
                 if (curtain <= 0 || opening) {
                     curtain = kCurtainS, opening = false;
@@ -442,9 +444,9 @@ bool RunCostumes(SDL_Window* window, Renderer& renderer, const Vfs& vfs, const s
         }
         uint64_t now = SDL_GetTicksNS();
         if (load_due && curtain <= kHoldS + kOpenS) {  // closed: she changes behind it (the load's time is not counted)
-            if (nav.Load(renderer, vfs, load_due->member, load_due->dress, load_due->special, &error)) {
-                if (load_due->same_member) nav.Play(518);  // dresschk: she looks at the new costume
-            } else {
+            // she keeps her stand: the screen plays only 519 dressfix, after Change Clothes (0xEDF0C); no 518 dresschk
+            // and no idles (the PS4 holds the stand 14 s, M32 T3 202612121600-analysis.md)
+            if (!nav.Load(renderer, vfs, load_due->member, load_due->dress, load_due->special, &error)) {
                 LogWarn("costumes: member {} in {}: {}", load_due->member, load_due->dress, error);
             }
             load_due.reset();

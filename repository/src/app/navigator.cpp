@@ -64,7 +64,7 @@ bool Navigator::Load(Renderer& renderer, const Vfs& vfs, int member, int costume
     loaded_ = true;
     std::string idle_error;
     if (!member::LoadIdle(vfs, idle_, &idle_error)) LogWarn("navigator: {}", idle_error);
-    Start(member::kStandMotion);
+    Start(stand);
     wait_ = member::IdleWait(idle_, random_.Next() >> 16);
     LogInfo("navigator: member {} in {}{}", member, path, special ? " (special colour)" : "");
     default_ = Facial(0);
@@ -152,17 +152,17 @@ void Navigator::Update(double seconds) {
         constexpr float kFadeFrames = 4;
         preset_blend_ = std::min(1.0f, preset_blend_ + float(seconds * 60.0) / kFadeFrames);
     }
-    const bool standing = playing_->number == member::kStandMotion;
+    const bool standing = playing_->number == stand;
     // shortcut: clips switch at once; the game blends over s_common_param field 2 (60 frames)
     if (standing) {
         frame_ = std::fmod(frame_, playing_->motion.frames);  // stand loops
-        wait_ -= float(seconds * 60.0);
+        if (idles) wait_ -= float(seconds * 60.0);
         if (wait_ <= 0) {
             Start(member::PickIdle(idle_, member::Group(member_), random_.Next() >> 16));
             LogInfo("navigator: idle {}", playing_ ? playing_->number : 0);
         }
     } else if (frame_ >= playing_->motion.frames) {
-        Start(member::kStandMotion);
+        Start(stand);
         wait_ = member::IdleWait(idle_, random_.Next() >> 16);
     }
 }

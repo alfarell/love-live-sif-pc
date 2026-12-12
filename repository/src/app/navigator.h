@@ -35,6 +35,8 @@ public:
     void Mouth(std::vector<talk::MouthKey> mouth);
     // Play motion `number` once (e.g. 518 dresschk, 519 dressfix), then back to standing.
     void Play(int number);
+    bool idles = true;  // the idle loop (off on Create/Change Costumes)
+    int stand = member::kStandMotion;  // the looping stand (Create/Change Costumes: 521 stand0, 0xEC98C)
     // Holds facial clip `number` (1 "a" .. 252 brows; -1 none) at its last frame over the body motion: its blend
     // shapes at their full weight (M18 U4). `TestFace` (the --face option) gives every navigator that face.
     void Face(int number);
