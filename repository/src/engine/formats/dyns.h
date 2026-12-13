@@ -44,4 +44,16 @@ struct Entry {
 // Types 0, 4 and 0x101 (the chains); other types are kept with no strands
 bool Parse(std::span<const uint8_t> file, std::vector<Entry>& out, std::string* error = nullptr);
 
+// A collision shape (`collision_data_*.bin`, s_hit_data, M33 T2: analysis/202612130043-m33-costume-physics-collision/
+// 202612130120 and 202612131020-analysis.md): entries of 0x20 bytes {name*, i32 slot, type, record*}. A joint tests
+// the slots its P+0xC0 bytes name. `f` holds the record as floats; `bone` / `bone_b` the node names it points to
+// (0x200/0x280/0x202: +0 and +0x38; 0x100: +0; the 48-byte family and 0x15/0x16: +0x28 when set).
+struct Hit {
+    std::string name, bone, bone_b;
+    int slot = 0;
+    uint32_t type = 0;
+    std::vector<float> f;
+};
+bool ParseHits(std::span<const uint8_t> file, std::vector<Hit>& out, std::string* error = nullptr);
+
 }

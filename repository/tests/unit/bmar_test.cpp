@@ -117,6 +117,48 @@ int main(int argc, char** argv) {
               "d006 ribbon merge: long strand frame 0 force 0.007, its joint 1 frame 1 P+0xC 0.6, short strand frame 1 force 0.02");
     }
 
+    // M33 T4: collision shapes. Umi's Blazer's Hat has 13 (the mantle capsule on Bip001_Spine aimed at Spine1, slot 16),
+    // her own pack the hair's (c04_head, an ellipsoid on Bip001_Head, slot 7); the coat tails name slots 33 and 35
+    std::vector<dyns::Hit> hits;
+    std::vector<pac::ArcEntry> listing;
+    std::string hit_file;
+    if (vfs.List("chr/c04/d010/d010.pac/dynamics.dyns", listing)) {
+        for (const pac::ArcEntry& e : listing) {
+            if (e.name.starts_with("collision_data")) hit_file = "chr/c04/d010/d010.pac/dynamics.dyns/" + e.name;
+        }
+    }
+    Check(!hit_file.empty() && vfs.Read(hit_file, file, &error) && dyns::ParseHits(file, hits, &error),
+          "parse d010 collision_data (" + hit_file + "): " + error);
+    Check(hits.size() == 13 && hits[0].name == "c04_ex_hmant" && hits[0].slot == 16 && hits[0].type == 0x200 &&
+              hits[0].bone == "Bip001_Spine" && hits[0].bone_b == "Bip001_Spine1" && hits[0].f.size() == 22 &&
+              std::abs(hits[0].f[5] - 0.2f) < 1e-6f,
+          "d010 hits: 13, c04_ex_hmant slot 16 type 0x200 on Bip001_Spine aimed at Spine1, radius 0.2");
+    std::vector<dyns::Hit> own;
+    hit_file.clear();
+    if (vfs.List("chr/c04/c04.pac/dynamics.pac", listing)) {
+        for (const pac::ArcEntry& e : listing) {
+            if (e.name.starts_with("collision_data")) hit_file = "chr/c04/c04.pac/dynamics.pac/" + e.name;
+        }
+    }
+    Check(!hit_file.empty() && vfs.Read(hit_file, file, &error) && dyns::ParseHits(file, own, &error),
+          "parse c04 collision_data (" + hit_file + "): " + error);
+    const auto head = std::find_if(own.begin(), own.end(), [](const dyns::Hit& h) { return h.name == "c04_head"; });
+    Check(head != own.end() && head->slot == 7 && head->type == 0x100 && head->bone == "Bip001_Head" &&
+              head->f.size() == 8 && std::abs(head->f[7] - 0.14f) < 1e-6f,
+          "c04 hits: c04_head slot 7, an ellipsoid on Bip001_Head, radius z 0.14");
+    std::vector<dyns::Entry> blazer;
+    Check(vfs.Read("chr/c04/d010/d010.pac/dynamics.dyns/dynamics_data_c04_umi_d010.bin", file, &error) &&
+              dyns::Parse(file, blazer, &error),
+          "parse dynamics_data_c04_umi_d010: " + error);
+    const auto tails = std::find_if(blazer.begin(), blazer.end(), [](const dyns::Entry& e) { return e.name == "btm_skirtA"; });
+    int hip = 0, legs = 0, joints = 0;
+    if (tails != blazer.end()) {
+        for (const auto& strand : tails->strands) {
+            for (const dyns::Joint& j : strand) ++joints, hip += j.p[0xC0 + 33] != 0, legs += j.p[0xC0 + 35] != 0;
+        }
+    }
+    Check(joints == 24 && hip == 17 && legs == 9, "d010 btm_skirtA: 17 of its 24 joints test slot 33 (hip), 9 slot 35 (legs)");
+
     std::vector<uint8_t> mot_file;
     bmar::Motion dance;
     Check(vfs.Read("live/0010/c01_0010.pac/mot_01_honoka_0010_borarara", mot_file, &error) &&

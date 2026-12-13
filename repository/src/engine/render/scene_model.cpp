@@ -223,6 +223,30 @@ bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& pat
             }
         }
     }
+    // the collision shapes (M33 T4): the member's own (chr/cNN/cNN.pac, slots 0-31, round the hair) and the costume's
+    if (!dynamics_.Empty()) {
+        std::vector<std::string> folders{dyns_folder};
+        if (path.starts_with("chr/c") && path.size() > 7) {
+            const std::string member = path.substr(4, 3);  // "cNN"
+            folders.push_back("chr/" + member + "/" + member + ".pac/dynamics.pac");
+        }
+        for (const std::string& folder : folders) {
+            std::vector<pac::ArcEntry> files;
+            if (!vfs.List(folder, files)) continue;
+            for (const pac::ArcEntry& e : files) {
+                std::vector<uint8_t> data;
+                std::vector<dyns::Hit> hits;
+                std::string why;
+                if (!e.name.starts_with("collision_data")) continue;
+                if (vfs.Read(folder + "/" + e.name, data, &why) && dyns::ParseHits(data, hits, &why)) {
+                    dynamics_.AddHits(model_, hits);
+                } else {
+                    LogWarn("model {}: collision: {}", path, why);
+                }
+            }
+        }
+        LogInfo("model {}: {} collision shapes", path, dynamics_.Shapes());
+    }
     return true;
 }
 

@@ -91,6 +91,7 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
 
 void Dynamics::Step(std::vector<Mat4>& world) {
     // shortcut: one step per Pose call (the menus run at the display rate); a first call settles 90 steps
+    Frames(world);  // the shapes follow this pose (before the chains write their nodes back)
     for (int pass = 0, passes = warm_ ? 1 : 90; pass < passes; ++pass) {
         for (Strand& s : strands_) {
             Joint& root = s.joints[0];
@@ -131,6 +132,11 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 next = Add(rest, TransformDir(parent.rot, q));
                 const Vec3 d = next - parent.pos;  // the length
                 next = Length(d) > 1e-6f ? Add(parent.pos, Scale(Normalize(d), j.length)) : rest;
+                if (!shapes_.empty()) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
+                    Collide(next, p);
+                    const Vec3 e = next - parent.pos;
+                    if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
+                }
                 j.prev = warm_ ? j.pos : next;  // no velocity while settling
                 j.pos = next;
             }
@@ -156,6 +162,139 @@ void Dynamics::Step(std::vector<Mat4>& world) {
             }
         }
         warm_ = warm_ || pass + 1 == passes;
+    }
+}
+
+void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& hits) {
+    std::unordered_map<std::string, int> by_name;
+    for (uint32_t i = 0; i < model.nodes.size(); ++i) by_name.emplace(model.nodes[i].name, int(i));
+    const auto node = [&](const std::string& name) {
+        const auto it = by_name.find(name);
+        return it == by_name.end() ? -1 : it->second;
+    };
+    const auto angles = [](float x, float y, float z) {  // degrees; shortcut: the eboot's order (FUN_00034050) is not traced
+        Mat4 rx, ry, rz;
+        const float a = x * kDegree, b = y * kDegree, c = z * kDegree;
+        rx(1, 1) = std::cos(a), rx(1, 2) = -std::sin(a), rx(2, 1) = std::sin(a), rx(2, 2) = std::cos(a);
+        ry(0, 0) = std::cos(b), ry(0, 2) = std::sin(b), ry(2, 0) = -std::sin(b), ry(2, 2) = std::cos(b);
+        rz(0, 0) = std::cos(c), rz(0, 1) = -std::sin(c), rz(1, 0) = std::sin(c), rz(1, 1) = std::cos(c);
+        return rx * ry * rz;
+    };
+    const auto cone = [](Shape& s, float degrees) {
+        const float t = degrees * kDegree;
+        s.sc = std::sin(t) * std::cos(t), s.slope = std::tan(t);
+    };
+    for (const dyns::Hit& h : hits) {
+        if (h.slot < 0 || h.slot >= 64) continue;
+        Shape s;
+        s.slot = h.slot;
+        const std::vector<float>& f = h.f;
+        if ((h.type == 0x200 || h.type == 0x280 || h.type == 0x202) && f.size() >= 22) {
+            // record: +0 bone, +8 offset, +0x14 radius, +0x1C/+0x20 the X range, +0x24 cone angle, +0x28 angles,
+            // +0x38 bone B, +0x40 the point on B to aim at, +0x4C the local axis that aims there
+            // shortcut: 0x202's own update (FUN_00035110) is not read; it is framed as 0x200
+            s.a = node(h.bone), s.b = h.bone_b.empty() ? -1 : node(h.bone_b);
+            s.offset = {f[2], f[3], f[4]}, s.r = f[5], s.p0 = f[7], s.p1 = f[8];
+            cone(s, f[9]);
+            s.local = angles(f[10], f[11], f[12]);
+            s.aim_point = {f[16], f[17], f[18]}, s.axis = {f[19], f[20], f[21]};
+            s.inside = h.type == 0x280;
+        } else if (f.size() >= 12 && (h.type == 9 || h.type == 0xB || h.type == 0xE || h.type == 0xF || h.type == 0x11 ||
+                                      (h.type >= 0x18 && h.type <= 0x1B) || h.type == 0x15 || h.type == 0x16)) {
+            // the 48-byte family (FUN_00034370) and the arms: +0 offset, +0xC radius, +0x14/+0x18 the X range,
+            // +0x1C cone angle, +0x20/+0x24 two angles, +0x28 the node
+            // shortcut: the arms (0x15 / 0x16) follow the body's arm frames (FUN_00035820), read as the shoulder bones
+            const std::string bone = h.type == 0x15 ? "Bip001_kataL_02" : h.type == 0x16 ? "Bip001_kataR_02" : h.bone;
+            s.a = node(bone), s.offset_first = false;
+            s.offset = {f[0], f[1], f[2]}, s.r = f[3], s.p0 = f[5], s.p1 = f[6];
+            cone(s, f[7]);
+            s.local = angles(0, f[8], f[9]);
+        } else if (h.type == 0x100 && f.size() >= 8) {
+            s.kind = Shape::kEllipsoid;
+            s.a = node(h.bone), s.offset = {f[2], f[3], f[4]}, s.radii = {f[5], f[6], f[7]};
+        } else if (h.type == 0x500 && f.size() >= 41) {
+            // shortcut: the legs (FUN_00040E40, a capsule body over six bones) as thigh and shin capsules per side,
+            // radii from each half's +0xC / +0x10 (left at +4, right at +0x54); upgrade with FUN_00042EF0
+            const char* ends[2][3] = {{"Bip001_LeftUpLeg", "Bip001_LeftLeg", "Bip001_LeftFoot"},
+                                      {"Bip001_RightUpLeg", "Bip001_RightLeg", "Bip001_RightFoot"}};
+            for (int side = 0; side < 2; ++side) {
+                for (int k = 0; k < 2; ++k) {
+                    Shape seg;
+                    seg.kind = Shape::kSegment, seg.slot = h.slot;
+                    seg.a = node(ends[side][k]), seg.b = node(ends[side][k + 1]), seg.r = f[size_t(1 + 20 * side + 3 + k)];
+                    if (seg.a >= 0 && seg.b >= 0 && seg.r > 0) shapes_.push_back(seg);
+                }
+            }
+            continue;
+        } else {
+            continue;  // shortcut: hip (6), tie (0x400), 0x301, 0xA, 8, 0x401/0x402 and the ground are not ported
+        }
+        if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
+    }
+}
+
+void Dynamics::Frames(const std::vector<Mat4>& world) {
+    for (Shape& s : shapes_) {
+        if (s.kind == Shape::kSegment) {
+            const Vec3 a = Translation(world[size_t(s.a)]);
+            s.frame(0, 3) = a.x, s.frame(1, 3) = a.y, s.frame(2, 3) = a.z;
+            s.aim_point = Translation(world[size_t(s.b)]);
+            continue;
+        }
+        const Mat4& a = world[size_t(s.a)];
+        Mat4 r = Rotation(a);
+        const Vec3 t = Translation(a);
+        Vec3 origin = Add(t, TransformDir(r, s.offset));
+        if (s.b >= 0) {  // turn the frame so `axis` points at the point on B (FUN_00034AE0, FUN_00047B10)
+            const Mat4& b = world[size_t(s.b)];
+            const Vec3 target = Add(Translation(b), TransformDir(Rotation(b), s.aim_point));
+            const Vec3 dir = TransformDir(Transpose(r), target - (s.offset_first ? origin : t));
+            if (Length(dir) > 1e-6f && Length(s.axis) > 1e-6f) r = r * Between(Normalize(s.axis), Normalize(dir));
+            if (!s.offset_first) origin = Add(t, TransformDir(r, s.offset));
+        }
+        s.frame = s.kind == Shape::kCapsule ? r * s.local : r;
+        s.frame(0, 3) = origin.x, s.frame(1, 3) = origin.y, s.frame(2, 3) = origin.z;
+    }
+}
+
+void Dynamics::Collide(Vec3& p, const dyns::Params& params) const {
+    for (const Shape& s : shapes_) {
+        const uint8_t on = params[0xC0 + size_t(s.slot)];
+        if (on == 0 || on >= 0x80) continue;
+        if (s.kind == Shape::kSegment) {  // out of the capsule round the segment (frame's origin -> aim_point)
+            const Vec3 a = Translation(s.frame), ab = s.aim_point - a;
+            const float t = std::clamp(Dot(p - a, ab) / std::max(Dot(ab, ab), 1e-9f), 0.0f, 1.0f);
+            const Vec3 c = Add(a, Scale(ab, t)), d = p - c;
+            const float len = Length(d);
+            if (len < s.r && len > 1e-6f) p = Add(c, Scale(d, s.r / len));
+            continue;
+        }
+        const Vec3 o = Translation(s.frame);
+        Vec3 q = TransformDir(Transpose(s.frame), p - o);
+        if (s.kind == Shape::kEllipsoid) {
+            const Vec3 n{q.x / s.radii.x, q.y / s.radii.y, q.z / s.radii.z};
+            const float len = Length(n);
+            if (len >= 1 || len < 1e-6f) continue;
+            q = Scale(q, 1 / len);
+        } else {
+            // the tapered capsule: radius r + x * tan(cone) over x in [p1, p0], spheres at both ends (FUN_00033A30);
+            // `inside` keeps the point inside instead
+            const float yz = std::sqrt(q.y * q.y + q.z * q.z);
+            if (q.x >= s.p1 && q.x <= s.p0) {
+                const float r = s.r + q.x * s.slope;
+                if (s.inside ? yz <= r : yz >= r) continue;
+                const float x = q.x + (yz - r) * s.sc, r2 = s.r + x * s.slope;
+                const float cy = yz > 1e-6f ? q.y / yz : 1, cz = yz > 1e-6f ? q.z / yz : 0;
+                q = {x, cy * r2, cz * r2};
+            } else {
+                const float c = q.x > s.p0 ? s.p0 : s.p1, rc = s.r + c * s.slope;
+                const Vec3 d{q.x - c, q.y, q.z};
+                const float len = Length(d);
+                if ((s.inside ? len <= rc : len >= rc) || len < 1e-6f) continue;
+                q = Add({c, 0, 0}, Scale(d, rc / len));
+            }
+        }
+        p = Add(o, TransformDir(s.frame, q));
     }
 }
 

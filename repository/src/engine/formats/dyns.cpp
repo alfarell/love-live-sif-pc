@@ -1,5 +1,8 @@
 #include "engine/formats/dyns.h"
 
+#include <algorithm>
+#include <cctype>
+
 #include "engine/formats/blbn.h"
 
 namespace sif::dyns {
@@ -99,6 +102,57 @@ bool Parse(std::span<const uint8_t> f, std::vector<Entry>& out, std::string* err
     }
     if (!ok && error) *error = "dynamics data out of range";
     return ok;
+}
+
+bool ParseHits(std::span<const uint8_t> f, std::vector<Hit>& out, std::string* error) {
+    out.clear();
+    std::vector<blbn::Symbol> symbols;
+    if (!blbn::Parse(f, symbols, error)) return false;
+    const blbn::Symbol* root = blbn::Find(symbols, "s_hit_data");
+    if (!root || root->data.size() < 12) {
+        if (error) *error = "no s_hit_data";
+        return false;
+    }
+    const auto u64 = [&](uint64_t o) {
+        uint64_t v = 0;
+        if (o + 8 <= f.size()) std::memcpy(&v, f.data() + o, 8);
+        return v;
+    };
+    const auto str = [&](uint64_t o) {  // a node name, or "" when `o` is not a pointer to one
+        std::string s;
+        for (; o > 0 && o < f.size() && f[o] && s.size() < 64; ++o) s += char(f[o]);
+        return o < f.size() && !f[o] && !s.empty() && (std::isalpha(uint8_t(s[0])) || s[0] == '_') ? s : std::string();
+    };
+    uint64_t list = 0;
+    uint32_t count = 0;
+    std::memcpy(&list, root->data.data(), 8);
+    std::memcpy(&count, root->data.data() + 8, 4);
+    if (list + 0x20ull * count > f.size()) {
+        if (error) *error = "hit data out of range";
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint64_t e = list + 0x20ull * i, rec = u64(e + 0x18);
+        Hit h;
+        h.name = str(u64(e));
+        h.slot = int32_t(uint32_t(u64(e + 8)));
+        h.type = uint32_t(u64(e + 0x10));
+        size_t size = 0;
+        for (const blbn::Symbol& s : symbols) {
+            if (s.data.data() == f.data() + rec) size = s.data.size();
+        }
+        h.f.resize(std::min<size_t>(size, f.size() - std::min<uint64_t>(rec, f.size())) / 4);
+        if (!h.f.empty()) std::memcpy(h.f.data(), f.data() + rec, h.f.size() * 4);
+        if (h.type == 0x200 || h.type == 0x280 || h.type == 0x202) {
+            h.bone = str(u64(rec)), h.bone_b = str(u64(rec + 0x38));
+        } else if (h.type == 0x100) {
+            h.bone = str(u64(rec));
+        } else if (size >= 0x30 && h.type != 0x500) {
+            h.bone = str(u64(rec + 0x28));
+        }
+        out.push_back(std::move(h));
+    }
+    return true;
 }
 
 }
