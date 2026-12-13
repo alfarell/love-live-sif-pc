@@ -159,6 +159,13 @@ int main(int argc, char** argv) {
     }
     Check(joints == 24 && hip == 17 && legs == 9, "d010 btm_skirtA: 17 of its 24 joints test slot 33 (hip), 9 slot 35 (legs)");
 
+    // M33 T5: type 7, the coat tails' own surface at slot 41 (the left ribbon tests it), a 6 x 4 grid of skirtA nodes
+    const auto surface = std::find_if(blazer.begin(), blazer.end(), [](const dyns::Entry& e) { return e.name == "skirtA_hit_L"; });
+    Check(surface != blazer.end() && surface->type == 7 && surface->slot == 41 && surface->grid.size() == 6 &&
+              surface->grid[0].size() == 4 && surface->grid[0][0] == "_10_blazers_bon_btm_skirtA_DM_01_02" &&
+              std::abs(surface->offset[0] + 0.035f) < 1e-6f && std::abs(surface->offset[3] + 0.035f) < 1e-6f,
+          "d010 skirtA_hit_L: type 7, slot 41, 6 x 4 grid from skirtA_DM_01_02, offsets -0.035");
+
     std::vector<uint8_t> mot_file;
     bmar::Motion dance;
     Check(vfs.Read("live/0010/c01_0010.pac/mot_01_honoka_0010_borarara", mot_file, &error) &&

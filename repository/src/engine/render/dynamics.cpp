@@ -1,6 +1,8 @@
 #include "engine/render/dynamics.h"
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <cmath>
 #include <string>
 #include <unordered_map>
@@ -60,7 +62,20 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
         ref_nodes_.push_back(it == by_name.end() ? -1 : int(it->second));
         ref_build_.push_back(it == by_name.end() ? Mat4{} : Rotation(world[it->second]));
     }
+    surfaces_.clear(), shapes_.clear();
     for (const dyns::Entry& e : entries) {
+        if (e.type == 7 && e.slot >= 0 && e.slot < 64) {
+            Surface surface;
+            surface.slot = e.slot;
+            // shortcut: the two offsets (+0x3C, +0x48) are not used; FUN_000380C0's push is not read
+            for (const std::vector<std::string>& row : e.grid) {
+                std::vector<int> ids;
+                for (const std::string& name : row) ids.push_back(by_name.contains(name) ? int(by_name[name]) : -1);
+                surface.nodes.push_back(std::move(ids));
+            }
+            surfaces_.push_back(std::move(surface));
+        }
+        const size_t first = strands_.size();
         for (const std::vector<dyns::Joint>& joints : e.strands) {
             Strand s;
             for (const dyns::Joint& j : joints) {
@@ -82,6 +97,31 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
             }
             if (s.joints.size() >= 2 && s.joints.size() == joints.size()) strands_.push_back(std::move(s));
         }
+        // 0x101: each strand is linked to the one before it (the builder's ring, FUN_00058870 / FUN_00052200)
+        // shortcut: strands that failed to bind leave a gap in the ring
+        if (e.type == 0x101) {
+            for (size_t i = first + 1; i < strands_.size(); ++i) {
+                Strand &a = strands_[i - 1], &b = strands_[i];
+                b.left = int(i - 1), a.right = int(i);
+                const size_t n = std::min(a.joints.size(), b.joints.size());
+                for (size_t k = 0; k < n; ++k) {
+                    const float d = Length(b.joints[k].pos - a.joints[k].pos);
+                    b.rest_left.push_back(d), a.rest_right.push_back(d);
+                }
+            }
+        }
+    }
+    for (Surface& sf : surfaces_) {  // which side its joints start on
+        float sum = 0;
+        for (const Strand& s : strands_) {
+            for (const Joint& j : s.joints) {
+                const uint8_t on = j.p[0xC0 + size_t(sf.slot)];
+                float d;
+                Vec3 n;
+                if (on && on < 0x80 && Nearest(sf, j.pos, world, d, n)) sum += d >= 0 ? 1.0f : -1.0f;
+            }
+        }
+        sf.side = sum < 0 ? -1.0f : 1.0f;
     }
     for (Strand& s : strands_) {
         s.shared_root = std::count_if(strands_.begin(), strands_.end(),
@@ -132,8 +172,17 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 next = Add(rest, TransformDir(parent.rot, q));
                 const Vec3 d = next - parent.pos;  // the length
                 next = Length(d) > 1e-6f ? Add(parent.pos, Scale(Normalize(d), j.length)) : rest;
-                if (!shapes_.empty()) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
-                    Collide(next, p);
+                if (s.left >= 0 || s.right >= 0) {  // P+0x64 bit 0x2000 turns the side links on
+                    uint32_t flags = 0;
+                    std::memcpy(&flags, p.data() + 0x64, 4);
+                    if (flags & 0x2000) {
+                        SideLinks(size_t(&s - strands_.data()), k, next);
+                        const Vec3 e = next - parent.pos;
+                        if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
+                    }
+                }
+                if (!shapes_.empty() || !surfaces_.empty()) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
+                    Collide(next, p, world);
                     const Vec3 e = next - parent.pos;
                     if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
                 }
@@ -163,6 +212,55 @@ void Dynamics::Step(std::vector<Mat4>& world) {
         }
         warm_ = warm_ || pass + 1 == passes;
     }
+}
+
+void Dynamics::SideLinks(size_t strand, size_t k, Vec3& p) const {
+    // the 0x101 side links (FUN_000538F0 / FUN_000529E0): the distance to the neighbouring strand's joint at the same
+    // depth stays in a band; with both neighbours the two results are blended (+0x2E8, here 0.5)
+    // shortcut: the band is 0.8-1.5 x the distance at build; the eboot's widens with the strands' swing (link blocks
+    // +0x14 / +0x1C / +0x20 / +0x24, source not mapped)
+    const Strand& s = strands_[strand];
+    const auto band = [&](int other, const std::vector<float>& rest, Vec3& q) {
+        if (other < 0 || k >= rest.size() || k >= strands_[size_t(other)].joints.size()) return false;
+        const Vec3 n = strands_[size_t(other)].joints[k].pos, d = q - n;
+        const float len = Length(d), lo = rest[k] * 0.8f, hi = rest[k] * 1.5f;
+        if (len < 1e-6f || (len >= lo && len <= hi)) return false;
+        q = Add(n, Scale(d, std::clamp(len, lo, hi) / len));
+        return true;
+    };
+    Vec3 l = p, r = p;
+    const bool hit_l = band(s.left, s.rest_left, l), hit_r = band(s.right, s.rest_right, r);
+    if (hit_l && hit_r) p = Scale(Add(l, r), 0.5f);
+    else if (hit_l) p = l;
+    else if (hit_r) p = r;
+}
+
+bool Dynamics::Nearest(const Surface& sf, Vec3 p, const std::vector<Mat4>& world, float& dist, Vec3& normal) {
+    bool found = false;
+    for (size_t r = 0; r + 1 < sf.nodes.size(); ++r) {
+        for (size_t c = 0; c + 1 < sf.nodes[r].size() && c + 1 < sf.nodes[r + 1].size(); ++c) {
+            const int ids[4] = {sf.nodes[r][c], sf.nodes[r][c + 1], sf.nodes[r + 1][c + 1], sf.nodes[r + 1][c]};
+            Vec3 v[4];
+            for (int i = 0; i < 4; ++i) v[i] = ids[i] >= 0 ? Translation(world[size_t(ids[i])]) : Vec3{};
+            for (const auto& t : {std::array<int, 3>{0, 1, 2}, std::array<int, 3>{0, 2, 3}}) {
+                if (ids[t[0]] < 0 || ids[t[1]] < 0 || ids[t[2]] < 0) continue;  // an empty cell
+                const Vec3 a = v[t[0]], e1 = v[t[1]] - a, e2 = v[t[2]] - a;
+                Vec3 n = Cross(e1, e2);
+                if (Length(n) < 1e-9f) continue;
+                n = Normalize(n);
+                const float d = Dot(p - a, n);
+                if (std::abs(d) > 0.15f || (found && std::abs(d) >= std::abs(dist))) continue;
+                const Vec3 w = p - Scale(n, d) - a;  // barycentric of the projection
+                const float d00 = Dot(e1, e1), d01 = Dot(e1, e2), d11 = Dot(e2, e2), d20 = Dot(w, e1), d21 = Dot(w, e2);
+                const float den = d00 * d11 - d01 * d01;
+                if (std::abs(den) < 1e-12f) continue;
+                const float bv = (d11 * d20 - d01 * d21) / den, bw = (d00 * d21 - d01 * d20) / den;
+                if (bv < 0 || bw < 0 || bv + bw > 1) continue;
+                found = true, dist = d, normal = n;
+            }
+        }
+    }
+    return found;
 }
 
 void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& hits) {
@@ -257,7 +355,7 @@ void Dynamics::Frames(const std::vector<Mat4>& world) {
     }
 }
 
-void Dynamics::Collide(Vec3& p, const dyns::Params& params) const {
+void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world) const {
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
@@ -295,6 +393,16 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params) const {
             }
         }
         p = Add(o, TransformDir(s.frame, q));
+    }
+    // type 7: a joint that crossed to the other side of the surface (or within 1 cm of it) is put back 1 cm on its
+    // own side, along the face's normal
+    // shortcut: FUN_000389B0 walks faces from the last hit and FUN_000380C0's push is not read; this tests all faces
+    for (const Surface& sf : surfaces_) {
+        const uint8_t on = params[0xC0 + size_t(sf.slot)];
+        if (on == 0 || on >= 0x80) continue;
+        float d;
+        Vec3 n;
+        if (Nearest(sf, p, world, d, n) && d * sf.side < 0.01f) p = Add(p, Scale(n, (0.01f - d * sf.side) * sf.side));
     }
 }
 

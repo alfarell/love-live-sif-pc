@@ -97,7 +97,22 @@ bool Parse(std::span<const uint8_t> f, std::vector<Entry>& out, std::string* err
             const Params group = params(e + 0x1C);
             const uint64_t records = u64(e + 0x10);
             for (uint32_t k = 0, n = u32(e + 0x18); k < n && ok; ++k) entry.strands.push_back(strand(records + 0x110 * k, &group));
-        }  // shortcut: types 1, 2, 3, 5-9, 0x201/0x202, 0xFF (hits, mixes, ...) keep no strands until their builders are ported
+        } else if (entry.type == 7) {  // FUN_0005DBB0: +0x10 rows {names*, u32 count}, +0x1C slot, +0x26/+0x27 rows, columns
+            entry.slot = int(u32(e + 0x1C));
+            const uint64_t rows = u64(e + 0x10);
+            for (uint32_t r = 0, n = uint32_t(u64(e + 0x26) & 0xFF); r < n && ok; ++r) {
+                std::vector<std::string> row(u32(rows + 16ull * r + 8) & 0xFF);
+                for (size_t c = 0; c < row.size() && ok; ++c) {
+                    const uint64_t name = u64(u64(rows + 16ull * r) + 8 * c);
+                    if (name) row[c] = str(name);  // 0: an empty cell
+                }
+                entry.grid.push_back(std::move(row));
+            }
+            for (int k = 0; k < 6; ++k) {
+                const uint32_t w = u32(e + (k < 3 ? 0x3C : 0x48 - 12) + 4ull * k);
+                std::memcpy(&entry.offset[k], &w, 4);
+            }
+        }  // shortcut: types 1, 2, 3, 5, 6, 8, 9, 0x201/0x202, 0xFF (mixes, ...) keep no strands until their builders are ported
         out.push_back(std::move(entry));
     }
     if (!ok && error) *error = "dynamics data out of range";

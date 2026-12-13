@@ -39,6 +39,11 @@ struct Entry {
     std::string name;
     uint32_t type = 0, flags = 0;
     std::vector<std::vector<Joint>> strands;
+    // type 7 (M33 T3): a hit surface over a grid of chain nodes (rows of node names), registered at `slot`; `offset`
+    // holds the two vectors at +0x3C and +0x48 (likely the surface's offset at its two ends)
+    int slot = -1;
+    std::vector<std::vector<std::string>> grid;
+    float offset[6] = {};
 };
 
 // Types 0, 4 and 0x101 (the chains); other types are kept with no strands
