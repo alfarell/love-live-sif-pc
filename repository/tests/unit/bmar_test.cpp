@@ -11,6 +11,7 @@
 #include "engine/formats/dyns.h"
 #include "engine/fs/vfs.h"
 #include "engine/render/back_mesh.h"
+#include "engine/render/dynamics.h"
 #include "engine/platform/os.h"
 
 using namespace sif;
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
     const auto head = std::find_if(own.begin(), own.end(), [](const dyns::Hit& h) { return h.name == "c04_head"; });
     Check(head != own.end() && head->slot == 7 && head->type == 0x100 && head->bone == "Bip001_Head" &&
               head->f.size() == 8 && std::abs(head->f[7] - 0.14f) < 1e-6f,
-          "c04 hits: c04_head slot 7, an ellipsoid on Bip001_Head, radius z 0.14");
+          "c04 hits: c04_head slot 7, an ellipsoid on Bip001_Head, semi-axis x (+0x1C) 0.14");
     // the back (0x301) on Umi's bind pose: 15 points behind her spine (she faces -Y), and a joint just inside the
     // sheet goes back onto it, at most min(radius, 5 cm)
     const auto back_hit = std::find_if(own.begin(), own.end(), [](const dyns::Hit& h) { return h.type == 0x301; });
@@ -161,6 +162,31 @@ int main(int argc, char** argv) {
         }
         return 0.0f;
     };
+    // Umi's own hair (c04) settled on her still bind pose with her own shapes keeps its modelled shape: the head and
+    // face ellipsoids (semi-axes x = +0x1C, z = +0x14) must not hold the side hair out (M33 T7g)
+    {
+        std::vector<pac::ArcEntry> files;
+        std::vector<dyns::Entry> hair;
+        Check(vfs.List("chr/c04/c04.pac/dynamics.pac", files), "list c04 dynamics.pac");
+        for (const pac::ArcEntry& e : files) {
+            std::vector<uint8_t> data;
+            if (e.name.starts_with("dynamics_data") && vfs.Read("chr/c04/c04.pac/dynamics.pac/" + e.name, data, &error)) {
+                Check(dyns::Parse(data, hair, &error), "parse " + e.name + ": " + error);
+            }
+        }
+        Dynamics dyn;
+        dyn.Build(umi, hair, umi_world);
+        dyn.AddHits(umi, own);
+        std::vector<Mat4> settled = umi_world;
+        dyn.Step(settled);
+        float worst = 0;
+        for (size_t i = 0; i < umi.nodes.size(); ++i) {
+            if (umi.nodes[i].name.find("_hairS_") == std::string::npos) continue;
+            const Vec3 d{settled[i](0, 3) - umi_world[i](0, 3), settled[i](1, 3) - umi_world[i](1, 3), settled[i](2, 3) - umi_world[i](2, 3)};
+            worst = std::max(worst, std::sqrt(Dot(d, d)));
+        }
+        Check(!hair.empty() && worst < 0.01f, "c04 side hair settles within 1 cm of its shape (" + std::to_string(worst) + ")");
+    }
     const std::vector<Vec3>& pts = back.Points();
     Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&
               pts[11].y > node_y("Bip001_Spine"),

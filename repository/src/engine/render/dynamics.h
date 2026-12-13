@@ -75,14 +75,16 @@ private:
     // the signed distance from p to the nearest triangle of `sf` it projects into (within 0.15), with its normal
     static bool Nearest(const Surface& sf, Vec3 p, const std::vector<Mat4>& world, float& dist, Vec3& normal);
     void Frames(const std::vector<Mat4>& world);
-    static void Write(const Strand& s, Vec3 shift, std::vector<Mat4>& world);
+    // the strand's nodes from its joints, turned by `turn` about its root and the root put at `origin`
+    static void Write(const Strand& s, const Mat4& turn, Vec3 origin, std::vector<Mat4>& world);
     // `parent`, `length`: the joint's parent position and segment length (the back's push limits)
     void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length) const;
     void SideLinks(size_t strand, size_t k, Vec3& p) const;
     std::vector<int> ref_nodes_;      // the 15 reference bones (FUN_000544E0), -1 if missing
     std::vector<Mat4> ref_build_;     // their rotations at build
     bool warm_ = false;
-    double last_ = 0, accumulated_ = 0;  // seconds, for the fixed 60 Hz step
+    double last_ = 0, accumulated_ = 0;
+    std::vector<Mat4> last_pose_;  // the animated pose of the last call, for the passes between it and this one  // seconds, for the fixed 60 Hz step
 };
 
 }

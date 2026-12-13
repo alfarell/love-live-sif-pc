@@ -149,18 +149,22 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
     }
 }
 
-void Dynamics::Write(const Strand& s, Vec3 shift, std::vector<Mat4>& world) {
+void Dynamics::Write(const Strand& s, const Mat4& turn, Vec3 origin, std::vector<Mat4>& world) {
+    const Vec3 root = s.joints[0].pos;
     for (const Joint& j : s.joints) {
         Mat4& m = world[j.node];
+        const Mat4 rot = turn * j.rot;
         for (int c = 0; c < 3; ++c) {
             const float scale = Length({m(0, c), m(1, c), m(2, c)});
-            for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
+            for (int r = 0; r < 3; ++r) m(r, c) = rot(r, c) * scale;
         }
-        m(0, 3) = j.pos.x + shift.x, m(1, 3) = j.pos.y + shift.y, m(2, 3) = j.pos.z + shift.z;
+        const Vec3 pos = Add(origin, TransformDir(turn, j.pos - root));
+        m(0, 3) = pos.x, m(1, 3) = pos.y, m(2, 3) = pos.z;
     }
 }
 
-void Dynamics::Step(std::vector<Mat4>& world) {
+void Dynamics::Step(std::vector<Mat4>& world_out) {
+    std::vector<Mat4>& world = world_out;
     // the eboot steps once per game frame (FUN_00056DC0: dt only gates the step); here a fixed 60 Hz, so the swing does
     // not speed up on a faster display (M33 T6). A first call settles 90 steps.
     // shortcut: the PS4 game's frame rate is taken as 60; up to 4 steps catch up after a slow frame
@@ -172,15 +176,33 @@ void Dynamics::Step(std::vector<Mat4>& world) {
         accumulated_ = std::max(0.0, accumulated_ - passes / 60.0);
     }
     last_ = now;
-    Frames(world);  // the shapes follow this pose (before the chains write their nodes back)
-    if (passes == 0) {  // no step due: the chains keep their shape and move with their roots
+    // the game steps once per frame on that frame's pose. A pass here gets the pose blended from the last call's to
+    // this one's at its own time, so a joint does not swing back while its root stands still for a second pass
+    // (M33 T7f: two passes on one pose made the first joints of hair reverse on ~40% of steps)
+    const std::vector<Mat4> pose = world;
+    std::vector<Mat4> blended;
+    if (passes == 0) {  // no step due (a display above 60 Hz): the chains keep their shape and turn with their roots
         for (const Strand& s : strands_) {
-            const Vec3 shift = Translation(world[s.joints[0].node]) - s.joints[0].pos;
-            Write(s, shift, world);
+            const Mat4& m = world[s.joints[0].node];
+            Write(s, Rotation(m) * Transpose(s.joints[0].frame), Translation(m), world);
         }
+        last_pose_ = pose;
         return;
     }
     for (int pass = 0; pass < passes; ++pass) {
+        const bool last = pass + 1 == passes || last_pose_.size() != pose.size();
+        if (!last) {
+            const float t = float(pass + 1) / float(passes);
+            blended.resize(pose.size());
+            for (size_t i = 0; i < pose.size(); ++i) {
+                for (int e = 0; e < 16; ++e) blended[i].m[e] = last_pose_[i].m[e] + (pose[i].m[e] - last_pose_[i].m[e]) * t;
+            }
+        }
+        // each pass starts from the animated pose: a strand writes its root's turned rotation into the nodes, and a
+        // later pass that read it back as the root's frame would turn the strand a little further each time
+        if (last && pass > 0) world_out = pose;
+        std::vector<Mat4>& world = last ? world_out : blended;
+        Frames(world);  // the shapes follow this pose (before the chains write their nodes back)
         for (Strand& s : strands_) {
             Joint& root = s.joints[0];
             root.pos = root.prev = Translation(world[root.node]);
@@ -279,10 +301,11 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 }
             }
             // written back at once: a later strand may hang off this one (btm_ribbonL off btm_ribbonL_bind's tip)
-            Write(s, {}, world);
+            Write(s, Mat4{}, s.joints[0].pos, world);
         }
         warm_ = warm_ || pass + 1 == passes;
     }
+    last_pose_ = pose;
 }
 
 void Dynamics::SideLinks(size_t strand, size_t k, Vec3& p) const {
@@ -390,7 +413,10 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             s.local = angles(0, f[8], f[9]);
         } else if (h.type == 0x100 && f.size() >= 8) {
             s.kind = Shape::kEllipsoid;
-            s.a = node(h.bone), s.offset = {f[2], f[3], f[4]}, s.radii = {f[5], f[6], f[7]};
+            // FUN_00033130: a sphere of radius +0x14 in the bone's frame scaled by (+0x1C, +0x18, +0x14) / +0x14, so
+            // the semi-axes are x = +0x1C, y = +0x18, z = +0x14 (M33 T7g: read the other way round, the face was too
+            // wide and held side hair out)
+            s.a = node(h.bone), s.offset = {f[2], f[3], f[4]}, s.radii = {f[7], f[6], f[5]};
         } else if (h.type == 0x500 && f.size() >= 41) {
             // shortcut: the legs (FUN_00040E40, a capsule body over six bones) as thigh and shin capsules per side,
             // radii from each half's +0xC / +0x10 (left at +4, right at +0x54); upgrade with FUN_00042EF0
