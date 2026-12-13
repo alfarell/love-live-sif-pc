@@ -353,6 +353,24 @@ Compare each line with the PS4. Every add-on costume counts as obtained in the p
 - [x] **Edit Slot 01:** no small "12345" behind the title.
 - [x] **Tips screen:** each line of the tip is centred; her chibi shows at the bottom right with "○ Skip", then "Loading" while the next screen loads. *Guess:* the chibi is the current member; event-outfit chibis are not done.
 
+
+## Costume physics collision (M33; routes `try_on`, `costumes`, `live_costume`, `live_view`)
+
+Compare with the PS4, ideally on the costumes where you saw parts through each other before. Watch both a menu (her standing, Create/Change Costumes) and a live (View Live Show, the Member camera).
+
+- [ ] **Speed:** hair, ribbons, coat tails and skirts swing and settle at the PS4's pace, not quicker. The port now steps them 60 times a second, whatever the screen's refresh rate.
+- [ ] **Hair off the body:** long hair (Riko, Umi, Dia, Kanan …) lies on the back and shoulders and does not sink into the back, the shoulders, the head or the face.
+- [ ] **Skirts and coat tails off the legs:** they stay outside the hips and legs while she dances.
+- [ ] **Layers:** a skirt stays under its coat (You's sailor coat in Kimetayo Hand in Hand), and ribbons stay over coat tails (Umi's Blazer's Hat). Nothing pokes through.
+- [ ] **Skirts hold together:** a skirt's pieces don't split open or bunch up as she turns.
+- [ ] **Nothing breaks:** no piece flies off, jitters or snaps, in the menus or in lives.
+- [ ] **Still known:**
+  - the front and side hair, collars and sleeves don't move at all (types 1 and 9 not ported);
+  - the hip, tie and ground shapes are not ported;
+  - Umi's Blazer's Hat back strip hangs beside her left leg, not between her legs.
+
+  Note which of these you notice most.
+
 ---
 
 Checked by: ____________  Date: ____________  Build: `git log --oneline -1` = ____________
