@@ -14,6 +14,7 @@
 #include "engine/core/math.h"
 #include "engine/formats/bmar.h"
 #include "engine/formats/dyns.h"
+#include "engine/render/back_mesh.h"
 
 namespace sif {
 
@@ -23,7 +24,7 @@ public:
     void Build(const bmar::Model& model, const std::vector<dyns::Entry>& entries, const std::vector<Mat4>& world);
     // Adds collision shapes (the member's own pack and the costume's); call after Build
     void AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& hits);
-    size_t Shapes() const { return shapes_.size() + surfaces_.size(); }
+    size_t Shapes() const { return shapes_.size() + surfaces_.size() + backs_.size(); }
     // One step on the newly posed `world` (node matrices); writes the chain nodes back into it
     void Step(std::vector<Mat4>& world);
     bool Empty() const { return strands_.empty(); }
@@ -54,6 +55,7 @@ private:
         enum Kind { kCapsule, kEllipsoid, kSegment } kind = kCapsule;
         int slot = 0;
         int a = -1, b = -1;   // nodes: the frame's bone and the one it aims at (kSegment: the two ends)
+        int spine = -1, fore = -1;  // the arms (0x15 / 0x16): Bip001_Spine1 and the forearm; `a` is the upper arm
         Vec3 offset, aim_point, axis{1, 0, 0}, radii;
         Mat4 local;           // the record's three angles
         float r = 0, p0 = 0, p1 = 0, sc = 0, slope = 0;
@@ -69,11 +71,13 @@ private:
         float side = 1;
     };
     std::vector<Surface> surfaces_;
+    std::vector<BackMesh> backs_;  // type 0x301
     // the signed distance from p to the nearest triangle of `sf` it projects into (within 0.15), with its normal
     static bool Nearest(const Surface& sf, Vec3 p, const std::vector<Mat4>& world, float& dist, Vec3& normal);
     void Frames(const std::vector<Mat4>& world);
     static void Write(const Strand& s, Vec3 shift, std::vector<Mat4>& world);
-    void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world) const;
+    // `parent`, `length`: the joint's parent position and segment length (the back's push limits)
+    void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length) const;
     void SideLinks(size_t strand, size_t k, Vec3& p) const;
     std::vector<int> ref_nodes_;      // the 15 reference bones (FUN_000544E0), -1 if missing
     std::vector<Mat4> ref_build_;     // their rotations at build

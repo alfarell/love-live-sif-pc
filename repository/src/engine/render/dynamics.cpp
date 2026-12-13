@@ -50,6 +50,23 @@ Mat4 Between(Vec3 u, Vec3 v) {  // the rotation turning unit u onto unit v
     r(2, 0) = a.z * a.x * t - a.y * s, r(2, 1) = a.z * a.y * t + a.x * s, r(2, 2) = c + a.z * a.z * t;
     return r;
 }
+// an arm shape's turn (FUN_00048050): X points from `from` to `to`; Y and Z come from Bip001_Spine1's axes (its Z,
+// Y, -X) turned by two angles of the direction in Spine1's frame
+// shortcut: FUN_00048460's roll fix when the arm points along the spine is skipped
+Mat4 ArmFrame(const Mat4& spine, Vec3 from, Vec3 to) {
+    const Vec3 d = TransformDir(Transpose(spine), to - from);
+    const float a2 = std::atan2(d.y, d.z), a1 = std::atan2(d.x, std::sqrt(d.y * d.y + d.z * d.z));
+    const float c2 = std::cos(a2), s2 = std::sin(a2), c1 = std::cos(a1), s1 = std::sin(a1);
+    const Vec3 sx{spine(0, 0), spine(1, 0), spine(2, 0)}, sy{spine(0, 1), spine(1, 1), spine(2, 1)},
+        sz{spine(0, 2), spine(1, 2), spine(2, 2)};
+    const Vec3 x1 = Add(Scale(sz, c2), Scale(sy, s2)), y1 = Add(Scale(sz, -s2), Scale(sy, c2)), z1 = Scale(sx, -1);
+    const Vec3 x2 = Add(Scale(x1, c1), Scale(z1, -s1)), z2 = Add(Scale(x1, s1), Scale(z1, c1));
+    Mat4 r;
+    r(0, 0) = x2.x, r(1, 0) = x2.y, r(2, 0) = x2.z;
+    r(0, 1) = y1.x, r(1, 1) = y1.y, r(2, 1) = y1.z;
+    r(0, 2) = z2.x, r(1, 2) = z2.y, r(2, 2) = z2.z;
+    return r;
+}
 
 }
 
@@ -179,7 +196,7 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 const float stiff = dyns::F(p, 0xC);
                 if (stiff >= 1) {  // P+0xC >= 1: rigid under the parent (FUN_0004D800), then the shapes and the length
                     Vec3 next = rest;
-                    if (!shapes_.empty() || !surfaces_.empty()) Collide(next, p, world);
+                    if (Shapes() > 0) Collide(next, p, world, parent.pos, j.length);
                     const Vec3 e = next - parent.pos;
                     j.prev = j.pos = Length(e) > 1e-6f ? Add(parent.pos, Scale(Normalize(e), j.length)) : rest;
                     j.frame = Between(Normalize(TransformDir(frame, j.in_dir)), Normalize(j.pos - parent.pos)) * frame;
@@ -241,8 +258,8 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                         if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
                     }
                 }
-                if (!shapes_.empty() || !surfaces_.empty()) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
-                    Collide(next, p, world);
+                if (Shapes() > 0) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
+                    Collide(next, p, world, parent.pos, j.length);
                     const Vec3 e = next - parent.pos;
                     if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
                 }
@@ -355,9 +372,19 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
                                       (h.type >= 0x18 && h.type <= 0x1B) || h.type == 0x15 || h.type == 0x16)) {
             // the 48-byte family (FUN_00034370) and the arms: +0 offset, +0xC radius, +0x14/+0x18 the X range,
             // +0x1C cone angle, +0x20/+0x24 two angles, +0x28 the node
-            // shortcut: the arms (0x15 / 0x16) follow the body's arm frames (FUN_00035820), read as the shoulder bones
-            const std::string bone = h.type == 0x15 ? "Bip001_kataL_02" : h.type == 0x16 ? "Bip001_kataR_02" : h.bone;
-            s.a = node(bone), s.offset_first = false;
+            if (h.type == 0x15 || h.type == 0x16) {
+                // the arms (FUN_000355D0 / FUN_00035820): the frame runs along the upper arm (FUN_00055F90's table,
+                // 0x15 left, 0x16 right), moved by the offset, then re-aimed at the record's bone if it names one
+                // shortcut: the two small shifts of record +0x30 / +0x34 while the arm is raised are skipped
+                const bool left = h.type == 0x15;
+                s.spine = node("Bip001_Spine1");
+                s.a = node(left ? "Bip001_LeftArm" : "Bip001_RightArm");
+                s.fore = node(left ? "Bip001_LeftForeArm" : "Bip001_RightForeArm");
+                s.b = h.bone.empty() ? -1 : node(h.bone);
+                if (s.spine < 0 || s.fore < 0) continue;
+            } else {
+                s.a = node(h.bone), s.offset_first = false;
+            }
             s.offset = {f[0], f[1], f[2]}, s.r = f[3], s.p0 = f[5], s.p1 = f[6];
             cone(s, f[7]);
             s.local = angles(0, f[8], f[9]);
@@ -378,19 +405,34 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
                 }
             }
             continue;
+        } else if (h.type == 0x301) {  // the back (FUN_0003ABE0)
+            BackMesh back;
+            if (back.Build(model, f, h.slot)) backs_.push_back(std::move(back));
+            continue;
         } else {
-            continue;  // shortcut: hip (6), tie (0x400), 0x301, 0xA, 8, 0x401/0x402 and the ground are not ported
+            continue;  // shortcut: hip (6), tie (0x400), 0xA, 8, 0x401/0x402 and the ground are not ported
         }
         if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
     }
 }
 
 void Dynamics::Frames(const std::vector<Mat4>& world) {
+    for (BackMesh& b : backs_) b.Update(world);
     for (Shape& s : shapes_) {
         if (s.kind == Shape::kSegment) {
             const Vec3 a = Translation(world[size_t(s.a)]);
             s.frame(0, 3) = a.x, s.frame(1, 3) = a.y, s.frame(2, 3) = a.z;
             s.aim_point = Translation(world[size_t(s.b)]);
+            continue;
+        }
+        if (s.fore >= 0) {  // an arm (FUN_00035820)
+            const Mat4 spine = Rotation(world[size_t(s.spine)]);
+            const Vec3 upper = Translation(world[size_t(s.a)]);
+            Mat4 r = ArmFrame(spine, upper, Translation(world[size_t(s.fore)]));
+            const Vec3 origin = Add(upper, TransformDir(r, s.offset));
+            if (s.b >= 0) r = ArmFrame(spine, origin, Translation(world[size_t(s.b)]));
+            s.frame = r * s.local;
+            s.frame(0, 3) = origin.x, s.frame(1, 3) = origin.y, s.frame(2, 3) = origin.z;
             continue;
         }
         const Mat4& a = world[size_t(s.a)];
@@ -409,7 +451,8 @@ void Dynamics::Frames(const std::vector<Mat4>& world) {
     }
 }
 
-void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world) const {
+void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent,
+                       float length) const {
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
@@ -447,6 +490,14 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
             }
         }
         p = Add(o, TransformDir(s.frame, q));
+    }
+    // the back: the joint's radius is P+0x3C x its segment length (joint +0x254, FUN_0004C080); its push may reach
+    // radius + min(length / 2, 5 cm) from the parent (+0x25C)
+    const float radius = std::max(0.0f, dyns::F(params, 0x3C)) * length;
+    const float reach = radius + std::min(length * 0.5f, 0.05f);
+    for (const BackMesh& b : backs_) {
+        const uint8_t on = params[0xC0 + size_t(b.Slot())];
+        if (on != 0 && on < 0x80) b.Collide(p, radius, parent, reach);
     }
     // type 7: a joint that crossed to the other side of the surface (or within 1 cm of it) is put back 1 cm on its
     // own side, along the face's normal

@@ -10,6 +10,7 @@
 #include "engine/formats/bscm.h"
 #include "engine/formats/dyns.h"
 #include "engine/fs/vfs.h"
+#include "engine/render/back_mesh.h"
 #include "engine/platform/os.h"
 
 using namespace sif;
@@ -146,6 +147,34 @@ int main(int argc, char** argv) {
     Check(head != own.end() && head->slot == 7 && head->type == 0x100 && head->bone == "Bip001_Head" &&
               head->f.size() == 8 && std::abs(head->f[7] - 0.14f) < 1e-6f,
           "c04 hits: c04_head slot 7, an ellipsoid on Bip001_Head, radius z 0.14");
+    // the back (0x301) on Umi's bind pose: 15 points behind her spine (she faces -Y), and a joint just inside the
+    // sheet goes back onto it, at most min(radius, 5 cm)
+    const auto back_hit = std::find_if(own.begin(), own.end(), [](const dyns::Hit& h) { return h.type == 0x301; });
+    BackMesh back;
+    std::vector<Mat4> umi_world;
+    bmar::Pose(umi, nullptr, 0, umi_world);
+    Check(back_hit != own.end() && back.Build(umi, back_hit->f, back_hit->slot), "c04 back (0x301) builds on Umi d010");
+    back.Update(umi_world);
+    const auto node_y = [&](const char* name) {
+        for (size_t i = 0; i < umi.nodes.size(); ++i) {
+            if (umi.nodes[i].name == name) return umi_world[i](1, 3);
+        }
+        return 0.0f;
+    };
+    const std::vector<Vec3>& pts = back.Points();
+    Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&
+              pts[11].y > node_y("Bip001_Spine"),
+          "c04 back: 15 points, 6 behind Spine1, 10 / 11 behind Spine");
+    const Vec3 a = pts[6], b = pts[0], c = pts[3];  // face (6, 0, 3); its normal (C - B) x (B - A) points out
+    const Vec3 mid{(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3};
+    const Vec3 n = Normalize(Cross(c - b, b - a));
+    Check(n.y > 0.5f, "c04 back: face (6, 0, 3) faces back");
+    Vec3 inside{mid.x - n.x * 0.03f, mid.y - n.y * 0.03f, mid.z - n.z * 0.03f}, outside{mid.x + n.x * 0.03f, mid.y + n.y * 0.03f, mid.z + n.z * 0.03f};
+    const Vec3 out0 = outside;
+    back.Collide(inside, 0.05f, mid, 1.0f);
+    back.Collide(outside, 0.05f, mid, 1.0f);
+    Check(std::abs(Dot(inside - mid, n)) < 1e-3f && Dot(outside - out0, outside - out0) == 0,
+          "c04 back: 3 cm inside goes onto the face, 3 cm outside stays");
     std::vector<dyns::Entry> blazer;
     Check(vfs.Read("chr/c04/d010/d010.pac/dynamics.dyns/dynamics_data_c04_umi_d010.bin", file, &error) &&
               dyns::Parse(file, blazer, &error),
