@@ -100,7 +100,7 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
         }
         // 0x101: each strand is linked to the one before it (the builder's ring, FUN_00058870 / FUN_00052200)
         // shortcut: strands that failed to bind leave a gap in the ring
-        if (e.type == 0x101) {
+        if (e.type == 0x101 || e.type == 9) {
             for (size_t i = first + 1; i < strands_.size(); ++i) {
                 Strand &a = strands_[i - 1], &b = strands_[i];
                 b.left = int(i - 1), a.right = int(i);

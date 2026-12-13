@@ -166,6 +166,20 @@ int main(int argc, char** argv) {
               std::abs(surface->offset[0] + 0.035f) < 1e-6f && std::abs(surface->offset[3] + 0.035f) < 1e-6f,
           "d010 skirtA_hit_L: type 7, slot 41, 6 x 4 grid from skirtA_DM_01_02, offsets -0.035");
 
+    // M33 T7a: chain types 1 and 9. Umi's Maid in Wonderland (d029): the hood's animal ears (type 1, built as type 4)
+    // and the sleeves (type 9, built as 0x101) now have strands of named joints
+    std::vector<dyns::Entry> maid;
+    Check(vfs.Read("chr/c04/d029/d029.pac/dynamics.dyns/dynamics_data_c04_umi_d029.bin", file, &error) &&
+              dyns::Parse(file, maid, &error),
+          "parse dynamics_data_c04_umi_d029: " + error);
+    const auto ears = std::find_if(maid.begin(), maid.end(), [](const dyns::Entry& e) { return e.name == "head_acce_ear"; });
+    const auto sleeve = std::find_if(maid.begin(), maid.end(), [](const dyns::Entry& e) { return e.name == "top_sleeve_L"; });
+    Check(ears != maid.end() && ears->type == 1 && ears->strands.size() == 2 && ears->strands[0].size() >= 2 &&
+              ears->strands[0][0].node == "_29_maid_bon_acce_ear_L_DM_01_00_start" && sleeve != maid.end() &&
+              sleeve->type == 9 && sleeve->strands.size() == 9 && sleeve->strands[0].size() >= 2 &&
+              sleeve->strands[0][0].node == "_29_maid_bon_top_sleeve_L_DM_01_00_start",
+          "d029: head_acce_ear (type 1) has 2 strands from acce_ear_L_DM_01, top_sleeve_L (type 9) 9 from top_sleeve_L_DM_01");
+
     std::vector<uint8_t> mot_file;
     bmar::Motion dance;
     Check(vfs.Read("live/0010/c01_0010.pac/mot_01_honoka_0010_borarara", mot_file, &error) &&

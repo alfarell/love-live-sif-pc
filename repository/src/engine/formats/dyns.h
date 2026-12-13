@@ -46,7 +46,7 @@ struct Entry {
     float offset[6] = {};
 };
 
-// Types 0, 4 and 0x101 (the chains); other types are kept with no strands
+// Types 0, 1, 4, 9 and 0x101 (the chains); other types are kept with no strands
 bool Parse(std::span<const uint8_t> file, std::vector<Entry>& out, std::string* error = nullptr);
 
 // A collision shape (`collision_data_*.bin`, s_hit_data, M33 T2: analysis/202612130043-m33-costume-physics-collision/

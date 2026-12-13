@@ -93,7 +93,9 @@ bool Parse(std::span<const uint8_t> f, std::vector<Entry>& out, std::string* err
         entry.name = str(u64(e + 8));
         if (entry.type == 0) {
             entry.strands.push_back(strand(e + 0x10, nullptr));
-        } else if (entry.type == 4 || entry.type == 0x101) {
+        } else if (entry.type == 1 || entry.type == 4 || entry.type == 9 || entry.type == 0x101) {
+            // 1 and 4 share their builder (FUN_000584C0); 9 is repacked into 0x101's (FUN_00058DF0 -> FUN_00058870)
+            // shortcut: type 9's three bones and angle (+0x148 ... +0x168, FUN_0005B1C0) are not used
             const Params group = params(e + 0x1C);
             const uint64_t records = u64(e + 0x10);
             for (uint32_t k = 0, n = u32(e + 0x18); k < n && ok; ++k) entry.strands.push_back(strand(records + 0x110 * k, &group));
@@ -112,7 +114,7 @@ bool Parse(std::span<const uint8_t> f, std::vector<Entry>& out, std::string* err
                 const uint32_t w = u32(e + (k < 3 ? 0x3C : 0x48 - 12) + 4ull * k);
                 std::memcpy(&entry.offset[k], &w, 4);
             }
-        }  // shortcut: types 1, 2, 3, 5, 6, 8, 9, 0x201/0x202, 0xFF (mixes, ...) keep no strands until their builders are ported
+        }  // shortcut: types 2, 3, 5, 6, 8, 0x201/0x202, 0xFF (mixes, ...) keep no strands until their builders are ported
         out.push_back(std::move(entry));
     }
     if (!ok && error) *error = "dynamics data out of range";
