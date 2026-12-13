@@ -1,6 +1,6 @@
 # shadPS4 capture helper (M4/G0/M8 method, rebuilt for M10). Keys go only to the shadPS4 window (PostMessage);
 # pictures are only of that window (PrintWindow). Never global input, never a screen capture.
-#   start                      launch the user's shadPS4 build (see $exe) in work\shadps4-run (needs its user\ folder,
+#   start [PATCH.xml]          launch the user's shadPS4 build (see $exe) in work\shadps4-run (needs its user\ folder,
 #                              so the user's %APPDATA%\shadPS4 is never used)
 #   key NAME [holdMs]          one key press; NAME: cross circle triangle square l1 r1 l2 r2 options up down left right
 #   keys NAME,NAME,... [gapMs] several presses in a row
@@ -65,7 +65,9 @@ switch ($Cmd) {
     'start' {
         if (-not (Test-Path (Join-Path $run 'user'))) { throw "missing $run\user: refusing to start (it would use %APPDATA%\shadPS4)" }
         if (Get-Process shadps4 -ErrorAction SilentlyContinue) { throw 'shadPS4 is already running' }
-        $p = Start-Process -FilePath $exe -ArgumentList @('-g', "`"$game`"") -WorkingDirectory $run -PassThru
+        $args2 = @('-g', "`"$game`"")
+        if ($A) { $args2 += @('-p', "`"$((Resolve-Path $A).Path)`"") }   # optional patch XML (shadPS4 memory patcher)
+        $p = Start-Process -FilePath $exe -ArgumentList $args2 -WorkingDirectory $run -PassThru
         Set-Content -Path (Join-Path $run 'pid.txt') -Value $p.Id
         "started pid $($p.Id)"
     }
