@@ -354,7 +354,7 @@ Compare each line with the PS4. Every add-on costume counts as obtained in the p
 - [x] **Tips screen:** each line of the tip is centred; her chibi shows at the bottom right with "○ Skip", then "Loading" while the next screen loads. *Guess:* the chibi is the current member; event-outfit chibis are not done.
 
 
-## Costume physics collision (M33; routes `try_on`, `costumes`, `live_costume`, `live_view`)
+## Costume physics collision (M33; routes `try_on`, `costumes`, `live_costume`, `live_view`; T7c re-check 2026-12-13)
 
 Compare with the PS4, ideally on the costumes where you saw parts through each other before. Watch both a menu (her standing, Create/Change Costumes) and a live (View Live Show, the Member camera).
 
@@ -364,12 +364,17 @@ Compare with the PS4, ideally on the costumes where you saw parts through each o
 - [ ] **Layers:** a skirt stays under its coat (You's sailor coat in Kimetayo Hand in Hand), and ribbons stay over coat tails (Umi's Blazer's Hat). Nothing pokes through.
 - [ ] **Skirts hold together:** a skirt's pieces don't split open or bunch up as she turns.
 - [ ] **Nothing breaks:** no piece flies off, jitters or snaps, in the menus or in lives.
+- [ ] **Front and side hair, collars, sleeves (T7a):** they now move too. Kimetayo (`d101`): the collars and boot ribbons swing.
+- [ ] **Her own hair (T7b, T7c):** every member's own hair moves (front, side and back hair, twin tails, ponytails). It keeps its modelled shape when she stands or dances slowly: no strands sticking out in spikes, no fringe lifting off the forehead. In a spin, long hair and tails swing out and settle back within about a second (Riko's and Ruby's in Kimetayo, about 37-39 s into the song).
+- [ ] **Maid in Wonderland (`d029`):** the animal ears on the hood move, and the sleeves and collars swing. Umi's back hair stays still under the hood; the game does this too (its 0xFF entry, `202612131336-analysis.md`).
+- [ ] **Stiff pieces:** pieces the game holds stiff stay stiff and follow the body, for example the second joint of some front hair strands. Nothing that is still on the PS4 sways in the port.
 - [ ] **Still known:**
-  - the front and side hair, collars and sleeves don't move at all (types 1 and 9 not ported);
   - the hip, tie and ground shapes are not ported;
+  - the legs push skirts as two capsules per leg, not the game's own leg shape;
+  - while she turns, the game flings hair outward a little more (its "pull" term, not ported);
   - Umi's Blazer's Hat back strip hangs beside her left leg, not between her legs.
 
-  Note which of these you notice most.
+  Note which of these you notice most, and name the costumes where something still looks off.
 
 ---
 
