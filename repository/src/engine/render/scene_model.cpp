@@ -14,7 +14,7 @@
 namespace sif {
 namespace {
 
-constexpr bool kMemberChains = false;  // the member's own chains (M33 T7b); on in T7c
+constexpr bool kMemberChains = true;  // the member's own chains (M33 T7b)
 
 std::string Lower(std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -243,8 +243,7 @@ bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& pat
             }
             for (dyns::Entry& e : parsed) {
                 if (f > 0 && names.contains(e.name)) continue;  // the costume's own copy (or its 0xFF) wins
-                // shortcut: the member's own hair chains stay off until the solver keeps hair in shape (the limits'
-                // root scaling and axis choice, FUN_0004C080; M33 T7c): with them on, short hair flares apart
+                // the member's own hair chains: on since M33 T7c (the spring to rest kept short hair from flaring)
                 if (f > 0 && e.type != 7 && !kMemberChains) continue;
                 if (f == 0) names.insert(e.name);
                 if (e.type == 7) slots.insert(e.slot);

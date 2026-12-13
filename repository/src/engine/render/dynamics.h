@@ -3,8 +3,9 @@
 // the animated pose, after the game's joint step (analysis/202612120029-m32-verification-and-costumes, 202612120752 …
 // 202612121433-analysis.md). Model space (Z up). Per strand: the first joint follows its animated node; each next
 // joint keeps P+4 of its velocity, takes the force of its frame (0: world gravity; else its build direction turned by
-// the reference bone since the build), stays inside its angle box around the rest pose under its parent, and keeps
-// its length, then is pushed out of the collision shapes its P+0xC0 slots name, and its length is kept again (M33 T4:
+// the reference bone since the build), moves P+0xC of the way back to its rest pose under its parent (P+0xC >= 1:
+// rigid there), stays inside its box around that rest pose, and keeps its length (M33 T7c), then is pushed out of
+// the collision shapes its P+0xC0 slots name, and its length is kept again (M33 T4:
 // analysis/202612130043-m33-costume-physics-collision). The joints' node matrices are then rebuilt so the skin follows.
 
 #include <cstdint>
@@ -35,8 +36,10 @@ private:
         Vec3 rest;        // position in the parent joint's frame at build (joint 0: unused)
         Vec3 build_dir;   // unit parent -> joint at build, model space
         Mat4 local;       // rotation of the node relative to its parent joint's node at build
+        Vec3 in_dir;      // the incoming segment (parent -> joint) in the node's own frame at build
         Vec3 pos, prev;
-        Mat4 rot;         // current rotation (3x3 in a Mat4)
+        Mat4 rot;         // current rotation (3x3 in a Mat4), aimed at the child (written back to the node)
+        Mat4 frame;       // this step's frame aimed along the incoming segment (FUN_0004DAC0): the child's rest hangs off it
     };
     struct Strand {
         std::vector<Joint> joints;

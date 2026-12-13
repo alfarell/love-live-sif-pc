@@ -93,7 +93,9 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
                     out.build_dir = Normalize(d);
                     out.rest = TransformDir(Transpose(parent.rot), d);
                     out.local = Transpose(parent.rot) * out.rot;
+                    out.in_dir = TransformDir(Transpose(out.rot), out.build_dir);
                 }
+                out.frame = out.rot;
                 s.joints.push_back(out);
             }
             if (s.joints.size() >= 2 && s.joints.size() == joints.size()) strands_.push_back(std::move(s));
@@ -165,11 +167,26 @@ void Dynamics::Step(std::vector<Mat4>& world) {
         for (Strand& s : strands_) {
             Joint& root = s.joints[0];
             root.pos = root.prev = Translation(world[root.node]);
-            root.rot = Rotation(world[root.node]);
+            root.rot = root.frame = Rotation(world[root.node]);
             for (size_t k = 1; k < s.joints.size(); ++k) {
                 Joint& j = s.joints[k];
                 const Joint& parent = s.joints[k - 1];
                 const dyns::Params& p = j.p;
+                // the limit frame (FUN_0004DFC0): the joint's bind-local rotation on its parent's frame of this step,
+                // with its origin at the joint's rest position
+                const Mat4 frame = parent.frame * j.local;
+                const Vec3 rest = Add(parent.pos, TransformDir(parent.frame, j.rest));
+                const float stiff = dyns::F(p, 0xC);
+                if (stiff >= 1) {  // P+0xC >= 1: rigid under the parent (FUN_0004D800), then the shapes and the length
+                    Vec3 next = rest;
+                    if (!shapes_.empty() || !surfaces_.empty()) Collide(next, p, world);
+                    const Vec3 e = next - parent.pos;
+                    j.prev = j.pos = Length(e) > 1e-6f ? Add(parent.pos, Scale(Normalize(e), j.length)) : rest;
+                    j.frame = Between(Normalize(TransformDir(frame, j.in_dir)), Normalize(j.pos - parent.pos)) * frame;
+                    continue;
+                }
+                // shortcut: the velocity is P+4 x the last step's move; the eboot keeps it as P+4 x (velocity + move)
+                // and, for joints with shapes, carries it with a body point (+0x1A8, FUN_00057770), not read
                 Vec3 next = Add(j.pos, Scale(j.pos - j.prev, std::clamp(dyns::F(p, 4), 0.0f, 1.0f)));
                 const float force = std::max(0.0f, dyns::Force(p));
                 if (dyns::Frame(p) == 0) {
@@ -189,16 +206,30 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                     }
                     next = Add(next, Scale(TransformDir(turn, j.build_dir), force));
                 }
-                // the angle box around the rest position under the parent (P+0x44/0x50 and P+0x48/0x54, degrees)
-                // shortcut: the box along the bone (P+0x40/0x4C) and the eboot's tighter boxes near the root are skipped
-                const Vec3 rest = Add(parent.pos, TransformDir(parent.rot, j.rest));
-                Vec3 q = TransformDir(Transpose(parent.rot), next - rest);
+                // the spring back to rest (FUN_0004E9E0): P+0xC of the way each step; P+0x85/0x86/0x87 lock an axis of
+                // the limit frame out of it
+                Vec3 q = TransformDir(Transpose(frame), next - rest);
+                if (stiff > 0) {
+                    const float keep = 1 - stiff;
+                    if (!p[0x85]) q.x *= keep;
+                    if (!p[0x86]) q.y *= keep;
+                    if (!p[0x87]) q.z *= keep;
+                }
+                // the box around the rest position in the limit frame (FUN_0004C080 -> FUN_0004F270), from degrees:
+                // along the bone (x) len (1 - cos a) with a's sign (P+0x40 / 0x4C), across it len sin b and len sin c
+                // (P+0x44 / 0x50, P+0x48 / 0x54); +-90 means no limit
+                // shortcut: 0x101's root scaling (FUN_0004C080's level, from the entry's per-strand byte), the b / c
+                // swap it picks, and the cone of P+0x68 (FUN_0004EBB0, 5 joints in the costumes checked) are skipped
+                const auto along = [&](float a) { return std::copysign(j.length * (1 - std::cos(a * kDegree)), a); };
+                const float lo_x = dyns::F(p, 0x40), hi_x = dyns::F(p, 0x4C);
                 const float lo_y = dyns::F(p, 0x44), hi_y = dyns::F(p, 0x50), lo_z = dyns::F(p, 0x48), hi_z = dyns::F(p, 0x54);
+                if (lo_x > -90) q.x = std::max(q.x, along(lo_x));
+                if (hi_x < 90) q.x = std::min(q.x, along(hi_x));
                 if (lo_y > -90) q.y = std::max(q.y, j.length * std::sin(lo_y * kDegree));
                 if (hi_y < 90) q.y = std::min(q.y, j.length * std::sin(hi_y * kDegree));
                 if (lo_z > -90) q.z = std::max(q.z, j.length * std::sin(lo_z * kDegree));
                 if (hi_z < 90) q.z = std::min(q.z, j.length * std::sin(hi_z * kDegree));
-                next = Add(rest, TransformDir(parent.rot, q));
+                next = Add(rest, TransformDir(frame, q));
                 const Vec3 d = next - parent.pos;  // the length
                 next = Length(d) > 1e-6f ? Add(parent.pos, Scale(Normalize(d), j.length)) : rest;
                 if (s.left >= 0 || s.right >= 0) {  // P+0x64 bit 0x2000 turns the side links on
@@ -217,6 +248,7 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 }
                 j.prev = warm_ ? j.pos : next;  // no velocity while settling
                 j.pos = next;
+                j.frame = Between(Normalize(TransformDir(frame, j.in_dir)), Normalize(j.pos - parent.pos)) * frame;
             }
             // each joint turns so its child sits where it was moved. A root shared by several strands (Umi d010's
             // btm_ribbonL) keeps its node's rotation; shortcut: how the eboot turns a strand root is not traced
