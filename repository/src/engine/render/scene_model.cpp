@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <unordered_map>
 
 #include "engine/core/log.h"
@@ -12,6 +13,8 @@
 
 namespace sif {
 namespace {
+
+constexpr bool kMemberChains = false;  // the member's own chains (M33 T7b); on in T7c
 
 std::string Lower(std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -206,46 +209,67 @@ bool SceneModel::Load(Renderer& renderer, const Vfs& vfs, const std::string& pat
         parts_.push_back(std::move(part));
     }
     bmar::Pose(model_, nullptr, 0, world_);
-    // a costume pack holds its dynamics beside the model (M32 T3): dynamics.dyns/dynamics_data_*.bin
-    const std::string dyns_folder = path.substr(0, path.rfind('/')) + "/dynamics.dyns";
-    std::vector<pac::ArcEntry> entries;
-    if (vfs.List(dyns_folder, entries)) {
-        for (const pac::ArcEntry& e : entries) {
-            std::vector<uint8_t> data;
-            std::vector<dyns::Entry> chains;
+    // the dynamics (M32 T3, M33 T7b): the costume pack's (dynamics.dyns beside the model) first, then the member's own
+    // (chr/cNN/cNN.pac/dynamics.pac: her hair and the shapes round it). As the eboot (FUN_00054000 -> FUN_00056420,
+    // FUN_000546C0), a member chain whose name the costume already has is skipped (a costume's type 0xFF entry only
+    // claims a name: that hair stays still), and so is a member shape whose slot the costume already fills
+    std::vector<std::string> folders{path.substr(0, path.rfind('/')) + "/dynamics.dyns"};
+    if (path.starts_with("chr/c") && path.size() > 7) {
+        const std::string member = path.substr(4, 3);  // "cNN"
+        folders.push_back("chr/" + member + "/" + member + ".pac/dynamics.pac");
+    }
+    const auto files = [&](const std::string& folder, std::string_view prefix) {
+        std::vector<std::vector<uint8_t>> out;
+        std::vector<pac::ArcEntry> listing;
+        if (!vfs.List(folder, listing)) return out;
+        for (const pac::ArcEntry& e : listing) {
             std::string why;
-            if (!e.name.starts_with("dynamics_data")) continue;
-            if (vfs.Read(dyns_folder + "/" + e.name, data, &why) && dyns::Parse(data, chains, &why)) {
-                dynamics_.Build(model_, chains, world_);
-                LogInfo("model {}: dynamics from {}{}", path, e.name, dynamics_.Empty() ? " (no chain matched)" : "");
-            } else {
+            if (!e.name.starts_with(prefix)) continue;
+            if (std::vector<uint8_t> data; vfs.Read(folder + "/" + e.name, data, &why)) out.push_back(std::move(data));
+            else LogWarn("model {}: {}: {}", path, e.name, why);
+        }
+        return out;
+    };
+    std::vector<dyns::Entry> chains;
+    std::set<std::string> names;
+    std::set<int> slots;
+    for (size_t f = 0; f < folders.size(); ++f) {
+        for (const std::vector<uint8_t>& data : files(folders[f], "dynamics_data")) {
+            std::vector<dyns::Entry> parsed;
+            std::string why;
+            if (!dyns::Parse(data, parsed, &why)) {
                 LogWarn("model {}: dynamics: {}", path, why);
+                continue;
+            }
+            for (dyns::Entry& e : parsed) {
+                if (f > 0 && names.contains(e.name)) continue;  // the costume's own copy (or its 0xFF) wins
+                // shortcut: the member's own hair chains stay off until the solver keeps hair in shape (the limits'
+                // root scaling and axis choice, FUN_0004C080; M33 T7c): with them on, short hair flares apart
+                if (f > 0 && e.type != 7 && !kMemberChains) continue;
+                if (f == 0) names.insert(e.name);
+                if (e.type == 7) slots.insert(e.slot);
+                chains.push_back(std::move(e));
             }
         }
     }
-    // the collision shapes (M33 T4): the member's own (chr/cNN/cNN.pac, slots 0-31, round the hair) and the costume's
+    dynamics_.Build(model_, chains, world_);
     if (!dynamics_.Empty()) {
-        std::vector<std::string> folders{dyns_folder};
-        if (path.starts_with("chr/c") && path.size() > 7) {
-            const std::string member = path.substr(4, 3);  // "cNN"
-            folders.push_back("chr/" + member + "/" + member + ".pac/dynamics.pac");
-        }
-        for (const std::string& folder : folders) {
-            std::vector<pac::ArcEntry> files;
-            if (!vfs.List(folder, files)) continue;
-            for (const pac::ArcEntry& e : files) {
-                std::vector<uint8_t> data;
+        for (size_t f = 0; f < folders.size(); ++f) {
+            for (const std::vector<uint8_t>& data : files(folders[f], "collision_data")) {
                 std::vector<dyns::Hit> hits;
                 std::string why;
-                if (!e.name.starts_with("collision_data")) continue;
-                if (vfs.Read(folder + "/" + e.name, data, &why) && dyns::ParseHits(data, hits, &why)) {
-                    dynamics_.AddHits(model_, hits);
-                } else {
+                if (!dyns::ParseHits(data, hits, &why)) {
                     LogWarn("model {}: collision: {}", path, why);
+                    continue;
                 }
+                std::erase_if(hits, [&](const dyns::Hit& h) { return f > 0 && slots.contains(h.slot); });
+                for (const dyns::Hit& h : hits) {
+                    if (f == 0) slots.insert(h.slot);
+                }
+                dynamics_.AddHits(model_, hits);
             }
         }
-        LogInfo("model {}: {} collision shapes", path, dynamics_.Shapes());
+        LogInfo("model {}: dynamics: {} chains, {} collision shapes", path, chains.size(), dynamics_.Shapes());
     }
     return true;
 }
