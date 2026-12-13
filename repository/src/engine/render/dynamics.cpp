@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <cmath>
 #include <string>
@@ -129,10 +130,38 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
     }
 }
 
+void Dynamics::Write(const Strand& s, Vec3 shift, std::vector<Mat4>& world) {
+    for (const Joint& j : s.joints) {
+        Mat4& m = world[j.node];
+        for (int c = 0; c < 3; ++c) {
+            const float scale = Length({m(0, c), m(1, c), m(2, c)});
+            for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
+        }
+        m(0, 3) = j.pos.x + shift.x, m(1, 3) = j.pos.y + shift.y, m(2, 3) = j.pos.z + shift.z;
+    }
+}
+
 void Dynamics::Step(std::vector<Mat4>& world) {
-    // shortcut: one step per Pose call (the menus run at the display rate); a first call settles 90 steps
+    // the eboot steps once per game frame (FUN_00056DC0: dt only gates the step); here a fixed 60 Hz, so the swing does
+    // not speed up on a faster display (M33 T6). A first call settles 90 steps.
+    // shortcut: the PS4 game's frame rate is taken as 60; up to 4 steps catch up after a slow frame
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    int passes = 90;
+    if (warm_) {
+        accumulated_ += std::clamp(now - last_, 0.0, 0.1);
+        passes = std::min(int(accumulated_ * 60), 4);
+        accumulated_ = std::max(0.0, accumulated_ - passes / 60.0);
+    }
+    last_ = now;
     Frames(world);  // the shapes follow this pose (before the chains write their nodes back)
-    for (int pass = 0, passes = warm_ ? 1 : 90; pass < passes; ++pass) {
+    if (passes == 0) {  // no step due: the chains keep their shape and move with their roots
+        for (const Strand& s : strands_) {
+            const Vec3 shift = Translation(world[s.joints[0].node]) - s.joints[0].pos;
+            Write(s, shift, world);
+        }
+        return;
+    }
+    for (int pass = 0; pass < passes; ++pass) {
         for (Strand& s : strands_) {
             Joint& root = s.joints[0];
             root.pos = root.prev = Translation(world[root.node]);
@@ -201,14 +230,7 @@ void Dynamics::Step(std::vector<Mat4>& world) {
                 }
             }
             // written back at once: a later strand may hang off this one (btm_ribbonL off btm_ribbonL_bind's tip)
-            for (const Joint& j : s.joints) {
-                Mat4& m = world[j.node];
-                for (int c = 0; c < 3; ++c) {
-                    const float scale = Length({m(0, c), m(1, c), m(2, c)});
-                    for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
-                }
-                m(0, 3) = j.pos.x, m(1, 3) = j.pos.y, m(2, 3) = j.pos.z;
-            }
+            Write(s, {}, world);
         }
         warm_ = warm_ || pass + 1 == passes;
     }
