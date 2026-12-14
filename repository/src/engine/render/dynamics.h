@@ -5,7 +5,8 @@
 // joint keeps P+4 of its velocity, takes the force of its frame (0: world gravity; else its build direction turned by
 // the reference bone since the build), moves P+0xC of the way back to its rest pose under its parent (P+0xC >= 1:
 // rigid there), stays inside its box around that rest pose, and keeps its length (M33 T7c), then is pushed out of
-// the collision shapes its P+0xC0 slots name, and its length is kept again (M33 T4:
+// the collision shapes its P+0xC0 slots name and kept P+0x38..P+0x3C of its length from its parent; a joint a shape
+// pushed rides on with that shape at the next step (M33 T4, T7l:
 // analysis/202612130043-m33-costume-physics-collision). The joints' node matrices are then rebuilt so the skin follows.
 
 #include <cstdint>
@@ -40,8 +41,15 @@ private:
         Vec3 build_dir;   // unit parent -> joint at build, model space
         Mat4 local;       // rotation of the node relative to its parent joint's node at build
         Vec3 in_dir;      // the incoming segment (parent -> joint) in the node's own frame at build
-        Vec3 pos, prev;
-        Mat4 rot;         // current rotation (3x3 in a Mat4), aimed at the child (written back to the node)
+        Vec3 pos, prev;   // prev: the position at the start of the last step (after the carry)
+        Vec3 vel;         // +0x170: P+4 x (velocity + last move), or the carry's split after a contact
+        // +0x1AC: the shape that pushed the joint in its last step (-1: none), the point in that shape's frame and
+        // the contact normal (world)
+        int contact = -1;
+        // +0x238 / +0x240: after the push the joint may sit min_len..max_len from its parent (FUN_0004F0D0)
+        float min_len = 0, max_len = 0;
+        Vec3 contact_local, contact_normal;
+        Mat4 rot;        // current rotation (3x3 in a Mat4), aimed at the child (written back to the node)
         Mat4 frame;       // this step's frame aimed along the incoming segment (FUN_0004DAC0): the child's rest hangs off it
         Vec3 rel_prev, rel;  // the position in the root's frame at the last two steps, and the rotation at the last
         Mat4 rot_rel;
@@ -85,8 +93,10 @@ private:
     static void Write(const Strand& s, std::vector<Mat4>& world);  // the strand's nodes from its joints
     // the strand's nodes as drawn: `alpha` of the way from its second-last step to its last, on the root's pose
     static void Show(const Strand& s, float alpha, const std::vector<Mat4>& pose, std::vector<Mat4>& world);
-    // `parent`, `length`: the joint's parent position and segment length (the back's push limits)
-    void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length) const;
+    // `parent`, `length`: the joint's parent position and segment length (the back's push limits); `contact`, if
+    // given, records the shape that pushed p
+    void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length,
+                 Joint* contact = nullptr) const;
     void SideLinks(size_t strand, size_t k, Vec3& p) const;
     std::vector<int> ref_nodes_;      // the 15 reference bones (FUN_000544E0), -1 if missing
     std::vector<Mat4> ref_build_;     // their rotations at build

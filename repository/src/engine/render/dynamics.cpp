@@ -107,6 +107,10 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
                     const Joint& parent = s.joints.back();
                     const Vec3 d = out.pos - parent.pos;
                     out.length = Length(d);
+                    // +0x24C / +0x254 (FUN_0004C080): P+0x38 and P+0x3C x the length, copied to the band at bind
+                    // shortcut: the defaults when P+0x38 / P+0x3C are negative are not read (0 and the length here)
+                    out.min_len = out.length * std::max(0.0f, dyns::F(out.p, 0x38));
+                    out.max_len = dyns::F(out.p, 0x3C) >= 0 ? out.length * dyns::F(out.p, 0x3C) : out.length;
                     out.build_dir = Normalize(d);
                     out.rest = TransformDir(Transpose(parent.rot), d);
                     out.local = Transpose(parent.rot) * out.rot;
@@ -255,9 +259,27 @@ void Dynamics::Step(std::vector<Mat4>& world_out) {
                     j.frame = Between(Normalize(TransformDir(frame, j.in_dir)), Normalize(j.pos - parent.pos)) * frame;
                     continue;
                 }
-                // shortcut: the velocity is P+4 x the last step's move; the eboot keeps it as P+4 x (velocity + move)
-                // and, for joints with shapes, carries it with a body point (+0x1A8, FUN_00057770), not read
-                Vec3 next = Add(j.pos, Scale(j.pos - j.prev, std::clamp(dyns::F(p, 4), 0.0f, 1.0f)));
+                // the step's start (FUN_0004FAA0). A joint a shape pushed last step rides on with it: its point is
+                // placed by the shape's frame now (FUN_00057770, the shape's +0x28), and its velocity becomes that
+                // carry, P+0x30 of it along the contact and P+0x34 across. Otherwise the velocity adds the last move
+                const float keep_v = std::clamp(dyns::F(p, 4), 0.0f, 1.0f);
+                if (j.contact >= 0) {
+                    const Mat4& f = shapes_[size_t(j.contact)].frame;
+                    const Vec3 carried = Add(Translation(f), TransformDir(f, j.contact_local));
+                    if (keep_v > 0) {
+                        const Vec3 d = carried - j.pos, n = j.contact_normal;
+                        const Vec3 dn = Scale(n, Dot(d, n));
+                        j.vel = Add(Scale(d - dn, dyns::F(p, 0x30)), Scale(dn, dyns::F(p, 0x34)));
+                    }
+                    j.pos = carried;
+                } else if (keep_v > 0) {
+                    j.vel = Add(j.vel, j.pos - j.prev);
+                }
+                if (!warm_) j.vel = {};  // no velocity while settling
+                j.prev = j.pos;
+                j.vel = Scale(j.vel, keep_v);  // FUN_0004E1E0
+                // shortcut: FUN_0004E1E0's P+0x18 push away from the parent's last position is not ported
+                Vec3 next = Add(j.pos, j.vel);
                 const float force = std::max(0.0f, dyns::Force(p));
                 if (dyns::Frame(p) == 0) {
                     next.z -= force;  // world gravity (the game's -Y; this space is Z up)
@@ -311,12 +333,23 @@ void Dynamics::Step(std::vector<Mat4>& world_out) {
                         if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
                     }
                 }
-                if (Shapes() > 0) {  // the push-out, then the length again (FUN_0004F880, FUN_0004F0D0)
-                    Collide(next, p, world, parent.pos, j.length);
+                if (Shapes() > 0) {
+                    // the push-out, then the length band (FUN_0004F880, FUN_0004F0D0): a joint pushed nearer than
+                    // min_len goes out to it and is pushed again; past max_len it comes back to it. min_len eases
+                    // 5% a step back to P+0x38 x the length, and drops to the distance a push leaves (FUN_0004FAA0)
+                    j.contact = -1;
+                    j.min_len = j.min_len * 0.95f + j.length * std::max(0.0f, dyns::F(p, 0x38)) * 0.05f;
+                    Collide(next, p, world, parent.pos, j.length, &j);
                     const Vec3 e = next - parent.pos;
-                    if (Length(e) > 1e-6f) next = Add(parent.pos, Scale(Normalize(e), j.length));
+                    const float dist = Length(e);
+                    if (dist > 1e-6f && dist < j.min_len) {
+                        next = Add(parent.pos, Scale(e, j.min_len / dist));
+                        Collide(next, p, world, parent.pos, j.length, &j);
+                    } else if (dist > j.max_len) {
+                        next = Add(parent.pos, Scale(e, j.max_len / dist));
+                    }
+                    j.min_len = std::min(j.min_len, Length(next - parent.pos));
                 }
-                j.prev = warm_ ? j.pos : next;  // no velocity while settling
                 j.pos = next;
                 j.frame = Between(Normalize(TransformDir(frame, j.in_dir)), Normalize(j.pos - parent.pos)) * frame;
             }
@@ -518,7 +551,18 @@ void Dynamics::Frames(const std::vector<Mat4>& world) {
 }
 
 void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent,
-                       float length) const {
+                       float length, Joint* contact) const {
+    // the contact record (+0x1AC, FUN_0004F880): the point as pushed, in the shape's frame, and the normal. The
+    // ellipsoid (FUN_00033790) leaves its normal at a zero global (0xEAE2B8, never written)
+    // shortcut: the shape of highest priority (shape +0x40) wins in the eboot; here the last one to push. The meshes
+    // (back, tie, legs) do not record one (their carry, FUN_00039AC0 / FUN_00043220, is not ported)
+    const auto record = [&](const Shape& s, Vec3 from) {
+        if (!contact) return;
+        contact->contact = int(&s - shapes_.data());
+        contact->contact_local = TransformDir(Transpose(s.frame), p - Translation(s.frame));
+        const Vec3 d = p - from;
+        contact->contact_normal = s.kind == Shape::kEllipsoid || Length(d) < 1e-6f ? Vec3{} : Normalize(d);
+    };
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
@@ -541,7 +585,9 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
             const float len = std::sqrt(qy * qy + qz * qz);
             if (len >= 1 || ry <= 0 || rz <= 0) continue;
             const float uy = len > 1e-6f ? qy / len : 0, uz = len > 1e-6f ? qz / len : 1;
+            const Vec3 from = p;
             p = Add(Translation(f), Add(Scale(x, h), Add(Scale(y, cy + uy * ry), Scale(z, cz + uz * rz))));
+            record(s, from);
             continue;
         }
         const Vec3 o = Translation(s.frame);
@@ -569,7 +615,9 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
                 q = Add({c, 0, 0}, Scale(d, rc / len));
             }
         }
+        const Vec3 from = p;
         p = Add(o, TransformDir(s.frame, q));
+        record(s, from);
     }
     // the back: the joint's radius is P+0x3C x its segment length (joint +0x254, FUN_0004C080); its push may reach
     // radius + min(length / 2, 5 cm) from the parent (+0x25C)
