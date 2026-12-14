@@ -12,6 +12,7 @@
 #include "engine/fs/vfs.h"
 #include "engine/render/back_mesh.h"
 #include "engine/render/dynamics.h"
+#include "engine/render/leg_mesh.h"
 #include "engine/platform/os.h"
 
 using namespace sif;
@@ -186,6 +187,50 @@ int main(int argc, char** argv) {
             worst = std::max(worst, std::sqrt(Dot(d, d)));
         }
         Check(!hair.empty() && worst < 0.01f, "c04 side hair settles within 1 cm of its shape (" + std::to_string(worst) + ")");
+    }
+    // the legs (0x500) of d010 on Umi's bind pose: a point between her thighs goes out of the left leg, and her
+    // blazer skirt settled with all her shapes keeps its shape (M33 T7i)
+    {
+        const auto legs_hit = std::find_if(hits.begin(), hits.end(), [](const dyns::Hit& h) { return h.type == 0x500; });
+        LegMesh legs;
+        Check(legs_hit != hits.end() && legs.Build(umi, legs_hit->f, legs_hit->slot), "d010 legs (0x500) build on Umi");
+        legs.Update(umi_world);
+        const auto at = [&](const char* name) {
+            for (size_t i = 0; i < umi.nodes.size(); ++i) {
+                if (umi.nodes[i].name == name) return Vec3{umi_world[i](0, 3), umi_world[i](1, 3), umi_world[i](2, 3)};
+            }
+            return Vec3{};
+        };
+        const Vec3 up = at("Bip001_LeftUpLeg"), knee = at("Bip001_LeftLeg");
+        const std::vector<Vec3>& lp = legs.Points();
+        // the record's radii: 0.11 at the hip, 0.16 at the knee (a cone that keeps the skirt's hem out)
+        const Vec3 mid{(up.x + knee.x) / 2, (up.y + knee.y) / 2, (up.z + knee.z) / 2};
+        Vec3 in = mid, out{mid.x + 0.3f, mid.y, mid.z};
+        legs.Collide(in, 1, 0, mid, 1);
+        legs.Collide(out, 1, 0, mid, 1);
+        const Vec3 moved = in - mid;
+        Check(lp.size() == 10 && std::abs(lp[4].x) < 0.01f && lp[0].y > up.y && lp[5].y < up.y &&
+                  std::sqrt(Dot(moved, moved)) > 0.08f && out.x == mid.x + 0.3f,
+              "d010 legs: sheets behind and before the thighs, a point inside the left thigh goes out, one 30 cm out stays");
+        std::vector<dyns::Entry> blazer_dyn;
+        std::vector<uint8_t> data;
+        Check(vfs.Read("chr/c04/d010/d010.pac/dynamics.dyns/dynamics_data_c04_umi_d010.bin", data, &error) &&
+                  dyns::Parse(data, blazer_dyn, &error),
+              "parse d010 dynamics");
+        std::vector<dyns::Hit> all = own;
+        all.insert(all.end(), hits.begin(), hits.end());
+        Dynamics dyn;
+        dyn.Build(umi, blazer_dyn, umi_world);
+        dyn.AddHits(umi, all);
+        std::vector<Mat4> settled = umi_world;
+        dyn.Step(settled);
+        float worst = 0;
+        for (size_t i = 0; i < umi.nodes.size(); ++i) {
+            if (umi.nodes[i].name.find("skirt") == std::string::npos) continue;
+            const Vec3 d{settled[i](0, 3) - umi_world[i](0, 3), settled[i](1, 3) - umi_world[i](1, 3), settled[i](2, 3) - umi_world[i](2, 3)};
+            worst = std::max(worst, std::sqrt(Dot(d, d)));
+        }
+        Check(worst < 0.01f, "d010 skirt settles within 1 cm of its shape with all her shapes (" + std::to_string(worst) + ")");
     }
     const std::vector<Vec3>& pts = back.Points();
     Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&

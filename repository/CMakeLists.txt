@@ -91,6 +91,7 @@ add_library(sif_engine STATIC
   src/engine/render/scene_model.cpp
   src/engine/render/back_mesh.cpp
   src/engine/render/dynamics.cpp
+  src/engine/render/leg_mesh.cpp
   src/engine/ui/ui_screen.cpp
   src/engine/ui/ui_text.cpp
   src/engine/video/movie.cpp

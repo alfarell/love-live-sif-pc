@@ -144,22 +144,55 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
         sf.side = sum < 0 ? -1.0f : 1.0f;
     }
     for (Strand& s : strands_) {
+        s.hangs = std::any_of(strands_.begin(), strands_.end(), [&](const Strand& o) {
+            return std::any_of(o.joints.begin() + 1, o.joints.end(), [&](const Joint& j) { return j.node == s.joints[0].node; });
+        });
         s.shared_root = std::count_if(strands_.begin(), strands_.end(),
                                       [&](const Strand& o) { return o.joints[0].node == s.joints[0].node; }) > 1;
     }
 }
 
-void Dynamics::Write(const Strand& s, const Mat4& turn, Vec3 origin, std::vector<Mat4>& world) {
-    const Vec3 root = s.joints[0].pos;
+void Dynamics::Write(const Strand& s, std::vector<Mat4>& world) {
     for (const Joint& j : s.joints) {
         Mat4& m = world[j.node];
-        const Mat4 rot = turn * j.rot;
         for (int c = 0; c < 3; ++c) {
             const float scale = Length({m(0, c), m(1, c), m(2, c)});
-            for (int r = 0; r < 3; ++r) m(r, c) = rot(r, c) * scale;
+            for (int r = 0; r < 3; ++r) m(r, c) = j.rot(r, c) * scale;
         }
-        const Vec3 pos = Add(origin, TransformDir(turn, j.pos - root));
-        m(0, 3) = pos.x, m(1, 3) = pos.y, m(2, 3) = pos.z;
+        m(0, 3) = j.pos.x, m(1, 3) = j.pos.y, m(2, 3) = j.pos.z;
+    }
+}
+
+void Dynamics::Show(const Strand& s, float alpha, const std::vector<Mat4>& pose, std::vector<Mat4>& world) {
+    // the strand's shape blended between its last two steps in its root's frame, put on the root's current frame (the
+    // body moves at the display's rate, the shape at 60 Hz), then its lengths kept from the root down (M33 T7h: turning
+    // the last step's shape rigidly with the root made skirts and long hair shake at idle on a 144 Hz display). The
+    // root's frame is its animated node, or the drawn joint of the strand it hangs off; the node itself already holds
+    // the root's rotation aimed at its child
+    const Mat4& m = (s.hangs ? world : pose)[s.joints[0].node];
+    const Mat4 turn = Rotation(m);
+    const Vec3 origin = Translation(m);
+    std::vector<Vec3> pos(s.joints.size());
+    pos[0] = origin;
+    for (size_t k = 1; k < s.joints.size(); ++k) {
+        const Joint& j = s.joints[k];
+        const Vec3 at = Add(origin, TransformDir(turn, Add(j.rel_prev, Scale(j.rel - j.rel_prev, alpha))));
+        const Vec3 d = at - pos[k - 1];
+        pos[k] = Length(d) > 1e-6f ? Add(pos[k - 1], Scale(Normalize(d), j.length)) : at;
+    }
+    for (size_t k = 0; k < s.joints.size(); ++k) {
+        const Joint& j = s.joints[k];
+        Mat4 rot = turn * j.rot_rel;
+        if (k + 1 < s.joints.size() && (k > 0 || !s.shared_root)) {  // still aimed at the child where it is drawn
+            const Vec3 from = TransformDir(turn, s.joints[k + 1].rel - j.rel), to = pos[k + 1] - pos[k];
+            if (Length(from) > 1e-6f && Length(to) > 1e-6f) rot = Between(Normalize(from), Normalize(to)) * rot;
+        }
+        Mat4& w = world[j.node];
+        for (int c = 0; c < 3; ++c) {
+            const float scale = Length({w(0, c), w(1, c), w(2, c)});
+            for (int r = 0; r < 3; ++r) w(r, c) = rot(r, c) * scale;
+        }
+        w(0, 3) = pos[k].x, w(1, 3) = pos[k].y, w(2, 3) = pos[k].z;
     }
 }
 
@@ -171,22 +204,20 @@ void Dynamics::Step(std::vector<Mat4>& world_out) {
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     int passes = 90;
     if (warm_) {
-        accumulated_ += std::clamp(now - last_, 0.0, 0.1);
+        const double dt = std::clamp(now - last_, 0.0, 0.1);
+        accumulated_ += dt;
+        frame_ = frame_ * 0.95 + dt * 0.05;
         passes = std::min(int(accumulated_ * 60), 4);
         accumulated_ = std::max(0.0, accumulated_ - passes / 60.0);
     }
     last_ = now;
-    // the game steps once per frame on that frame's pose. A pass here gets the pose blended from the last call's to
+    // the game steps once per frame on that frame's pose. A pass here gets the pose blended from the last step's to
     // this one's at its own time, so a joint does not swing back while its root stands still for a second pass
     // (M33 T7f: two passes on one pose made the first joints of hair reverse on ~40% of steps)
     const std::vector<Mat4> pose = world;
     std::vector<Mat4> blended;
-    if (passes == 0) {  // no step due (a display above 60 Hz): the chains keep their shape and turn with their roots
-        for (const Strand& s : strands_) {
-            const Mat4& m = world[s.joints[0].node];
-            Write(s, Rotation(m) * Transpose(s.joints[0].frame), Translation(m), world);
-        }
-        last_pose_ = pose;
+    if (passes == 0) {  // no step due (a display above 60 Hz): drawn between the last two steps
+        for (const Strand& s : strands_) Show(s, DrawAt(), pose, world);
         return;
     }
     for (int pass = 0; pass < passes; ++pass) {
@@ -300,12 +331,22 @@ void Dynamics::Step(std::vector<Mat4>& world_out) {
                     j.rot = Between(Normalize(TransformDir(base, child.rest)), Normalize(child.pos - j.pos)) * base;
                 }
             }
+            // the shape in the root's frame, for drawing between steps (Show)
+            const Mat4 to_root = Transpose(s.joints[0].frame);
+            for (Joint& j : s.joints) {
+                const Vec3 rel = TransformDir(to_root, j.pos - s.joints[0].pos);
+                j.rel_prev = warm_ ? j.rel : rel;
+                j.rel = rel;
+                j.rot_rel = to_root * j.rot;
+            }
             // written back at once: a later strand may hang off this one (btm_ribbonL off btm_ribbonL_bind's tip)
-            Write(s, Mat4{}, s.joints[0].pos, world);
+            Write(s, world);
         }
         warm_ = warm_ || pass + 1 == passes;
     }
     last_pose_ = pose;
+    // drawn between the last two steps at this frame's time, so a display above 60 Hz does not show a step's jump
+    for (const Strand& s : strands_) Show(s, DrawAt(), pose, world_out);
 }
 
 void Dynamics::SideLinks(size_t strand, size_t k, Vec3& p) const {
@@ -417,19 +458,9 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             // the semi-axes are x = +0x1C, y = +0x18, z = +0x14 (M33 T7g: read the other way round, the face was too
             // wide and held side hair out)
             s.a = node(h.bone), s.offset = {f[2], f[3], f[4]}, s.radii = {f[7], f[6], f[5]};
-        } else if (h.type == 0x500 && f.size() >= 41) {
-            // shortcut: the legs (FUN_00040E40, a capsule body over six bones) as thigh and shin capsules per side,
-            // radii from each half's +0xC / +0x10 (left at +4, right at +0x54); upgrade with FUN_00042EF0
-            const char* ends[2][3] = {{"Bip001_LeftUpLeg", "Bip001_LeftLeg", "Bip001_LeftFoot"},
-                                      {"Bip001_RightUpLeg", "Bip001_RightLeg", "Bip001_RightFoot"}};
-            for (int side = 0; side < 2; ++side) {
-                for (int k = 0; k < 2; ++k) {
-                    Shape seg;
-                    seg.kind = Shape::kSegment, seg.slot = h.slot;
-                    seg.a = node(ends[side][k]), seg.b = node(ends[side][k + 1]), seg.r = f[size_t(1 + 20 * side + 3 + k)];
-                    if (seg.a >= 0 && seg.b >= 0 && seg.r > 0) shapes_.push_back(seg);
-                }
-            }
+        } else if (h.type == 0x500) {  // the legs (FUN_00040D50)
+            LegMesh legs;
+            if (legs.Build(model, f, h.slot)) legs_.push_back(std::move(legs));
             continue;
         } else if (h.type == 0x301) {  // the back (FUN_0003ABE0)
             BackMesh back;
@@ -444,13 +475,8 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
 
 void Dynamics::Frames(const std::vector<Mat4>& world) {
     for (BackMesh& b : backs_) b.Update(world);
+    for (LegMesh& l : legs_) l.Update(world);
     for (Shape& s : shapes_) {
-        if (s.kind == Shape::kSegment) {
-            const Vec3 a = Translation(world[size_t(s.a)]);
-            s.frame(0, 3) = a.x, s.frame(1, 3) = a.y, s.frame(2, 3) = a.z;
-            s.aim_point = Translation(world[size_t(s.b)]);
-            continue;
-        }
         if (s.fore >= 0) {  // an arm (FUN_00035820)
             const Mat4 spine = Rotation(world[size_t(s.spine)]);
             const Vec3 upper = Translation(world[size_t(s.a)]);
@@ -482,14 +508,6 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
-        if (s.kind == Shape::kSegment) {  // out of the capsule round the segment (frame's origin -> aim_point)
-            const Vec3 a = Translation(s.frame), ab = s.aim_point - a;
-            const float t = std::clamp(Dot(p - a, ab) / std::max(Dot(ab, ab), 1e-9f), 0.0f, 1.0f);
-            const Vec3 c = Add(a, Scale(ab, t)), d = p - c;
-            const float len = Length(d);
-            if (len < s.r && len > 1e-6f) p = Add(c, Scale(d, s.r / len));
-            continue;
-        }
         const Vec3 o = Translation(s.frame);
         Vec3 q = TransformDir(Transpose(s.frame), p - o);
         if (s.kind == Shape::kEllipsoid) {
@@ -524,6 +542,13 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
     for (const BackMesh& b : backs_) {
         const uint8_t on = params[0xC0 + size_t(b.Slot())];
         if (on != 0 && on < 0x80) b.Collide(p, radius, parent, reach);
+    }
+    // the legs: the parts the joint's P+0x64 bits 0-3 name (joint +0x1D8, FUN_0004C080; read by FUN_00042EF0)
+    uint32_t parts = 0;
+    std::memcpy(&parts, params.data() + 0x64, 4);
+    for (const LegMesh& l : legs_) {
+        const uint8_t on = params[0xC0 + size_t(l.Slot())];
+        if (on != 0 && on < 0x80) l.Collide(p, parts & 0xF, radius, parent, reach);
     }
     // type 7: a joint that crossed to the other side of the surface (or within 1 cm of it) is put back 1 cm on its
     // own side, along the face's normal

@@ -1,68 +1,25 @@
 #include "engine/render/back_mesh.h"
 
+#include "engine/render/shape_math.h"
+
 #include <algorithm>
 #include <cmath>
-#include <initializer_list>
 #include <string>
 #include <unordered_map>
 
 namespace sif {
 namespace {
 
-constexpr float kPi = 3.14159265f;
+using namespace shape;
 
-// the faces (FUN_0003ACB0's static tables at 0xE04150 / 0xE041E0): 14 shared, then 2 or 8 more
-constexpr int kShared[14][3] = {{7, 3, 0}, {8, 0, 1}, {9, 4, 3}, {7, 0, 8},  {7, 9, 3},  {6, 0, 3},  {6, 10, 0},
-                                {6, 3, 11}, {0, 10, 1}, {3, 4, 11}, {10, 2, 1}, {11, 4, 5}, {1, 2, 8}, {4, 9, 5}};
-constexpr int kSmall[2][3] = {{8, 2, 10}, {9, 11, 5}};
-constexpr int kLarge[8][3] = {{6, 11, 10}, {10, 11, 14}, {10, 12, 2}, {11, 5, 13},
-                              {10, 14, 12}, {11, 13, 14}, {8, 2, 12},  {9, 13, 5}};
-
-Vec3 Add(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-Vec3 Scale(Vec3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
-
-// the game's space (Y up) from the model's (Z up, before bml_axisNode's turn), and back
-Vec3 ToGame(Vec3 p) { return {p.x, p.z, -p.y}; }
-Vec3 ToModel(Vec3 g) { return {g.x, -g.z, g.y}; }
-
-// an eboot matrix: rows are the axes and the origin, p' = x r0 + y r1 + z r2 + r3
-struct Rows {
-    Vec3 r[4];
-};
-Rows Game(const Mat4& m) {
-    Rows g;
-    for (int c = 0; c < 4; ++c) g.r[c] = ToGame({m(0, c), m(1, c), m(2, c)});
-    return g;
-}
-Vec3 Dir(const Rows& m, Vec3 v) { return Add(Add(Scale(m.r[0], v.x), Scale(m.r[1], v.y)), Scale(m.r[2], v.z)); }
-Vec3 Point(const Rows& m, Vec3 v) { return Add(Dir(m, v), m.r[3]); }
-Rows Mul(const Rows& a, const Rows& b) {  // a, then b
-    return {{Dir(b, a.r[0]), Dir(b, a.r[1]), Dir(b, a.r[2]), Point(b, a.r[3])}};
-}
-Rows Inverse(const Rows& m) {
-    const Vec3 bc = Cross(m.r[1], m.r[2]), ca = Cross(m.r[2], m.r[0]), ab = Cross(m.r[0], m.r[1]);
-    const float det = Dot(m.r[0], bc), k = std::abs(det) > 1e-12f ? 1 / det : 0;
-    Rows n{{{bc.x * k, ca.x * k, ab.x * k}, {bc.y * k, ca.y * k, ab.y * k}, {bc.z * k, ca.z * k, ab.z * k}, {}}};
-    n.r[3] = Scale(Dir(n, m.r[3]), -1);
-    return n;
-}
-Rows RotX(float a) {  // FUN_0049B890
-    const float c = std::cos(a), s = std::sin(a);
-    return {{{1, 0, 0}, {0, c, s}, {0, -s, c}, {}}};
-}
-Rows RotY(float a) {  // FUN_0049BA00
-    const float c = std::cos(a), s = std::sin(a);
-    return {{{c, 0, -s}, {0, 1, 0}, {s, 0, c}, {}}};
-}
-Rows RotZ(float a) {
-    const float c = std::cos(a), s = std::sin(a);
-    return {{{c, s, 0}, {-s, c, 0}, {0, 0, 1}, {}}};
-}
-float Wrap(float a) {  // into [-pi, pi]
-    while (a > kPi) a -= 2 * kPi;
-    while (a < -kPi) a += 2 * kPi;
-    return a;
-}
+// the faces (FUN_0003ACB0's static tables at 0xE04150 / 0xE041E0): 14 shared, then 2 (12 points) or 8 (15 points)
+constexpr Face kSmall[16] = {{7, 3, 0},  {8, 0, 1},  {9, 4, 3},  {7, 0, 8},  {7, 9, 3}, {6, 0, 3},
+                             {6, 10, 0}, {6, 3, 11}, {0, 10, 1}, {3, 4, 11}, {10, 2, 1}, {11, 4, 5},
+                             {1, 2, 8},  {4, 9, 5},  {8, 2, 10}, {9, 11, 5}};
+constexpr Face kLarge[22] = {{7, 3, 0},   {8, 0, 1},   {9, 4, 3},    {7, 0, 8},   {7, 9, 3},   {6, 0, 3},
+                             {6, 10, 0},  {6, 3, 11},  {0, 10, 1},   {3, 4, 11},  {10, 2, 1},  {11, 4, 5},
+                             {1, 2, 8},   {4, 9, 5},   {6, 11, 10},  {10, 11, 14}, {10, 12, 2}, {11, 5, 13},
+                             {10, 14, 12}, {11, 13, 14}, {8, 2, 12}, {9, 13, 5}};
 
 // a shoulder model (FUN_00048810), in the game's space
 struct Shoulder {
@@ -282,58 +239,24 @@ void BackMesh::Update(const std::vector<Mat4>& world) {
 }
 
 void BackMesh::Collide(Vec3& p, float radius, Vec3 parent, float reach) const {
-    // the face p lies over with the least distance to its plane (FUN_000389B0); behind it, p goes onto the plane
-    // (FUN_000380C0), but only by at most min(radius, 5 cm) and to within `reach` of the parent. With a radius, p is
-    // first tested against the sheet's box and each face's, grown by it (FUN_00039560). Faces need an edge A-B and
-    // C's distance from it of at least 1 cm (FUN_000379D0).
-    // shortcut: every face is tested instead of the walk from the last hit; the snap onto a crease's edge and the
-    // neighbour checks are skipped
+    // with a radius, p is first tested against the sheet's box grown by it (FUN_00039560), then pushed off its faces
     if (points_.empty()) return;
-    const auto outside = [&](std::initializer_list<Vec3> pts) {
-        Vec3 lo = *pts.begin(), hi = lo;
-        for (const Vec3 v : pts) {
-            lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
-            hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
-        }
-        return radius > 0 && (p.x < lo.x - radius || p.y < lo.y - radius || p.z < lo.z - radius ||
-                              p.x > hi.x + radius || p.y > hi.y + radius || p.z > hi.z + radius);
-    };
-    {
+    if (radius > 0) {
         Vec3 lo = points_[0], hi = lo;
         for (const Vec3 v : points_) {
             lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
             hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
         }
-        if (outside({lo, hi})) return;
+        if (p.x < lo.x - radius || p.y < lo.y - radius || p.z < lo.z - radius || p.x > hi.x + radius ||
+            p.y > hi.y + radius || p.z > hi.z + radius) {
+            return;
+        }
     }
-    bool found = false;
-    float best = 0;
-    Vec3 normal;
-    const auto face = [&](const int (&t)[3]) {
-        const Vec3 a = points_[size_t(t[0])], b = points_[size_t(t[1])], c = points_[size_t(t[2])];
-        if (outside({a, b, c})) return;
-        const Vec3 ab = b - a;
-        const float len = std::sqrt(Dot(ab, ab));
-        if (len < 0.01f) return;
-        const Vec3 m = Cross(ab, c - b);  // the winding's side; the face's normal is the other (C - B) x (B - A)
-        const float area = std::sqrt(Dot(m, m));
-        if (area / len < 0.01f) return;
-        const Vec3 nn = Scale(m, -1 / area);
-        const float d = Dot(p - a, nn);
-        if (found && std::abs(d) >= std::abs(best)) return;
-        const Vec3 q = p - Scale(nn, d);  // inside all three edges
-        if (Dot(Cross(b - a, q - a), m) < 0 || Dot(Cross(c - b, q - b), m) < 0 || Dot(Cross(a - c, q - c), m) < 0) return;
-        found = true, best = d, normal = nn;
-    };
-    for (const auto& t : kShared) face(t);
     if (small_) {
-        for (const auto& t : kSmall) face(t);
+        FacePush(points_, kSmall, p, radius, parent, reach);
     } else {
-        for (const auto& t : kLarge) face(t);
+        FacePush(points_, kLarge, p, radius, parent, reach);
     }
-    if (!found || best >= 0) return;
-    const Vec3 q = p - Scale(normal, best), from_parent = q - parent;
-    if (Dot(from_parent, from_parent) <= reach * reach && best * best <= std::min(radius * radius, 0.0025f)) p = q;
 }
 
 }

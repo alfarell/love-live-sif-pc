@@ -15,6 +15,7 @@
 #include "engine/formats/bmar.h"
 #include "engine/formats/dyns.h"
 #include "engine/render/back_mesh.h"
+#include "engine/render/leg_mesh.h"
 
 namespace sif {
 
@@ -24,7 +25,7 @@ public:
     void Build(const bmar::Model& model, const std::vector<dyns::Entry>& entries, const std::vector<Mat4>& world);
     // Adds collision shapes (the member's own pack and the costume's); call after Build
     void AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& hits);
-    size_t Shapes() const { return shapes_.size() + surfaces_.size() + backs_.size(); }
+    size_t Shapes() const { return shapes_.size() + surfaces_.size() + backs_.size() + legs_.size(); }
     // One step on the newly posed `world` (node matrices); writes the chain nodes back into it
     void Step(std::vector<Mat4>& world);
     bool Empty() const { return strands_.empty(); }
@@ -41,20 +42,22 @@ private:
         Vec3 pos, prev;
         Mat4 rot;         // current rotation (3x3 in a Mat4), aimed at the child (written back to the node)
         Mat4 frame;       // this step's frame aimed along the incoming segment (FUN_0004DAC0): the child's rest hangs off it
+        Vec3 rel_prev, rel;  // the position in the root's frame at the last two steps, and the rotation at the last
+        Mat4 rot_rel;
     };
     struct Strand {
         std::vector<Joint> joints;
         bool shared_root = false;  // another strand starts at the same node
+        bool hangs = false;        // its root is a joint of another strand
         int left = -1, right = -1;  // 0x101 side links: the neighbouring strands of the same entry (FUN_00052200)
         std::vector<float> rest_left, rest_right;  // per joint, the distance to the neighbour's joint at build
     };
     std::vector<Strand> strands_;
-    // a tapered capsule along its frame's X (FUN_00033A30), an ellipsoid (FUN_00033790), or a capsule between two
-    // nodes (the legs, shortcut)
+    // a tapered capsule along its frame's X (FUN_00033A30) or an ellipsoid (FUN_00033790)
     struct Shape {
-        enum Kind { kCapsule, kEllipsoid, kSegment } kind = kCapsule;
+        enum Kind { kCapsule, kEllipsoid } kind = kCapsule;
         int slot = 0;
-        int a = -1, b = -1;   // nodes: the frame's bone and the one it aims at (kSegment: the two ends)
+        int a = -1, b = -1;   // nodes: the frame's bone and the one it aims at
         int spine = -1, fore = -1;  // the arms (0x15 / 0x16): Bip001_Spine1 and the forearm; `a` is the upper arm
         Vec3 offset, aim_point, axis{1, 0, 0}, radii;
         Mat4 local;           // the record's three angles
@@ -72,11 +75,13 @@ private:
     };
     std::vector<Surface> surfaces_;
     std::vector<BackMesh> backs_;  // type 0x301
+    std::vector<LegMesh> legs_;    // type 0x500
     // the signed distance from p to the nearest triangle of `sf` it projects into (within 0.15), with its normal
     static bool Nearest(const Surface& sf, Vec3 p, const std::vector<Mat4>& world, float& dist, Vec3& normal);
     void Frames(const std::vector<Mat4>& world);
-    // the strand's nodes from its joints, turned by `turn` about its root and the root put at `origin`
-    static void Write(const Strand& s, const Mat4& turn, Vec3 origin, std::vector<Mat4>& world);
+    static void Write(const Strand& s, std::vector<Mat4>& world);  // the strand's nodes from its joints
+    // the strand's nodes as drawn: `alpha` of the way from its second-last step to its last, on the root's pose
+    static void Show(const Strand& s, float alpha, const std::vector<Mat4>& pose, std::vector<Mat4>& world);
     // `parent`, `length`: the joint's parent position and segment length (the back's push limits)
     void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length) const;
     void SideLinks(size_t strand, size_t k, Vec3& p) const;
@@ -84,7 +89,11 @@ private:
     std::vector<Mat4> ref_build_;     // their rotations at build
     bool warm_ = false;
     double last_ = 0, accumulated_ = 0;
-    std::vector<Mat4> last_pose_;  // the animated pose of the last call, for the passes between it and this one  // seconds, for the fixed 60 Hz step
+    double frame_ = 1.0 / 60;  // the display's frame time, smoothed
+    // how far between the last two steps a frame is drawn: on a display above 60 Hz (frames under 0.9 of a step) the
+    // time since the last step; at 60 Hz or below the last step itself, so the shape does not lag the body
+    float DrawAt() const { return frame_ < 0.9 / 60 ? float(accumulated_ * 60) : 1.0f; }
+    std::vector<Mat4> last_pose_;  // the animated pose at the last step, for the passes between it and this call  // seconds, for the fixed 60 Hz step
 };
 
 }
