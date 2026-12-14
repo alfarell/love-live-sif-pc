@@ -264,6 +264,48 @@ int main(int argc, char** argv) {
             shifted = std::max(shifted, std::sqrt(Dot(d, d)));
         }
         Check(shifted < 0.02f, "d010 ribbons and tie settle within 2 cm of their shape (" + std::to_string(shifted) + ")");
+        // M33 T7m: the front tie of d056 (0x401 left, slot 47), built on Umi's skeleton. Her bind pose holds the arm out
+        // to the side, behind the sheet, so its fourth point is point 0 mirrored in z (a V on her chest); with the
+        // forearm straight ahead of her shoulder it follows the arm, in front; raised straight up along Spine1 it is
+        // the mirror again, and the lower corner takes the centre line's z
+        std::vector<dyns::Hit> d056;
+        hit_file.clear();
+        if (vfs.List("chr/c04/d056/d056.pac/dynamics.dyns", listing)) {
+            for (const pac::ArcEntry& e : listing) {
+                if (e.name.starts_with("collision_data")) hit_file = "chr/c04/d056/d056.pac/dynamics.dyns/" + e.name;
+            }
+        }
+        Check(!hit_file.empty() && vfs.Read(hit_file, file, &error) && dyns::ParseHits(file, d056, &error),
+              "parse d056 collision_data: " + error);
+        const auto front = std::find_if(d056.begin(), d056.end(), [](const dyns::Hit& h) { return h.type == 0x401; });
+        TieMesh arm_tie;
+        Check(front != d056.end() && front->slot == 47 && arm_tie.Build(umi, *front), "d056 tie_front_l (0x401, slot 47) builds on Umi");
+        size_t upper = 0, fore = 0, spine1 = 0;
+        for (size_t i = 0; i < umi.nodes.size(); ++i) {
+            const std::string& n = umi.nodes[i].name;
+            if (n == "Bip001_LeftArm") upper = i;
+            if (n == "Bip001_LeftForeArm") fore = i;
+            if (n == "Bip001_Spine1") spine1 = i;
+        }
+        const auto column = [&](int c) { return Normalize({umi_world[spine1](0, c), umi_world[spine1](1, c), umi_world[spine1](2, c)}); };
+        const auto with_fore = [&](Vec3 dir) {  // the forearm 25 cm from the upper arm along dir
+            std::vector<Mat4> w = umi_world;
+            w[fore](0, 3) = umi_world[upper](0, 3) + dir.x * 0.25f, w[fore](1, 3) = umi_world[upper](1, 3) + dir.y * 0.25f,
+            w[fore](2, 3) = umi_world[upper](2, 3) + dir.z * 0.25f;
+            arm_tie.Update(w);
+            return arm_tie.Points();
+        };
+        const auto near = [](Vec3 a, Vec3 b) { const Vec3 d = a - b; return Dot(d, d) < 1e-8f; };
+        const Vec3 mirror = TransformPoint(umi_world[spine1], {front->f[7], front->f[8], -front->f[6]});
+        const Vec3 corner = TransformPoint(umi_world[spine1], {front->f[16], front->f[17], front->f[9]});
+        arm_tie.Update(umi_world);
+        const std::vector<Vec3> rest = arm_tie.Points();
+        const std::vector<Vec3> forward = with_fore(column(1));  // Spine1's Y is her front (-Y in the model)
+        const std::vector<Vec3> raised = with_fore(column(0));
+        Check(rest.size() == 4 && near(rest[3], mirror) && forward.size() == 4 && !near(forward[3], mirror) && forward[3].y < rest[2].y &&
+                  raised.size() == 4 && near(raised[3], mirror) && near(raised[1], corner),
+              "d056 tie_front_l: point 3 is point 0 mirrored at rest and raised, before her chest with the arm ahead; raised, "
+              "point 1 takes point 2's z");
     }
     const std::vector<Vec3>& pts = back.Points();
     Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&

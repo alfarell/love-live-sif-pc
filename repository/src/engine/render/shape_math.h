@@ -55,6 +55,39 @@ inline Rows RotZ(float a) {
     const float c = std::cos(a), s = std::sin(a);
     return {{{c, s, 0}, {-s, c, 0}, {0, 0, 1}, {}}};
 }
+inline Vec3 Translation(const Mat4& m) { return {m(0, 3), m(1, 3), m(2, 3)}; }
+inline Mat4 Rotation(const Mat4& m) {  // the 3x3 with unit columns, no translation
+    Mat4 r;
+    for (int c = 0; c < 3; ++c) {
+        const Vec3 axis = Normalize({m(0, c), m(1, c), m(2, c)});
+        r(0, c) = axis.x, r(1, c) = axis.y, r(2, c) = axis.z;
+    }
+    return r;
+}
+inline Mat4 Transpose(const Mat4& m) {
+    Mat4 r;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) r(i, j) = m(j, i);
+    }
+    return r;
+}
+// an arm shape's turn (FUN_00048050): X points from `from` to `to`; Y and Z come from Bip001_Spine1's axes (its Z,
+// Y, -X) turned by two angles of the direction in Spine1's frame
+// shortcut: FUN_00048460's roll fix when the arm points along the spine is skipped
+inline Mat4 ArmFrame(const Mat4& spine, Vec3 from, Vec3 to) {
+    const Vec3 d = TransformDir(Transpose(spine), to - from);
+    const float a2 = std::atan2(d.y, d.z), a1 = std::atan2(d.x, std::sqrt(d.y * d.y + d.z * d.z));
+    const float c2 = std::cos(a2), s2 = std::sin(a2), c1 = std::cos(a1), s1 = std::sin(a1);
+    const Vec3 sx{spine(0, 0), spine(1, 0), spine(2, 0)}, sy{spine(0, 1), spine(1, 1), spine(2, 1)},
+        sz{spine(0, 2), spine(1, 2), spine(2, 2)};
+    const Vec3 x1 = Add(Scale(sz, c2), Scale(sy, s2)), y1 = Add(Scale(sz, -s2), Scale(sy, c2)), z1 = Scale(sx, -1);
+    const Vec3 x2 = Add(Scale(x1, c1), Scale(z1, -s1)), z2 = Add(Scale(x1, s1), Scale(z1, c1));
+    Mat4 r;
+    r(0, 0) = x2.x, r(1, 0) = x2.y, r(2, 0) = x2.z;
+    r(0, 1) = y1.x, r(1, 1) = y1.y, r(2, 1) = y1.z;
+    r(0, 2) = z2.x, r(1, 2) = z2.y, r(2, 2) = z2.z;
+    return r;
+}
 inline float Wrap(float a) {  // into [-pi, pi]
     while (a > kPi) a -= 2 * kPi;
     while (a < -kPi) a += 2 * kPi;

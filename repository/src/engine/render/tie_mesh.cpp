@@ -52,12 +52,55 @@ bool TieMesh::Build(const bmar::Model& model, const dyns::Hit& hit) {
     const std::span<const Face> faces = base == 3 ? std::span<const Face>(kFaces3) : base == 4 ? std::span<const Face>(kFaces4)
                                                                                                : std::span<const Face>(kFaces5);
     faces_.assign(faces.begin(), faces.begin() + (extra ? faces.size() : faces.size() / 2));
+    arm_ = hit.type == 0x401 ? 1 : hit.type == 0x402 ? 2 : 0;
+    if (arm_ != 0) {  // FUN_00055F90's arm table
+        spine_ = node("Bip001_Spine1");
+        upper_ = node(arm_ == 1 ? "Bip001_LeftArm" : "Bip001_RightArm");
+        fore_ = node(arm_ == 1 ? "Bip001_LeftForeArm" : "Bip001_RightForeArm");
+        if (spine_ < 0 || upper_ < 0 || fore_ < 0) return false;
+    }
     return true;
 }
 
 void TieMesh::Update(const std::vector<Mat4>& world) {
     points_.resize(bone_.size());
     for (size_t i = 0; i < bone_.size(); ++i) points_[i] = TransformPoint(world[size_t(bone_[i])], offset_[i]);
+    if (arm_ == 0) return;
+    // FUN_0003E800. The arm's lift: the table's angle +0x4C, atan2 of the upper arm's direction along Spine1's X over
+    // the rest (FUN_00048050); 0 with the arm level, 60 degrees and more count as raised
+    const bool left = arm_ == 1;
+    const Mat4 spine = Rotation(world[size_t(spine_)]);
+    const Vec3 upper = Translation(world[size_t(upper_)]), fore = Translation(world[size_t(fore_)]);
+    const Vec3 d = TransformDir(Transpose(spine), fore - upper);
+    const float lift = std::atan2(d.x, std::sqrt(d.y * d.y + d.z * d.z));
+    constexpr float k15 = kPi / 12, k60 = kPi / 3;
+    // points 1 / 2: with the arm up, this side's lower corner slides across (its z) to the other's
+    const int side = left ? 2 : 1, corner = left ? 1 : 2;  // the top point on the sheet's centre line, the lower one
+    if (lift > 0) {
+        const float t = lift < k60 ? lift / k60 : 1;
+        Vec3 o = offset_[size_t(corner)];
+        o.z = (1 - t) * o.z + t * offset_[size_t(side)].z;
+        points_[size_t(corner)] = TransformPoint(world[size_t(bone_[size_t(corner)])], o);
+    }
+    if (points_.size() < 4) return;
+    // point 3: the bone's position moved by its y / z along the arm frame's Y / Z, then by its x across the line from
+    // the centre point, in the sheet's plane; on the wrong side of the sheet, or with the arm up (blended 15-60
+    // degrees), point 0 mirrored in z
+    const Mat4 frame = ArmFrame(spine, upper, fore);
+    const Vec3 o = offset_[3];
+    Vec3 q = Add(Translation(world[size_t(bone_[3])]),
+                 Add(Scale({frame(0, 1), frame(1, 1), frame(2, 1)}, o.y), Scale({frame(0, 2), frame(1, 2), frame(2, 2)}, o.z)));
+    const Vec3 s = points_[size_t(side)];
+    const Vec3 d1 = Normalize(s - q), d2 = Normalize(points_[size_t(corner)] - s);
+    q = Add(q, Scale(Cross(Cross(d2, d1), d1), o.x));
+    const Vec3 c = Cross(d2, Normalize(s - points_[0]));
+    const bool wrong = (Dot(c, q) - Dot(c, s) >= 0) != left;
+    if (wrong || lift > k15) {
+        const Vec3 r = TransformPoint(world[size_t(bone_[0])], {offset_[0].x, offset_[0].y, -offset_[0].z});
+        const float w = !wrong && lift <= k60 ? (lift - k15) / (k60 - k15) : 1;
+        q = Add(Scale(r, w), Scale(q, 1 - w));
+    }
+    points_[3] = q;
 }
 
 void TieMesh::Collide(Vec3& p, float radius, Vec3 parent, float reach) const {

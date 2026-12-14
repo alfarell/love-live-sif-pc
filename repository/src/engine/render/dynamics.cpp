@@ -1,5 +1,7 @@
 #include "engine/render/dynamics.h"
 
+#include "engine/render/shape_math.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -21,23 +23,12 @@ constexpr float kDegree = 3.14159265f / 180.0f;
 Vec3 Add(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vec3 Scale(Vec3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
 float Length(Vec3 a) { return std::sqrt(Dot(a, a)); }
-Vec3 Translation(const Mat4& m) { return {m(0, 3), m(1, 3), m(2, 3)}; }
+using shape::Translation;
 
-Mat4 Rotation(const Mat4& m) {  // the 3x3 with unit columns, no translation
-    Mat4 r;
-    for (int c = 0; c < 3; ++c) {
-        const Vec3 axis = Normalize({m(0, c), m(1, c), m(2, c)});
-        r(0, c) = axis.x, r(1, c) = axis.y, r(2, c) = axis.z;
-    }
-    return r;
-}
-Mat4 Transpose(const Mat4& m) {
-    Mat4 r;
-    for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) r(i, j) = m(j, i);
-    }
-    return r;
-}
+using shape::ArmFrame;
+using shape::Rotation;
+using shape::Transpose;
+
 Mat4 Between(Vec3 u, Vec3 v) {  // the rotation turning unit u onto unit v
     const Vec3 k = Cross(u, v);
     const float s = Length(k), c = Dot(u, v);
@@ -48,23 +39,6 @@ Mat4 Between(Vec3 u, Vec3 v) {  // the rotation turning unit u onto unit v
     r(0, 0) = c + a.x * a.x * t, r(0, 1) = a.x * a.y * t - a.z * s, r(0, 2) = a.x * a.z * t + a.y * s;
     r(1, 0) = a.y * a.x * t + a.z * s, r(1, 1) = c + a.y * a.y * t, r(1, 2) = a.y * a.z * t - a.x * s;
     r(2, 0) = a.z * a.x * t - a.y * s, r(2, 1) = a.z * a.y * t + a.x * s, r(2, 2) = c + a.z * a.z * t;
-    return r;
-}
-// an arm shape's turn (FUN_00048050): X points from `from` to `to`; Y and Z come from Bip001_Spine1's axes (its Z,
-// Y, -X) turned by two angles of the direction in Spine1's frame
-// shortcut: FUN_00048460's roll fix when the arm points along the spine is skipped
-Mat4 ArmFrame(const Mat4& spine, Vec3 from, Vec3 to) {
-    const Vec3 d = TransformDir(Transpose(spine), to - from);
-    const float a2 = std::atan2(d.y, d.z), a1 = std::atan2(d.x, std::sqrt(d.y * d.y + d.z * d.z));
-    const float c2 = std::cos(a2), s2 = std::sin(a2), c1 = std::cos(a1), s1 = std::sin(a1);
-    const Vec3 sx{spine(0, 0), spine(1, 0), spine(2, 0)}, sy{spine(0, 1), spine(1, 1), spine(2, 1)},
-        sz{spine(0, 2), spine(1, 2), spine(2, 2)};
-    const Vec3 x1 = Add(Scale(sz, c2), Scale(sy, s2)), y1 = Add(Scale(sz, -s2), Scale(sy, c2)), z1 = Scale(sx, -1);
-    const Vec3 x2 = Add(Scale(x1, c1), Scale(z1, -s1)), z2 = Add(Scale(x1, s1), Scale(z1, c1));
-    Mat4 r;
-    r(0, 0) = x2.x, r(1, 0) = x2.y, r(2, 0) = x2.z;
-    r(0, 1) = y1.x, r(1, 1) = y1.y, r(2, 1) = y1.z;
-    r(0, 2) = z2.x, r(1, 2) = z2.y, r(2, 2) = z2.z;
     return r;
 }
 
@@ -498,7 +472,7 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             s.a = node("Bip001_Hips"), s.b = node("Bip001_Spine");
             if (s.b < 0) continue;
             for (int k = 0; k < 4; ++k) std::copy_n(f.begin() + 5 * k, 5, s.sections[k]);
-        } else if (h.type == 0x400) {  // the tie (FUN_0003E2D0)
+        } else if (h.type >= 0x400 && h.type <= 0x402) {  // the tie (FUN_0003E2D0) and its arm-following kin (FUN_0003E750)
             TieMesh tie;
             if (tie.Build(model, h)) ties_.push_back(std::move(tie));
             continue;
@@ -511,8 +485,7 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             if (back.Build(model, f, h.slot)) backs_.push_back(std::move(back));
             continue;
         } else {
-            // shortcut: 0x401 / 0x402 (the tie's mesh with points that follow the arms, FUN_0003E800), 0xA, 8 and the
-            // ground are not ported
+            // shortcut: 0xA, 8 and the ground are not ported
             continue;
         }
         if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
