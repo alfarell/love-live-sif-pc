@@ -53,9 +53,9 @@ private:
         std::vector<float> rest_left, rest_right;  // per joint, the distance to the neighbour's joint at build
     };
     std::vector<Strand> strands_;
-    // a tapered capsule along its frame's X (FUN_00033A30) or an ellipsoid (FUN_00033790)
+    // a tapered capsule along its frame's X (FUN_00033A30), an ellipsoid (FUN_00033790) or the hip (type 6)
     struct Shape {
-        enum Kind { kCapsule, kEllipsoid } kind = kCapsule;
+        enum Kind { kCapsule, kEllipsoid, kHip } kind = kCapsule;
         int slot = 0;
         int a = -1, b = -1;   // nodes: the frame's bone and the one it aims at
         int spine = -1, fore = -1;  // the arms (0x15 / 0x16): Bip001_Spine1 and the forearm; `a` is the upper arm
@@ -63,6 +63,7 @@ private:
         Mat4 local;           // the record's three angles
         float r = 0, p0 = 0, p1 = 0, sc = 0, slope = 0;
         bool inside = false, offset_first = true;
+        float sections[4][5] = {};  // the hip: per section the height, the centre (y, z) and the z and y radii
         Mat4 frame;           // this step's (rotation and translation)
     };
     std::vector<Shape> shapes_;

@@ -458,6 +458,13 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             // the semi-axes are x = +0x1C, y = +0x18, z = +0x14 (M33 T7g: read the other way round, the face was too
             // wide and held side hair out)
             s.a = node(h.bone), s.offset = {f[2], f[3], f[4]}, s.radii = {f[7], f[6], f[5]};
+        } else if (h.type == 6 && f.size() >= 20) {
+            // the hip (FUN_0003F1F0): Hips' frame aimed along X at Spine (FUN_0003F5A0, FUN_00047B10), with four
+            // sections of 20 bytes each (the height x, the centre's y and z, the radii along z and y), from top to bottom
+            s.kind = Shape::kHip;
+            s.a = node("Bip001_Hips"), s.b = node("Bip001_Spine");
+            if (s.b < 0) continue;
+            for (int k = 0; k < 4; ++k) std::copy_n(f.begin() + 5 * k, 5, s.sections[k]);
         } else if (h.type == 0x500) {  // the legs (FUN_00040D50)
             LegMesh legs;
             if (legs.Build(model, f, h.slot)) legs_.push_back(std::move(legs));
@@ -467,7 +474,7 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             if (back.Build(model, f, h.slot)) backs_.push_back(std::move(back));
             continue;
         } else {
-            continue;  // shortcut: hip (6), tie (0x400), 0xA, 8, 0x401/0x402 and the ground are not ported
+            continue;  // shortcut: tie (0x400), 0xA, 8, 0x401/0x402 and the ground are not ported
         }
         if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
     }
@@ -508,6 +515,28 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
+        if (s.kind == Shape::kHip) {
+            // FUN_0003FA50: between the top and bottom sections' heights, the two sections either side are blended at
+            // the point's height (FUN_0003F010); a point inside that ellipse goes out to it, across the X axis
+            const Mat4& f = s.frame;
+            const Vec3 x{f(0, 0), f(1, 0), f(2, 0)}, y{f(0, 1), f(1, 1), f(2, 1)}, z{f(0, 2), f(1, 2), f(2, 2)};
+            const Vec3 d = p - Translation(f);
+            const float h = Dot(d, x);
+            if (h > s.sections[0][0] || h <= s.sections[3][0]) continue;
+            int k = 1;
+            while (k < 3 && s.sections[k][0] >= h) ++k;
+            const float* a = s.sections[k - 1];
+            const float* b = s.sections[k];
+            const float t = (h - a[0]) / (b[0] - a[0]);
+            const auto mix = [&](int i) { return a[i] + (b[i] - a[i]) * t; };
+            const float cy = mix(1), cz = mix(2), rz = mix(3), ry = mix(4);
+            const float qy = (Dot(d, y) - cy) / ry, qz = (Dot(d, z) - cz) / rz;
+            const float len = std::sqrt(qy * qy + qz * qz);
+            if (len >= 1 || ry <= 0 || rz <= 0) continue;
+            const float uy = len > 1e-6f ? qy / len : 0, uz = len > 1e-6f ? qz / len : 1;
+            p = Add(Translation(f), Add(Scale(x, h), Add(Scale(y, cy + uy * ry), Scale(z, cz + uz * rz))));
+            continue;
+        }
         const Vec3 o = Translation(s.frame);
         Vec3 q = TransformDir(Transpose(s.frame), p - o);
         if (s.kind == Shape::kEllipsoid) {

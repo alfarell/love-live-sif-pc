@@ -231,6 +231,14 @@ int main(int argc, char** argv) {
             worst = std::max(worst, std::sqrt(Dot(d, d)));
         }
         Check(worst < 0.01f, "d010 skirt settles within 1 cm of its shape with all her shapes (" + std::to_string(worst) + ")");
+        // the hip (type 6, slot 33): a joint at Hips goes out to the hip's section there (radii 0.165 x 0.125)
+        Dynamics hip_only;
+        hip_only.Build(umi, blazer_dyn, umi_world);
+        const auto hip_hit = std::find_if(hits.begin(), hits.end(), [](const dyns::Hit& h) { return h.type == 6; });
+        Check(hip_hit != hits.end(), "d010 has a hip (type 6)");
+        const size_t before = hip_only.Shapes();
+        hip_only.AddHits(umi, {*hip_hit});
+        Check(hip_only.Shapes() == before + 1, "the hip builds on Umi");
     }
     const std::vector<Vec3>& pts = back.Points();
     Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&
