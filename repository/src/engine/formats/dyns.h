@@ -54,7 +54,7 @@ bool Parse(std::span<const uint8_t> file, std::vector<Entry>& out, std::string* 
 // the slots its P+0xC0 bytes name. `f` holds the record as floats; `bone` / `bone_b` the node names it points to
 // (0x200/0x280/0x202: +0 and +0x38; 0x100: +0; the 48-byte family and 0x15/0x16: +0x28 when set).
 struct Hit {
-    std::string name, bone, bone_b;
+    std::string name, bone, bone_b, bone_c;  // 0x400-0x402: the three bones at +0, +8 and +0x10
     int slot = 0;
     uint32_t type = 0;
     std::vector<float> f;

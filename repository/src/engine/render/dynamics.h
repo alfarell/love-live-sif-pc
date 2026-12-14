@@ -16,6 +16,7 @@
 #include "engine/formats/dyns.h"
 #include "engine/render/back_mesh.h"
 #include "engine/render/leg_mesh.h"
+#include "engine/render/tie_mesh.h"
 
 namespace sif {
 
@@ -25,7 +26,7 @@ public:
     void Build(const bmar::Model& model, const std::vector<dyns::Entry>& entries, const std::vector<Mat4>& world);
     // Adds collision shapes (the member's own pack and the costume's); call after Build
     void AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& hits);
-    size_t Shapes() const { return shapes_.size() + surfaces_.size() + backs_.size() + legs_.size(); }
+    size_t Shapes() const { return shapes_.size() + surfaces_.size() + backs_.size() + legs_.size() + ties_.size(); }
     // One step on the newly posed `world` (node matrices); writes the chain nodes back into it
     void Step(std::vector<Mat4>& world);
     bool Empty() const { return strands_.empty(); }
@@ -77,6 +78,7 @@ private:
     std::vector<Surface> surfaces_;
     std::vector<BackMesh> backs_;  // type 0x301
     std::vector<LegMesh> legs_;    // type 0x500
+    std::vector<TieMesh> ties_;    // type 0x400
     // the signed distance from p to the nearest triangle of `sf` it projects into (within 0.15), with its normal
     static bool Nearest(const Surface& sf, Vec3 p, const std::vector<Mat4>& world, float& dist, Vec3& normal);
     void Frames(const std::vector<Mat4>& world);

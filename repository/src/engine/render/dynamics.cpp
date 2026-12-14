@@ -465,6 +465,10 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             s.a = node("Bip001_Hips"), s.b = node("Bip001_Spine");
             if (s.b < 0) continue;
             for (int k = 0; k < 4; ++k) std::copy_n(f.begin() + 5 * k, 5, s.sections[k]);
+        } else if (h.type == 0x400) {  // the tie (FUN_0003E2D0)
+            TieMesh tie;
+            if (tie.Build(model, h)) ties_.push_back(std::move(tie));
+            continue;
         } else if (h.type == 0x500) {  // the legs (FUN_00040D50)
             LegMesh legs;
             if (legs.Build(model, f, h.slot)) legs_.push_back(std::move(legs));
@@ -474,7 +478,9 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             if (back.Build(model, f, h.slot)) backs_.push_back(std::move(back));
             continue;
         } else {
-            continue;  // shortcut: tie (0x400), 0xA, 8, 0x401/0x402 and the ground are not ported
+            // shortcut: 0x401 / 0x402 (the tie's mesh with points that follow the arms, FUN_0003E800), 0xA, 8 and the
+            // ground are not ported
+            continue;
         }
         if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
     }
@@ -483,6 +489,7 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
 void Dynamics::Frames(const std::vector<Mat4>& world) {
     for (BackMesh& b : backs_) b.Update(world);
     for (LegMesh& l : legs_) l.Update(world);
+    for (TieMesh& t : ties_) t.Update(world);
     for (Shape& s : shapes_) {
         if (s.fore >= 0) {  // an arm (FUN_00035820)
             const Mat4 spine = Rotation(world[size_t(s.spine)]);
@@ -571,6 +578,10 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
     for (const BackMesh& b : backs_) {
         const uint8_t on = params[0xC0 + size_t(b.Slot())];
         if (on != 0 && on < 0x80) b.Collide(p, radius, parent, reach);
+    }
+    for (const TieMesh& t : ties_) {
+        const uint8_t on = params[0xC0 + size_t(t.Slot())];
+        if (on != 0 && on < 0x80) t.Collide(p, radius, parent, reach);
     }
     // the legs: the parts the joint's P+0x64 bits 0-3 name (joint +0x1D8, FUN_0004C080; read by FUN_00042EF0)
     uint32_t parts = 0;

@@ -240,18 +240,7 @@ void BackMesh::Update(const std::vector<Mat4>& world) {
 
 void BackMesh::Collide(Vec3& p, float radius, Vec3 parent, float reach) const {
     // with a radius, p is first tested against the sheet's box grown by it (FUN_00039560), then pushed off its faces
-    if (points_.empty()) return;
-    if (radius > 0) {
-        Vec3 lo = points_[0], hi = lo;
-        for (const Vec3 v : points_) {
-            lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
-            hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
-        }
-        if (p.x < lo.x - radius || p.y < lo.y - radius || p.z < lo.z - radius || p.x > hi.x + radius ||
-            p.y > hi.y + radius || p.z > hi.z + radius) {
-            return;
-        }
-    }
+    if (points_.empty() || !InBox(points_, p, radius)) return;
     if (small_) {
         FacePush(points_, kSmall, p, radius, parent, reach);
     } else {

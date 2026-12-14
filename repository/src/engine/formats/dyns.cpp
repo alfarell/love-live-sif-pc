@@ -164,6 +164,8 @@ bool ParseHits(std::span<const uint8_t> f, std::vector<Hit>& out, std::string* e
             h.bone = str(u64(rec)), h.bone_b = str(u64(rec + 0x38));
         } else if (h.type == 0x100) {
             h.bone = str(u64(rec));
+        } else if (h.type >= 0x400 && h.type <= 0x402) {
+            h.bone = str(u64(rec)), h.bone_b = str(u64(rec + 8)), h.bone_c = str(u64(rec + 0x10));
         } else if (size >= 0x30 && h.type != 0x500) {
             h.bone = str(u64(rec + 0x28));
         }

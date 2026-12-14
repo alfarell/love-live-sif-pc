@@ -13,6 +13,7 @@
 #include "engine/render/back_mesh.h"
 #include "engine/render/dynamics.h"
 #include "engine/render/leg_mesh.h"
+#include "engine/render/tie_mesh.h"
 #include "engine/platform/os.h"
 
 using namespace sif;
@@ -239,6 +240,30 @@ int main(int argc, char** argv) {
         const size_t before = hip_only.Shapes();
         hip_only.AddHits(umi, {*hip_hit});
         Check(hip_only.Shapes() == before + 1, "the hip builds on Umi");
+        // the tie (0x400, slot 32): a sheet of 4 points on Spine1 and Spine in front of her chest (she faces -Y); a
+        // joint 2 cm behind it goes onto it, one 2 cm before it stays; her chest ribbon stays within 2 cm of its shape
+        // (without the tie it sinks 6.5 cm into her chest)
+        const auto tie_hit = std::find_if(hits.begin(), hits.end(), [](const dyns::Hit& h) { return h.type == 0x400; });
+        TieMesh tie;
+        Check(tie_hit != hits.end() && tie.Build(umi, *tie_hit), "d010 tie (0x400) builds on Umi");
+        tie.Update(umi_world);
+        const std::vector<Vec3>& tp = tie.Points();
+        const Vec3 chest = at("Bip001_Spine1");
+        const Vec3 c{(tp[0].x + tp[1].x + tp[2].x) / 3, (tp[0].y + tp[1].y + tp[2].y) / 3, (tp[0].z + tp[1].z + tp[2].z) / 3};
+        Vec3 behind{c.x, c.y + 0.02f, c.z}, ahead{c.x, c.y - 0.02f, c.z};
+        tie.Collide(behind, 0.05f, c, 1);
+        tie.Collide(ahead, 0.05f, c, 1);
+        const Vec3 n = Normalize(Cross(tp[2] - tp[0], tp[1] - tp[0]));
+        Check(tp.size() == 4 && c.y < chest.y && std::abs(Dot(behind - tp[0], n)) < 0.001f && ahead.y == c.y - 0.02f,
+              "d010 tie: 4 points before her chest, 2 cm behind goes onto the sheet, 2 cm before stays");
+        float shifted = 0;
+        for (size_t i = 0; i < umi.nodes.size(); ++i) {
+            const std::string& n = umi.nodes[i].name;
+            if (n.find("_DM_") == std::string::npos || (n.find("ribbon") == std::string::npos && n.find("tie") == std::string::npos)) continue;
+            const Vec3 d{settled[i](0, 3) - umi_world[i](0, 3), settled[i](1, 3) - umi_world[i](1, 3), settled[i](2, 3) - umi_world[i](2, 3)};
+            shifted = std::max(shifted, std::sqrt(Dot(d, d)));
+        }
+        Check(shifted < 0.02f, "d010 ribbons and tie settle within 2 cm of their shape (" + std::to_string(shifted) + ")");
     }
     const std::vector<Vec3>& pts = back.Points();
     Check(pts.size() == 15 && pts[6].y > node_y("Bip001_Spine1") && pts[10].y > node_y("Bip001_Spine") &&

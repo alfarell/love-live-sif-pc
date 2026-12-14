@@ -63,6 +63,18 @@ inline float Wrap(float a) {  // into [-pi, pi]
 
 using Face = std::array<int, 3>;
 
+// a mesh's box grown by the joint's radius (FUN_00039560); with no radius every point is in
+inline bool InBox(const std::vector<Vec3>& points, Vec3 p, float radius) {
+    if (radius <= 0 || points.empty()) return true;
+    Vec3 lo = points[0], hi = lo;
+    for (const Vec3 v : points) {
+        lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
+        hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
+    }
+    return p.x >= lo.x - radius && p.y >= lo.y - radius && p.z >= lo.z - radius && p.x <= hi.x + radius &&
+           p.y <= hi.y + radius && p.z <= hi.z + radius;
+}
+
 // The face push of the mesh base (model space): of the faces p lies over, the one nearest its plane (and nearer than
 // `limit`); behind it, p goes onto the plane (FUN_000380C0), but only by at most min(radius, 5 cm) and to within
 // `reach` of the parent. With a radius, each face is first tested against its box grown by it. A face needs an edge
