@@ -240,6 +240,34 @@ int main(int argc, char** argv) {
         const size_t before = hip_only.Shapes();
         hip_only.AddHits(umi, {*hip_hit});
         Check(hip_only.Shapes() == before + 1, "the hip builds on Umi");
+        // the 48-byte family and the waist (M33 T7n) on the loader's bones: d010's waist_top / waist_back (9, Hips),
+        // skirt_top (0x1B, Spine) and waist (0xA, Hips, with the thighs) all build, named aim bone or none
+        int family = 0;
+        size_t family_before = hip_only.Shapes();
+        for (const dyns::Hit& h : hits) {
+            if (h.type != 9 && h.type != 0xA && h.type != 0x1B) continue;
+            ++family;
+            hip_only.AddHits(umi, {h});
+        }
+        Check(family == 4 && hip_only.Shapes() == family_before + 4, "d010 waist_top, waist_back, skirt_top and waist build (" +
+                                                                         std::to_string(hip_only.Shapes() - family_before) + ")");
+        // the ground (M33 T7n): default_ground at slot 31 from the build; a pack's own ground (type 0) replaces it, and
+        // so does any other shape in slot 31. Her feet stand on model z = 0, the floor the ground's height counts from
+        Dynamics ground;
+        ground.Build(umi, blazer_dyn, umi_world);
+        const size_t with_default = ground.Shapes();
+        dyns::Hit own_ground;
+        own_ground.slot = 31, own_ground.type = 0, own_ground.f = {0.1f};
+        ground.AddHits(umi, {own_ground});
+        const size_t replaced = ground.Shapes();
+        dyns::Hit other = *hip_hit;
+        other.slot = 31;
+        ground.AddHits(umi, {other});
+        const Vec3 toe = at("Bip001_L_Toe0"), foot = at("Bip001_LeftFoot");
+        Check(with_default >= 1 && replaced == with_default && ground.Shapes() == with_default && std::abs(toe.z) < 0.05f &&
+                  foot.z > 0 && foot.z < 0.15f,
+              "ground: default at slot 31, a pack's slot 31 replaces it; her toes at z 0 (" + std::to_string(toe.z) +
+                  "), ankle " + std::to_string(foot.z));
         // the tie (0x400, slot 32): a sheet of 4 points on Spine1 and Spine in front of her chest (she faces -Y); a
         // joint 2 cm behind it goes onto it, one 2 cm before it stays; her chest ribbon stays within 2 cm of its shape
         // (without the tie it sinks 6.5 cm into her chest)

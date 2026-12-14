@@ -29,6 +29,35 @@ using shape::ArmFrame;
 using shape::Rotation;
 using shape::Transpose;
 
+constexpr float kPi = 3.14159265f;
+Mat4 RotZ(float a) {  // about Z: X turns towards Y
+    Mat4 r;
+    r(0, 0) = std::cos(a), r(1, 0) = std::sin(a), r(0, 1) = -std::sin(a), r(1, 1) = std::cos(a);
+    return r;
+}
+Mat4 RotY(float a) {  // about Y: Z turns towards X
+    Mat4 r;
+    r(0, 0) = std::cos(a), r(2, 0) = -std::sin(a), r(0, 2) = std::sin(a), r(2, 2) = std::cos(a);
+    return r;
+}
+Mat4 Inverse(const Mat4& m) {  // of the 3x3 part (the waist's blended frames are not orthonormal)
+    const Vec3 a{m(0, 0), m(1, 0), m(2, 0)}, b{m(0, 1), m(1, 1), m(2, 1)}, c{m(0, 2), m(1, 2), m(2, 2)};
+    const Vec3 bc = Cross(b, c), ca = Cross(c, a), ab = Cross(a, b);
+    const float det = Dot(a, bc), k = std::abs(det) > 1e-12f ? 1 / det : 0;
+    Mat4 r;
+    r(0, 0) = bc.x * k, r(0, 1) = bc.y * k, r(0, 2) = bc.z * k;
+    r(1, 0) = ca.x * k, r(1, 1) = ca.y * k, r(1, 2) = ca.z * k;
+    r(2, 0) = ab.x * k, r(2, 1) = ab.y * k, r(2, 2) = ab.z * k;
+    return r;
+}
+Mat4 Blend(const Mat4& a, const Mat4& b, float t) {  // every element, as the eboot does
+    Mat4 r;
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 4; ++j) r(i, j) = a(i, j) * (1 - t) + b(i, j) * t;
+    }
+    return r;
+}
+
 Mat4 Between(Vec3 u, Vec3 v) {  // the rotation turning unit u onto unit v
     const Vec3 k = Cross(u, v);
     const float s = Length(k), c = Dot(u, v);
@@ -55,6 +84,9 @@ void Dynamics::Build(const bmar::Model& model, const std::vector<dyns::Entry>& e
         ref_build_.push_back(it == by_name.end() ? Mat4{} : Rotation(world[it->second]));
     }
     surfaces_.clear(), shapes_.clear();
+    Shape ground;  // default_ground (FUN_00054000, record 0xE00330: slot 31, height 0.05)
+    ground.kind = Shape::kGround, ground.slot = 31, ground.r = 0.05f;
+    shapes_.push_back(ground);
     for (const dyns::Entry& e : entries) {
         if (e.type == 7 && e.slot >= 0 && e.slot < 64) {
             Surface surface;
@@ -429,6 +461,14 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
         Shape s;
         s.slot = h.slot;
         const std::vector<float>& f = h.f;
+        // a pack's shape in the ground's slot replaces default_ground (added in FUN_00054000 only to an empty slot 31)
+        std::erase_if(shapes_, [&](const Shape& g) { return g.kind == Shape::kGround && g.slot == h.slot; });
+        if (h.type == 0) {  // a pack's own ground: record +0 its height
+            if (f.empty()) continue;
+            s.kind = Shape::kGround, s.r = f[0];
+            shapes_.push_back(s);
+            continue;
+        }
         if ((h.type == 0x200 || h.type == 0x280 || h.type == 0x202) && f.size() >= 22) {
             // record: +0 bone, +8 offset, +0x14 radius, +0x1C/+0x20 the X range, +0x24 cone angle, +0x28 angles,
             // +0x38 bone B, +0x40 the point on B to aim at, +0x4C the local axis that aims there
@@ -439,10 +479,11 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             s.local = angles(f[10], f[11], f[12]);
             s.aim_point = {f[16], f[17], f[18]}, s.axis = {f[19], f[20], f[21]};
             s.inside = h.type == 0x280;
-        } else if (f.size() >= 12 && (h.type == 9 || h.type == 0xB || h.type == 0xE || h.type == 0xF || h.type == 0x11 ||
-                                      (h.type >= 0x18 && h.type <= 0x1B) || h.type == 0x15 || h.type == 0x16)) {
+        } else if (f.size() >= 12 && (h.type == 9 || h.type == 0xA || h.type == 0xB || h.type == 0xE || h.type == 0xF ||
+                                      h.type == 0x11 || (h.type >= 0x18 && h.type <= 0x1B) || h.type == 0x15 ||
+                                      h.type == 0x16)) {
             // the 48-byte family (FUN_00034370) and the arms: +0 offset, +0xC radius, +0x14/+0x18 the X range,
-            // +0x1C cone angle, +0x20/+0x24 two angles, +0x28 the node
+            // +0x1C cone angle, +0x20/+0x24 two angles, +0x28 the bone the frame aims its X at
             if (h.type == 0x15 || h.type == 0x16) {
                 // the arms (FUN_000355D0 / FUN_00035820): the frame runs along the upper arm (FUN_00055F90's table,
                 // 0x15 left, 0x16 right), moved by the offset, then re-aimed at the record's bone if it names one
@@ -454,7 +495,27 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
                 s.b = h.bone.empty() ? -1 : node(h.bone);
                 if (s.spine < 0 || s.fore < 0) continue;
             } else {
-                s.a = node(h.bone), s.offset_first = false;
+                // the frame's bone comes from the loader by type (FUN_000546C0's table at 0x5E5674); the record's bone
+                // only aims it (M33 T7n: read as the frame's bone before, which dropped the records without one)
+                const char* base = h.type == 9 || h.type == 0xA ? "Bip001_Hips"
+                                   : h.type == 0xB             ? "Bip001_Neck"
+                                   : h.type == 0xE             ? "Bip001_LeftHand"
+                                   : h.type == 0xF             ? "Bip001_RightHand"
+                                   : h.type == 0x11            ? "Bip001_Spine1"
+                                   : h.type == 0x18            ? "Bip001_LeftForeArm"
+                                   : h.type == 0x19            ? "Bip001_RightForeArm"
+                                   : h.type == 0x1A            ? "Bip001_Head"
+                                                               : "Bip001_Spine";
+                s.a = node(base), s.offset_first = false;  // +0x144 = 0: aim from the bone, then the offset (FUN_00034AE0)
+                if (!h.bone.empty() && (s.b = node(h.bone)) < 0) continue;
+                if (h.type == 0xA) {
+                    if (f.size() < 17) continue;
+                    s.kind = Shape::kWaist;
+                    s.thigh[0] = node("Bip001_LeftUpLeg"), s.thigh[1] = node("Bip001_RightUpLeg");
+                    if (s.thigh[0] < 0 || s.thigh[1] < 0) continue;
+                    s.reach = f[12], s.turn_z = f[13], s.turn_y = f[14], s.from = f[15] * kDegree, s.to = f[16] * kDegree;
+                    s.ease = (-f[7] - f[12]) * kDegree * 1.67f;  // FUN_00036040, as the eboot has it (degrees less the reach)
+                }
             }
             s.offset = {f[0], f[1], f[2]}, s.r = f[3], s.p0 = f[5], s.p1 = f[6];
             cone(s, f[7]);
@@ -485,7 +546,7 @@ void Dynamics::AddHits(const bmar::Model& model, const std::vector<dyns::Hit>& h
             if (back.Build(model, f, h.slot)) backs_.push_back(std::move(back));
             continue;
         } else {
-            // shortcut: 0xA, 8 and the ground are not ported
+            // shortcut: 8 (the lower legs, FUN_000463F0) and 0xD / 0x12 / 0x14 / 5 / 0xC are not ported
             continue;
         }
         if (s.a >= 0 && (s.kind != Shape::kCapsule || s.r > 0)) shapes_.push_back(s);
@@ -497,6 +558,7 @@ void Dynamics::Frames(const std::vector<Mat4>& world) {
     for (LegMesh& l : legs_) l.Update(world);
     for (TieMesh& t : ties_) t.Update(world);
     for (Shape& s : shapes_) {
+        if (s.kind == Shape::kGround) continue;  // its frame stays the identity
         if (s.fore >= 0) {  // an arm (FUN_00035820)
             const Mat4 spine = Rotation(world[size_t(s.spine)]);
             const Vec3 upper = Translation(world[size_t(s.a)]);
@@ -518,9 +580,42 @@ void Dynamics::Frames(const std::vector<Mat4>& world) {
             if (Length(dir) > 1e-6f && Length(s.axis) > 1e-6f) r = r * Between(Normalize(s.axis), Normalize(dir));
             if (!s.offset_first) origin = Add(t, TransformDir(r, s.offset));
         }
-        s.frame = s.kind == Shape::kCapsule ? r * s.local : r;
+        s.frame = s.kind == Shape::kCapsule || s.kind == Shape::kWaist ? r * s.local : r;
         s.frame(0, 3) = origin.x, s.frame(1, 3) = origin.y, s.frame(2, 3) = origin.z;
+        if (s.kind != Shape::kWaist) continue;
+        // FUN_000363C0 / FUN_00036810: per thigh, its direction (-X) in the waist's frame gives a swing a = atan2(y, x)
+        // (within +-90 degrees, eased as a (|a| / ease)^2 under `ease`) and a lift atan2(-z, 1); the hip bone's frame is
+        // turned by turn_z x a about its Z, then turn_y x the lift about its Y, and takes the offset and angles
+        const Mat4 to_waist = Transpose(s.frame);
+        for (int k = 0; k < 2; ++k) {
+            const Mat4 thigh = Rotation(world[size_t(s.thigh[k])]);
+            const Vec3 d = TransformDir(to_waist, {-thigh(0, 0), -thigh(1, 0), -thigh(2, 0)});
+            float a = std::clamp(std::atan2(d.y, d.x), -kPi / 2, kPi / 2);
+            if (s.ease > 0 && std::abs(a) < s.ease) a *= (std::abs(a) / s.ease) * (std::abs(a) / s.ease);
+            Mat4 m = r * RotZ(a * s.turn_z);
+            if (s.turn_y != 0) m = m * RotY(std::atan2(-d.z, 1.0f) * s.turn_y);
+            const Vec3 o = Add(t, TransformDir(m, s.offset));
+            s.thighs[k] = m * s.local;
+            s.thighs[k](0, 3) = o.x, s.thighs[k](1, 3) = o.y, s.thighs[k](2, 3) = o.z;
+        }
     }
+}
+
+// FUN_00036AC0: the waist's frame for p. Its angle round the axis (from the frame's Y, on the left thigh's side for
+// z > 0) picks the frames: under `from` it is that thigh's, blended half-way to the other thigh's at the front;
+// `from` to `to` it gives way to the waist's own; past `to` it is the waist's own. Within `reach` radii of the axis
+// (|(x, y / r, z / r)|) it gives way to the waist's own again, fully at one radius
+Mat4 Dynamics::WaistFrame(const Shape& s, Vec3 p) {
+    const Vec3 q = TransformDir(Transpose(s.frame), p - Translation(s.frame));
+    const bool left = q.z > 0;
+    const float a = std::atan2(std::abs(q.z), q.y);
+    const Mat4& own = s.thighs[left ? 0 : 1];
+    if (a >= s.to) return s.frame;
+    Mat4 m = a >= s.from ? Blend(own, s.frame, (a - s.from) / (s.to - s.from))
+                         : Blend(s.thighs[left ? 1 : 0], own, a / s.from * 0.5f + 0.5f);
+    const Vec3 v{q.x, q.y / s.r, q.z / s.r};
+    if (Dot(v, v) < s.reach * s.reach) m = Blend(s.frame, m, (Length(v) - 1) / (s.reach - 1));
+    return m;
 }
 
 void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent,
@@ -539,6 +634,16 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
     for (const Shape& s : shapes_) {
         const uint8_t on = params[0xC0 + size_t(s.slot)];
         if (on == 0 || on >= 0x80) continue;
+        if (s.kind == Shape::kGround) {
+            // FUN_00033090: at or below the floor plus the joint's P byte 2 (cm, joint +0x1DC, FUN_0004C080), lifted
+            // onto it; its carry (FUN_00033120) is empty, so a joint resting there keeps its point
+            const float top = s.r + float(int8_t(params[2])) * 0.01f;
+            if (p.z > top) continue;
+            const Vec3 from = p;
+            p.z = top;
+            record(s, from);
+            continue;
+        }
         if (s.kind == Shape::kHip) {
             // FUN_0003FA50: between the top and bottom sections' heights, the two sections either side are blended at
             // the point's height (FUN_0003F010); a point inside that ellipse goes out to it, across the X axis
@@ -563,8 +668,9 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
             record(s, from);
             continue;
         }
-        const Vec3 o = Translation(s.frame);
-        Vec3 q = TransformDir(Transpose(s.frame), p - o);
+        const Mat4 frame = s.kind == Shape::kWaist ? WaistFrame(s, p) : s.frame;
+        const Vec3 o = Translation(frame);
+        Vec3 q = TransformDir(s.kind == Shape::kWaist ? Inverse(frame) : Transpose(frame), p - o);
         if (s.kind == Shape::kEllipsoid) {
             const Vec3 n{q.x / s.radii.x, q.y / s.radii.y, q.z / s.radii.z};
             const float len = Length(n);
@@ -589,7 +695,7 @@ void Dynamics::Collide(Vec3& p, const dyns::Params& params, const std::vector<Ma
             }
         }
         const Vec3 from = p;
-        p = Add(o, TransformDir(s.frame, q));
+        p = Add(o, TransformDir(frame, q));
         record(s, from);
     }
     // the back: the joint's radius is P+0x3C x its segment length (joint +0x254, FUN_0004C080); its push may reach

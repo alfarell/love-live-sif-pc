@@ -64,7 +64,11 @@ private:
     std::vector<Strand> strands_;
     // a tapered capsule along its frame's X (FUN_00033A30), an ellipsoid (FUN_00033790) or the hip (type 6)
     struct Shape {
-        enum Kind { kCapsule, kEllipsoid, kHip } kind = kCapsule;
+        // kGround (type 0, FUN_00033010 / FUN_00033090): a floor at height `r` (game Y = model Z); every body has
+        // `default_ground` at slot 31 (0.05) unless a pack fills that slot
+        // kWaist (0xA, FUN_000361B0 / FUN_00036040): the capsule on Bip001_Hips whose frame, per tested point, blends
+        // towards copies turned with each thigh's swing (FUN_000363C0, FUN_00036AC0)
+        enum Kind { kCapsule, kEllipsoid, kHip, kGround, kWaist } kind = kCapsule;
         int slot = 0;
         int a = -1, b = -1;   // nodes: the frame's bone and the one it aims at
         int spine = -1, fore = -1;  // the arms (0x15 / 0x16): Bip001_Spine1 and the forearm; `a` is the upper arm
@@ -74,6 +78,12 @@ private:
         bool inside = false, offset_first = true;
         float sections[4][5] = {};  // the hip: per section the height, the centre (y, z) and the z and y radii
         Mat4 frame;           // this step's (rotation and translation)
+        int thigh[2] = {-1, -1};  // the waist: Bip001_LeftUpLeg, Bip001_RightUpLeg
+        // the waist (record +0x30 ...): the distance (in radii) out to which the thigh frames hold, the two turns'
+        // shares, the angles (radians) round the axis where the thigh frame starts and stops giving way, and the
+        // swing below which the turn is eased (FUN_00036040's +0x280)
+        float reach = 0, turn_z = 0, turn_y = 0, from = 0, to = 0, ease = 0;
+        Mat4 thighs[2];           // the waist: this step's frames turned with the left and right thigh
     };
     std::vector<Shape> shapes_;
     // type 7 (FUN_0005DBB0): triangles over a grid of chain nodes; the joints that test it stay on the side they
@@ -98,6 +108,7 @@ private:
     void Collide(Vec3& p, const dyns::Params& params, const std::vector<Mat4>& world, Vec3 parent, float length,
                  Joint* contact = nullptr) const;
     void SideLinks(size_t strand, size_t k, Vec3& p) const;
+    static Mat4 WaistFrame(const Shape& s, Vec3 p);
     std::vector<int> ref_nodes_;      // the 15 reference bones (FUN_000544E0), -1 if missing
     std::vector<Mat4> ref_build_;     // their rotations at build
     bool warm_ = false;
